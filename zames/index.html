@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Квартирный замес</title>
+<meta name="claude:search" content="Игра-перестрелка на двоих через камеру телефона: наводишь прицел на соперника, жмёшь кнопку и попадаешь, у каждого 100 здоровья. Раунды, монеты, пять видов бластеров, броня, вспышка, аптечки и тайники в настоящих вещах по квартире. Есть тренировка против дрона. AR laser tag, two-player camera shooter with rounds and economy.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik+Mono+One&family=Rubik:wght@500;700&display=swap">
+<style>
+:root{color-scheme:dark;--k:#11151c;--w:#f6f7f5;--o:#ff6a2b;--b:#2f8dff;--y:#ffc72e;--g:#1fd873;--p:#1b222c}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--k);color:var(--w);font:500 16px/1.4 Rubik,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+button,input{font:inherit;color:inherit;border:0}button{cursor:pointer;touch-action:manipulation}button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}[hidden]{display:none!important}
+h1,h2,.m{font-family:"Rubik Mono One",Rubik,sans-serif;font-weight:400}p{margin:0 0 10px}small{font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#stage,#stage>*,.ov{position:fixed;inset:0;width:100%;height:100%}#cam{object-fit:cover;transition:transform .15s;background:#1b222c}.ov{pointer-events:none}
+#shade{background:linear-gradient(#11151ce6,#11151cb0 40%,#11151cf2)}
+</style>
+</head>
+<body>
+<div id="stage"><video id="cam" playsinline muted autoplay></video><canvas id="gun"></canvas><canvas id="fx"></canvas></div>
+<div id="scope" class="ov" hidden style="background:radial-gradient(circle at 50% 50%,#0000 38vmin,#05070aee 38.6vmin)"><i style="position:absolute;left:50%;top:0;bottom:0;width:2px;background:#ff4a3aaa"></i><i style="position:absolute;top:50%;left:0;right:0;height:2px;background:#ff4a3aaa"></i></div>
+<div id="red" class="ov" style="opacity:0;box-shadow:inset 0 0 130px 40px #e01818"></div><div id="gl" class="ov" style="opacity:0"></div><div id="white" class="ov" style="opacity:0;background:#fff"></div><div id="shade" class="ov"></div>
+<style>
+.pg{position:fixed;inset:0;overflow-y:auto;touch-action:pan-y;padding:18px;display:flex;flex-direction:column;max-width:520px;margin:auto}
+.big{display:block;width:100%;min-height:60px;border-radius:14px;background:var(--o);color:#260a00;font:400 18px/1.1 "Rubik Mono One",Rubik,sans-serif}.big.bl{background:var(--b);color:#00142e}.big:disabled{background:#35404d;color:#a9b4bf;cursor:default}.big:active{filter:brightness(.85)}
+.sec{min-height:48px;padding:0 14px;border-radius:12px;background:#2a3440;font-weight:700}
+#home h1{font-size:clamp(34px,10.6vw,58px);line-height:1;margin:6vh 0 12px}#home h1 span{display:block}#home.wait{opacity:.5;pointer-events:none}
+.ph{position:relative;height:clamp(120px,24vh,220px);margin:0 0 14px}.ph svg{width:100%;height:100%}
+input{width:100%;min-height:52px;border-radius:12px;background:#232c37;padding:0 14px;font-size:17px;user-select:text;-webkit-user-select:text}input::placeholder{color:#a9b4bf}
+.jr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:10px;margin:10px 0}#ci{text-align:center;font:400 24px "Rubik Mono One",sans-serif;letter-spacing:3px}#jn.hot{animation:hp 1s infinite alternate}@keyframes hp{to{box-shadow:0 0 0 6px #2f8dff66}}
+#err{background:#ffdcd0;color:#4a1200;border-radius:12px;padding:12px 14px;margin:10px 0}.saf{color:#c3ccd4;font-size:15px;margin-top:14px}
+</style>
+<div class="pg" id="home" hidden>
+  <button id="snd" aria-label="Музыка"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linejoin="round" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.500 9a4 4 0 010 6M19 6.500a8 8 0 010 11"/></svg></button>
+  <h1><span style="color:var(--o)">Квартирный</span><span>замес</span></h1>
+  <div class="ph"><svg viewBox="0 0 400 180" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="M0 180V42h400v138z" fill="#232c37"/><path d="M0 148h400v32H0z" fill="#2e3946"/><path d="M168 36h64v112h-64z" fill="#161c24"/><path d="M174 42h52v106h-52z" fill="#3a4654"/><circle cx="218" cy="98" r="4" fill="#ffc72e"/><path d="M252 104h112v44H252z" fill="#3f4c5b"/><path d="M244 114h20v36h-20zM352 114h20v36h-20zM262 86h92v26h-92z" fill="#4c5b6c"/><path d="M298 74h30v24h-30z" fill="#f6f7f5"/><path d="M309 78h8v16h-8zM305 82h16v8h-16z" fill="#1fd873"/><path d="M26 70h44v78H26z" fill="#dfe4e2"/><path d="M26 98h44M62 78v12M62 106v18" stroke="#8b979f" stroke-width="3"/><g fill="#ff6a2b"><circle cx="112" cy="70" r="14"/><path d="M96 88h32l4 36H92zM94 124h14l-2 26H92zM116 124h14l4 26h-14z"/><path d="M120 92l34 6v9l-36-2z"/></g><path d="M150 92h22v7h-12v10h-8z" fill="#f6f7f5"/><g fill="#2f8dff"><circle cx="286" cy="84" r="14"/><path d="M270 102h32l3 32h-38z"/><path d="M278 104l-34-2v9l34 4z"/></g><path d="M248 98h-22v7h12v10h8z" fill="#ffc72e"/><path d="M176 96l44 6" stroke="#ffc72e" stroke-width="4" stroke-dasharray="10 7"/></svg></div>
+  <input id="nm" maxlength="14" placeholder="Как тебя зовут" aria-label="Имя" autocomplete="off">
+  <div class="jr"><input id="ci" inputmode="numeric" maxlength="4" placeholder="Код" aria-label="Код комнаты"><button class="big bl" id="jn">Войти</button></div>
+  <button class="big" id="mk">Создать комнату</button>
+  <button class="sec" id="tr" style="margin-top:10px">Тренировка с дроном</button>
+  <claude-share style="margin-top:10px;--claude-height:48px;--claude-background:#2a3440;--claude-color:#f6f7f5;--claude-radius:12px"></claude-share>
+  <p id="err" hidden role="alert"></p>
+  <p class="saf">Бегай аккуратно: убери с пола провода и стекло, держись подальше от лестницы и балкона. Видео остаётся на телефоне.</p>
+</div>
+<style>
+.cdb{text-align:center;margin:3vh 0 10px}#cd{font-size:clamp(56px,20vw,96px);line-height:1;color:var(--y)}#qr{width:min(46vw,190px);margin:12px auto;background:#fff;border-radius:12px;overflow:hidden}#qr svg{display:block;width:100%;height:auto}
+#lbW{text-align:center;font-weight:700;font-size:18px;margin:8px 0}#lbW.ok{color:var(--g)}.sct{background:#1b222ce6;border-radius:16px;padding:14px;margin:10px 0}#obs{display:flex;flex-wrap:wrap;gap:6px}#obs i{font-style:normal;background:#1c5a3a;border-radius:8px;padding:4px 10px;font-size:14px}
+</style>
+<div class="pg" id="lobby" hidden>
+  <div class="cdb"><small>Код комнаты</small><div id="cd" class="m"></div></div>
+  <div id="inv"><div id="qr"></div><button class="sec" id="cp" style="width:100%">Скопировать ссылку</button></div>
+  <p id="lbW"></p>
+  <div class="sct"><b>Разведка: найдено <span id="obN">0</span></b><p style="margin:4px 0 8px">Пройдись с камерой по квартире. В вещах, которые игра узнает, она спрячет аптечки и тайники.</p><div id="obs"></div></div>
+  <div style="margin-top:auto"><button class="big" id="lrd">Готов</button><button class="sec" id="lq" style="width:100%;margin-top:10px">Выйти</button></div>
+</div>
+<style>
+.sh{display:flex;justify-content:space-between;align-items:center;gap:10px}.sh h2{margin:0;font-size:22px}#shT{font-size:34px;color:var(--y);min-width:56px;text-align:right}.csh{display:flex;align-items:baseline;gap:8px;margin:6px 0 12px}#cash{font-size:30px;color:var(--y)}
+#wl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.wc,.gc{position:relative;text-align:left;background:var(--p);border-radius:14px;padding:10px 12px;border:3px solid transparent;display:flex;flex-direction:column}.wc img{width:100%;aspect-ratio:2;object-fit:contain;display:block;background:#2a3542;border-radius:9px}.wc b{font-size:18px;margin-top:6px}.wc small,.gc small{color:#b9c3cc;line-height:1.25}.st{display:flex;gap:10px;font-size:14px;margin-top:4px}.st i{font-style:normal;color:#b9c3cc}.st u{color:#fff;font-weight:700;text-decoration:none}
+.wc em,.gc em{font:400 17px "Rubik Mono One",sans-serif;color:var(--y);margin-top:auto;padding-top:6px}.own{border-color:var(--g)}.own em{color:var(--g);font-size:14px}.wc:disabled:not(.own),.gc:disabled:not(.own){opacity:.45}
+#gl2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0 14px}.gc{padding:10px}.gc b{line-height:1.15;font-size:15px}
+</style>
+<div class="pg" id="shop" hidden>
+  <div class="sh"><h2 id="shR"></h2><b id="shS" class="m"></b><span id="shT" class="m"></span></div>
+  <div class="csh"><span id="cash" class="m"></span><span>монет</span><span id="opr" style="margin-left:auto;color:#b9c3cc;font-size:15px"></span></div>
+  <div id="wl"></div><div id="gl2"></div><button class="big" id="rdy" style="margin-top:auto;flex:none">Я на позиции</button>
+</div>
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000}#hud button{pointer-events:auto;text-shadow:none;touch-action:none}
+.hr{position:absolute;top:12px;left:12px;right:12px;display:grid;grid-template-columns:minmax(0,1fr) 84px minmax(0,1fr);gap:10px;align-items:start}.hb{height:20px;background:#11151cc0;border-radius:4px;overflow:hidden;transform:skewX(-14deg)}.hb i{display:block;height:100%;background:var(--o);transition:width .18s}.ab{height:6px;margin-top:3px;background:#11151c90;border-radius:3px;overflow:hidden;transform:skewX(-14deg)}.ab i{display:block;height:100%;background:#dfe9f2}.R .hb i{background:var(--b);margin-left:auto}.R .ab i{margin-left:auto}.R{text-align:right}.hn{display:flex;justify-content:space-between;font-weight:700;font-size:15px}.hn b{font:400 20px/1.2 "Rubik Mono One",sans-serif}
+.pp{display:flex;gap:4px;margin-top:5px}.R .pp{justify-content:flex-end}.pp i{width:14px;height:8px;border-radius:2px;background:#11151cb0}.pp .o{background:var(--o)}.pp .b{background:var(--b)}#tm{text-align:center;font-size:22px;background:#11151cd0;border-radius:8px;padding:6px 0}#tm.hot{color:#ff6a5a}
+.chp{position:absolute;top:92px;left:12px;display:grid;gap:6px;justify-items:start}.chp div{display:flex;align-items:center;gap:8px;background:#11151cc8;border-radius:9px;padding:6px 10px 6px 7px;font-weight:700;font-size:14px}.chp svg{width:20px;height:20px}.wait{opacity:.6}
+#ring{position:absolute;left:50%;top:62%;transform:translateX(-50%);text-align:center;font-weight:700}#ring i{display:block;width:180px;height:12px;border-radius:6px;margin-bottom:6px;background:linear-gradient(90deg,var(--g) var(--p,0%),#11151cc0 var(--p,0%))}
+.am{position:absolute;left:16px;bottom:26px}.am b{font:400 50px/1 "Rubik Mono One",sans-serif}.am small{font-size:18px;font-weight:700}
+#bF{position:absolute;left:50%;bottom:26px;margin-left:-46px;width:92px;height:92px;border-radius:50%;background:#fff;border:6px solid #11151c;box-shadow:0 0 0 5px #fff}#bF.on{background:var(--o);transform:scale(.92)}
+.sd{position:absolute;right:14px;bottom:22px;display:grid;gap:10px;justify-items:end}.sd button{width:74px;height:58px;border-radius:14px;background:#11151cd0;border:2px solid #ffffff80;font-weight:700;font-size:14px;padding:2px}.sd .on{background:#fff;color:#11151c}#swI{width:100%;height:100%;object-fit:contain}
+#ptr{position:absolute;top:46%;width:0;height:0;border:18px solid transparent}#ptr.l{left:6px;border-right-color:var(--b);border-left:0}#ptr.r{right:6px;border-left-color:var(--b);border-right:0}
+#ban{position:fixed;left:0;right:0;top:30%;padding:16px 14px;text-align:center;background:#11151ce0;pointer-events:none}#ban1{font-size:clamp(26px,8.4vw,48px);line-height:1.1}#ban.in{animation:bn .35s cubic-bezier(.2,1.4,.4,1)}@keyframes bn{from{transform:scaleY(0)}}
+#toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-14px);opacity:0;transition:.2s;background:var(--w);color:#11151c;font-weight:700;border-radius:10px;padding:9px 16px;pointer-events:none;max-width:90vw;overflow-wrap:anywhere;text-align:center;z-index:5}#toast.in{opacity:1;transform:translate(-50%,0)}
+#over{justify-content:center;text-align:center}#over h2{font-size:clamp(32px,10vw,56px);line-height:1.05;margin:0 0 6px}#over .w{color:var(--y)}#ovS{font-size:54px;margin-bottom:10px}#ovD{display:flex;gap:8px;margin:0 0 18px}#ovD span{flex:1;background:var(--p);border-radius:12px;padding:10px}#ovD small{display:block;color:#b9c3cc}#ovD b{font-size:20px}
+#lost{position:fixed;inset:auto 14px 40%;background:var(--w);color:#11151c;border-radius:16px;padding:16px;text-align:center;z-index:4}#lost .sec{color:#fff;margin-top:8px}
+#snd{position:fixed;right:12px;top:12px;width:44px;height:44px;border-radius:12px;background:#2a3440;display:grid;place-items:center}#snd.off path+path{display:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:var(--k);text-align:center;padding:24px;z-index:9}
+@media(max-height:600px){.chp{top:84px}.sd{grid-auto-flow:column;right:12px}}
+</style>
+<div id="hud" hidden>
+  <div class="hr"><div><div class="hn"><span>Ты</span><b id="hAn"></b></div><div class="hb"><i id="hA"></i></div><div class="ab"><i id="aA"></i></div><div class="pp" id="pA"></div></div><div id="tm" class="m"></div><div class="R"><div class="hn"><b id="hBn"></b><span id="nB"></span></div><div class="hb"><i id="hB"></i></div><div class="ab"><i id="aB"></i></div><div class="pp" id="pB"></div></div></div>
+  <div class="chp"><div id="medC"><svg viewBox="0 0 20 20"><path fill="#1fd873" d="M7 1h6v6h6v6h-6v6H7v-6H1V7h6z"/></svg><span id="medT"></span></div><div id="coinC"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="9" fill="#ffc72e"/><path d="M8.500 5h3v10h-3z" fill="#8a5a00"/></svg><span id="coinT"></span></div></div>
+  <div id="ring" hidden><i></i><span id="ringT"></span></div><i id="ptr" hidden></i>
+  <div class="am"><b id="am"></b> <small id="amM"></small><br><span id="wn" style="font-weight:700"></span></div>
+  <button id="bF" aria-label="Огонь"></button>
+  <div class="sd"><button id="bZ" hidden>Прицел</button><button id="bFl" hidden>Вспышка</button><button id="bKit" hidden>Лечить +40</button><button id="bSw" aria-label="Сменить оружие" hidden><img id="swI" alt=""></button><button id="bR">Заряд</button></div>
+</div>
+<div class="pg" id="over" hidden><h2 id="ovT"></h2><div id="ovS" class="m"></div><div id="ovD"></div><button class="big" id="ovA">Реванш</button><button class="sec" id="ovQ" style="margin-top:10px">В меню</button></div>
+<div id="ban" hidden><div id="ban1" class="m"></div><div id="ban2" style="font-weight:700"></div></div><div id="toast" role="status"></div>
+<div id="lost" hidden><b>Связь пропала, матч на паузе</b><br>Вернись туда, где ловит Wi-Fi.<br><button class="sec" id="losQ">Выйти</button></div>
+<div id="load"><p id="ld" class="m">Заряжаем</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="vision.js"></script><script src="net.js"></script><script src="gun.js"></script><script src="game.js"></script>
+</body>
+</html>
