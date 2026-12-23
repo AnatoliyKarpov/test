@@ -1,0 +1,102 @@
+class_name Main extends Node
+var game: Game
+var menu: Control
+var stage3: Node3D
+var cl: CanvasLayer
+var cam: Camera3D
+var w: World
+var t := 0.0
+var msg := ""
+var traits := ["wood","cook","eng","scout"]
+const COLS := ["c8553d","4f8fc0","7da453","d6a23f","9a6bb5","d8d2c4","3f9a8f","c96a92"]
+static var gq := 2
+static var me_: Main
+static func save_cfg() -> void:
+	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
+var ip := ""
+func _ready() -> void:
+	me_ = self; var K := {"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"roll":[KEY_SPACE],"use":[KEY_E]}
+	for a in K: InputMap.add_action(a); for k in K[a]: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a,e)
+	for q in [["atk",1],["blk",2]]: InputMap.add_action(q[0]); var e := InputEventMouseButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0],e)
+	var c := ConfigFile.new()
+	if c.load("user://cfg.ini") == OK:
+		Net.pname = c.get_value("p","name","Гость"); Net.pcol = c.get_value("p","col",Color("c8553d")); Net.trait_ = c.get_value("p","trait","wood"); ip = c.get_value("p","ip",""); Snd.vol.merge(c.get_value("a","vol",{}),true); Snd.apply(); gq = c.get_value("g","q",2)
+		if c.get_value("g","fs",true) and DisplayServer.get_name() != "headless" and not "--" in "".join(OS.get_cmdline_user_args()): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	Net.joined.connect(_joined); Net.failed.connect(func(m): Net.close(); to_menu(m)); get_tree().auto_accept_quit = false
+	var a := OS.get_cmdline_user_args()
+	if a.size() and a[0] == "--test": var n = load("res://tools/test.gd").new(); n.main = self; n.args = a; add_child(n)
+	else: to_menu("")
+func _notification(n: int) -> void:
+	if n == NOTIFICATION_WM_CLOSE_REQUEST:
+		if game: game.save()
+		get_tree().quit()
+static func gfx(q: int) -> void:
+	gq = q; Env.vol_fog = q == 2; var v := me_.get_viewport(); v.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][q]; v.scaling_3d_scale = [.7,1.0,1.0][q]; v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	if me_.game and me_.game.env: var E: Environment = me_.game.env.E; E.volumetric_fog_enabled = q == 2; E.ssao_enabled = q > 0; E.glow_enabled = true; me_.game.env.sun.directional_shadow_max_distance = 60 if q == 0 else 85
+	if me_.game: me_.game.world.grass_q([.35,.7,1.0][q])
+	RenderingServer.directional_shadow_atlas_set_size([2048,4096,4096][q],true); save_cfg()
+func to_menu(m: String) -> void:
+	msg = m; Engine.time_scale = 1.0; get_tree().paused = false
+	if game: game.queue_free(); game = null
+	Net.close(); Snd.hush_up(); Snd.set_hush(0); Snd.music("menu",2.0)
+	for n in Snd.amb: Snd.amb[n][0].queue_free()
+	Snd.amb.clear()
+	if stage3 == null: _backdrop()
+	_page_main()
+func _backdrop() -> void:
+	stage3 = Node3D.new(); add_child(stage3); w = World.new(); stage3.add_child(w); w.setup_visual(); cam = Camera3D.new(); cam.fov = 36; stage3.add_child(cam); cam.make_current(); var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-24,62,0); s.light_color = Color("ff9a62"); s.light_energy = 1.7; s.shadow_enabled = true; s.directional_shadow_max_distance = 90; stage3.add_child(s)
+	var we := WorldEnvironment.new(); var E := Environment.new(); E.background_mode = Environment.BG_COLOR; E.background_color = Color("6b7f96"); E.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; E.ambient_light_color = Color("7f98c0"); E.ambient_light_energy = .6; E.tonemap_mode = Environment.TONE_MAPPER_AGX; E.fog_enabled = true; E.fog_light_color = Color("8f93a8"); E.fog_density = .009; E.glow_enabled = true; E.ssao_enabled = true; E.adjustment_enabled = true; E.adjustment_saturation = 1.15; we.environment = E; stage3.add_child(we); RenderingServer.global_shader_parameter_set("gwet",0.0); RenderingServer.global_shader_parameter_set("gwind",.45)
+func _process(d: float) -> void:
+	if stage3: t += d; var c := Vector3(-70+sin(t*.03)*16,0,604+cos(t*.025)*9); c.y = w.h(c.x,c.z); RenderingServer.global_shader_parameter_set("ppos",c+Vector3(0,0,6)); cam.look_at_from_position(c+Vector3(5,15,21),c+Vector3(5,1,0)); w.update_view(c)
+func _clear() -> VBoxContainer:
+	if cl: cl.queue_free()
+	cl = CanvasLayer.new(); add_child(cl); menu = Control.new(); menu.set_anchors_preset(Control.PRESET_FULL_RECT); menu.theme = Th.make(); cl.add_child(menu); var sh := TextureRect.new(); var g := GradientTexture2D.new(); var gr := Gradient.new(); gr.set_color(0,Color(.02,.03,.04,.93)); gr.set_color(1,Color(.02,.03,.04,.05)); g.gradient = gr; g.fill_to = Vector2(.75,0); sh.texture = g; sh.set_anchors_preset(Control.PRESET_FULL_RECT); sh.stretch_mode = TextureRect.STRETCH_SCALE; menu.add_child(sh)
+	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 110; v.offset_right = 560; v.offset_top = 80; v.offset_bottom = -40; v.add_theme_constant_override("separation",12); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v); v.add_child(Th.lab("ТИШЬ",104,Color("f3e3c3"),true)); v.add_child(Th.lab("Остров слушает. Не молчи.",22,Color("b9ae99"))); v.add_child(HSeparator.new()); return v
+func _page_main() -> void:
+	var v := _clear()
+	if msg != "": var m := Th.lab(msg,19,Color("ff9a7a")); m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(m)
+	var h := HBoxContainer.new(); v.add_child(h); var n := LineEdit.new(); n.text = Net.pname; n.max_length = 16; n.custom_minimum_size.x = 210; n.text_changed.connect(func(x): Net.pname = x.strip_edges() if x.strip_edges() != "" else "Гость"; save_cfg()); h.add_child(Th.lab("Имя  ",18)); h.add_child(n)
+	var cb := HBoxContainer.new(); v.add_child(cb); cb.add_child(Th.lab("Цвет  ",18))
+	for c in COLS:
+		var b := Button.new(); b.custom_minimum_size = Vector2(34,30); b.focus_mode = Control.FOCUS_NONE; var on := Net.pcol.is_equal_approx(Color(c)); for k in ["normal","hover","pressed"]: b.add_theme_stylebox_override(k,Th.box(Color(c),Color.WHITE if on else Color(0,0,0,.5),15,4,3 if on else 1))
+		b.pressed.connect(func(): Net.pcol = Color(c); save_cfg(); msg = ""; _page_main()); cb.add_child(b)
+	var tb := HBoxContainer.new(); v.add_child(tb)
+	for k in traits: var b := Th.btn(DB.TRAITS[k][0],func(): Net.trait_ = k; save_cfg(); msg = ""; _page_main(),17); b.toggle_mode = true; b.set_pressed_no_signal(Net.trait_ == k); tb.add_child(b)
+	v.add_child(Th.lab(DB.TRAITS[Net.trait_][1],16,Th.DIM)); v.add_child(HSeparator.new()); var sv := saves()
+	if sv.size(): v.add_child(Th.btn("Продолжить: "+sv[0][0]+"  ·  день %d" % sv[0][1],func(): load_world(sv[0][0]),22)); v.add_child(Th.btn("Все миры",_page_worlds,20))
+	v.add_child(Th.btn("Новый мир",_page_new,20)); v.add_child(Th.btn("Зайти к другу",_page_join,20)); v.add_child(Th.btn("Настройки",func(): var p := _clear(); UI.settings(p); p.add_child(Th.btn("Назад",_page_main)),20)); v.add_child(Th.btn("Выход",func(): get_tree().quit(),20))
+func saves() -> Array:
+	var o := []
+	if not DirAccess.dir_exists_absolute("user://saves"): return o
+	for f in DirAccess.get_files_at("user://saves"): if f.ends_with(".json"): var q = JSON.parse_string(FileAccess.get_file_as_string("user://saves/"+f)); if q: o.append([f.get_basename(),int(q.t/1200)+1,FileAccess.get_modified_time("user://saves/"+f)])
+	o.sort_custom(func(a,b): return a[2] > b[2]); return o
+func _page_worlds() -> void:
+	var v := _clear()
+	for s in saves():
+		var h := HBoxContainer.new(); v.add_child(h); var b := Th.btn("%s  ·  день %d" % [s[0],s[1]],func(): load_world(s[0]),19); b.custom_minimum_size.x = 320; h.add_child(b); var x := Button.new(); x.text = "Удалить"; x.focus_mode = 0; h.add_child(x); x.pressed.connect(func():
+			if x.text == "Точно?": DirAccess.remove_absolute("user://saves/%s.json" % s[0]); _page_worlds()
+			else: x.text = "Точно?")
+	v.add_child(Th.btn("Назад",_page_main))
+func _page_new() -> void:
+	var v := _clear(); var n := LineEdit.new(); n.text = "Остров %d" % (saves().size()+1); n.max_length = 24; v.add_child(Th.lab("Название мира",18)); v.add_child(n); v.add_child(Th.lab("Сложность",18)); var h := HBoxContainer.new(); v.add_child(h); var d := [1]; var bs := []
+	for i in 3: var b := Th.btn(["Прогулка","Обычная","Суровая"][i],func(): d[0] = i; for j in 3: bs[j].set_pressed_no_signal(j == i)); b.toggle_mode = true; b.set_pressed_no_signal(i == 1); bs.append(b); h.add_child(b)
+	v.add_child(Th.lab("Друзья могут зайти в любой момент, пока ты играешь.\nАдрес для них будет в паузе [Esc].",16,Th.DIM)); v.add_child(Th.btn("Проснуться на берегу",func():
+		var nm := n.text.validate_filename().strip_edges()
+		if nm == "": nm = "Остров"
+		while FileAccess.file_exists("user://saves/%s.json" % nm): nm += "+"
+		var S = Game.fresh(); S.diff = d[0]; start_host(nm,S),22)); v.add_child(Th.btn("Назад",_page_main))
+func _page_join() -> void:
+	var v := _clear(); v.add_child(Th.lab("Адрес хоста (IP)",18)); var n := LineEdit.new(); n.text = ip; n.placeholder_text = "например 95.12.34.56"; v.add_child(n); var s := Th.lab("",17,Th.GOLD); v.add_child(Th.btn("Подключиться",func(): ip = n.text.strip_edges(); save_cfg(); s.text = "Ищу остров…" if Net.join(ip) == OK else "Странный адрес.",22)); v.add_child(s); v.add_child(Th.lab("Хост видит свой адрес в паузе. Если роутер упрямится,\nставьте оба Radmin VPN и вводите адрес оттуда.",16,Th.DIM)); v.add_child(Th.btn("Назад",func(): Net.close(); msg = ""; _page_main()))
+func load_world(n: String) -> void:
+	var q: Dictionary = Game.norm(JSON.parse_string(FileAccess.get_file_as_string("user://saves/%s.json" % n))); var S = Game.fresh(); S.merge(q,true); start_host(n,S)
+func start_host(n: String, S: Dictionary) -> void:
+	if Net.host() != OK: multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new(); Net.up = "fail"
+	_begin(S,n,{})
+func _joined(a: Array) -> void: _begin(a[0],"join",a[1])
+func _begin(S: Dictionary, n: String, pl: Dictionary) -> void:
+	if cl: cl.queue_free(); cl = null
+	if stage3: stage3.queue_free(); stage3 = null; w = null
+	game = Game.new(); game.slot = n; add_child(game); var ch = null; var p := "user://chars/%s_%s.json" % [S.wid,Net.pname.validate_filename()]
+	if FileAccess.file_exists(p): ch = Game.norm(JSON.parse_string(FileAccess.get_file_as_string(p)))
+	game.start(S,ch); for k in pl: game.add_player(k,pl[k])
+	gfx(gq)

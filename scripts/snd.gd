@@ -1,0 +1,67 @@
+extends Node
+# Звук: шины, эмбиент по биомам и погоде, музыка с переходами, озвучка с субтитрами
+var cache := {}
+var mus: Array[AudioStreamPlayer] = []
+var mi := 0
+var cur := ""
+var amb := {}
+var vo: AudioStreamPlayer
+var voq: Array = []
+var vo_id := ""
+var vol := {"Master":.9,"Music":.55,"Amb":.8,"Sfx":.9,"Voice":1.0}
+var lp: Array[AudioEffectLowPassFilter] = []
+var hush := 0.0
+signal said(id: String)
+signal quiet()
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for b in ["Music","Amb","Sfx","Voice"]:
+		var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, b); AudioServer.set_bus_send(i, "Master")
+		if b != "Voice": var f := AudioEffectLowPassFilter.new(); f.cutoff_hz = 20500; AudioServer.add_bus_effect(i, f); lp.append(f)
+	for i in 2: var p := AudioStreamPlayer.new(); p.bus = "Music"; p.volume_db = -60; add_child(p); mus.append(p)
+	vo = AudioStreamPlayer.new(); vo.bus = "Voice"; add_child(vo); vo.finished.connect(_vo_next)
+	apply()
+func apply() -> void:
+	for b in vol: AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), linear_to_db(maxf(.0001, vol[b])))
+func st(p: String, loop := false) -> AudioStream:
+	if not cache.has(p):
+		if not ResourceLoader.exists("res://audio/"+p+".ogg"): push_warning("нет звука "+p); cache[p] = null
+		else: cache[p] = load("res://audio/"+p+".ogg"); cache[p].loop = loop
+	return cache[p]
+const VAR := {"step_grass":3,"step_dirt":3,"step_snow":3,"step_wood":3,"step_stone":3,"step_water":3,"swing":3,"hit_flesh":3,"chop":3,"mine":3,"thunder":3,"hit_metal":2,"hurt":2,"growl":2}
+func play(n: String, pos = null, db := 0.0, pv := .08, far := 38.0) -> void:
+	if VAR.has(n): n += str(randi_range(1, VAR[n]))
+	var s := st("sfx/"+n)
+	if s == null: return
+	if pos == null:
+		var p := AudioStreamPlayer.new(); p.stream = s; p.bus = "Sfx"; p.volume_db = db; p.pitch_scale = randf_range(1-pv, 1+pv); add_child(p); p.play(); p.finished.connect(p.queue_free)
+	else:
+		if get_viewport().get_audio_listener_3d() and get_viewport().get_audio_listener_3d().global_position.distance_to(pos) > far: return
+		var p := AudioStreamPlayer3D.new(); p.stream = s; p.bus = "Sfx"; p.volume_db = db+3; p.max_distance = far; p.unit_size = far*.22; p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; p.pitch_scale = randf_range(1-pv, 1+pv); p.panning_strength = .7; add_child(p); p.global_position = pos; p.play(); p.finished.connect(p.queue_free)
+func music(n: String, t := 3.0) -> void:
+	if n == cur: return
+	cur = n; var a := mus[mi]; mi = 1-mi; var b := mus[mi]; var tw := create_tween().set_parallel()
+	tw.tween_property(a, "volume_db", -60.0, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	if n != "": b.stream = st("music/"+n, n != "ending"); b.volume_db = -34; b.play(); tw.tween_property(b, "volume_db", 0.0, t).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(func(): if a != mus[mi]: a.stop())
+func sting(n: String) -> void:
+	var p := AudioStreamPlayer.new(); p.stream = st("music/"+n); p.bus = "Music"; p.volume_db = 5; add_child(p); p.play(); p.finished.connect(p.queue_free)
+func ambient(want: Dictionary, d: float) -> void:
+	for n in want:
+		if not amb.has(n) and want[n] > .02: var p := AudioStreamPlayer.new(); p.stream = st("sfx/"+n, true); p.bus = "Amb"; p.volume_db = -60; add_child(p); p.play(randf()*8); amb[n] = [p, 0.0]
+	for n in amb.keys():
+		var a: Array = amb[n]; a[1] = move_toward(a[1], want.get(n, 0.0), d*.4); a[0].volume_db = linear_to_db(maxf(.0008, a[1]))
+		if a[1] <= 0.0 and want.get(n, 0.0) <= .02: a[0].queue_free(); amb.erase(n)
+func set_hush(v: float) -> void:
+	if absf(v-hush) < .002: return
+	hush = v
+	for f in lp: f.cutoff_hz = lerpf(20500, 260, pow(v, .35))
+func say(id: String) -> void:
+	if not DB.story.lines.has(id) or id == vo_id or id in voq: return
+	voq.append(id)
+	if vo_id == "": _vo_next()
+func _vo_next() -> void:
+	if voq.is_empty(): vo_id = ""; quiet.emit(); return
+	vo_id = voq.pop_front(); vo.stream = st("vo/"+vo_id); vo.play(); said.emit(vo_id)
+	if vo.stream == null: get_tree().create_timer(4).timeout.connect(_vo_next)
+func hush_up() -> void: voq.clear(); vo.stop(); vo_id = ""; quiet.emit()

@@ -1,0 +1,263 @@
+extends Node
+# База: предметы, рецепты, постройки, существа, добыча
+const VER := "1.0"
+var I := {}
+var R := {}      # рецепты по id
+var B := {}      # постройки
+var story := {}
+
+func it(id: String, n: String, t: String, d: String, x := {}) -> void:
+	var e := {"id":id,"n":n,"t":t,"d":d,"m":id,"st":1}
+	if t in ["mat","food","ammo","potion"]: e.st = 50 if t != "food" else 20
+	if t == "ammo": e.st = 100
+	if t == "potion": e.st = 10
+	e.merge(x, true); I[id] = e
+
+func rec(id: String, inp: Dictionary, at: String, how: String, hint := "", n := 1) -> void:
+	R[id] = {"id":id,"in":inp,"at":at,"how":how,"hint":hint,"n":n}
+
+func bld(id: String, n: String, cost: Dictionary, how: String, cat: String, d := "", x := {}) -> void:
+	var e := {"id":id,"n":n,"in":cost,"how":how,"cat":cat,"d":d,"hp":200,"snap":"free","rad":0.0,"m":id,"hint":""}
+	e.merge(x, true); B[id] = e
+
+func _init() -> void:
+	# ---------- материалы ----------
+	for a in [["i_wood","Древесина","Горит, строит, спасает."],["i_core","Смолистый брус","Плотный ствол сосны. Держит удар и натяжение."],["i_stone","Камень","Тяжёлый. С веткой уже инструмент."],["i_flint","Кремень","Острее камня. Просится на древко."],["i_fiber","Волокно","Скрученная трава. Свяжет что угодно: тетиву, бинт, верёвку."],["i_resin","Смола","Липкая и горючая. Факелы любят смолу."],["i_hide","Шкура","Если сшить волокном, согреет."],["i_pelt","Волчий мех","Густой. Мороз его не продует."],["i_fur","Белая шкура","С великана. Тёплая даже без хозяина."],["i_cloth","Защитная ткань","Прорезиненная. Гул вязнет в ней."],["i_bone","Кость","Крепкая. Хороша для наконечников и клея."],["i_feather","Перо","Держит стрелу в полёте."],["i_coal","Уголь","Жарче дерева. Нужен любому горну."],["i_copper_ore","Медная руда","Рыжая. Плавится с углём."],["i_tin_ore","Оловянная руда","Светлая и мягкая."],["i_iron_ore","Болотное железо","Ржавая кровь топи."],["i_star_ore","Звёздная руда","Тихо звенит в кармане."],["i_copper","Слиток меди","Мягковат сам по себе. Олово сделало бы его злее."],["i_tin","Слиток олова","Добавка, а не металл для меча."],["i_bronze","Слиток бронзы","Медь, которая научилась кусаться."],["i_iron","Слиток железа","Честный металл."],["i_star","Слиток звон-стали","Поёт, если провести пальцем."],["i_crystal","Звон-кристалл","Дрожит на девяти герцах."],["i_scrap","Металлолом","Станция щедра на железки."],["i_board","Плата","Ещё живая."],["i_battery","Батарея","Кристалл в металле. Держит заряд."],["i_gland","Ядовитая железа","Осторожно: и яд, и лекарство."],["i_glow","Болотный огонь","Светит, не грея."],["i_chain","Ржавая цепь","Кто-то долго её носил."],["i_icecore","Сердце льда","Не тает."],["i_reed","Тростник","Полый, гибкий, вьётся в верёвку."],["i_tok1","Рог Рогача","Твёрже бронзы. Таким можно колоть рудные камни."],["i_tok2","Тлеющее сердце","Корень, в котором не гаснет огонь."],["i_tok3","Малый колокол","Звонит под водой."],["i_tok4","Ядро глушителя","Шумит ровно и упрямо."],["i_tok5","Рог Привратника","Один вдох, и дрожит гора."],["i_tok6","Лицо","Оно улыбается, если отвернуться."]]:
+		it(a[0], a[1], "mat", a[2])
+	it("i_photo","Фотография","mat","")
+	# ---------- еда: hp, выносливость, минуты, восстановление ----------
+	for a in [["i_berry","Ягоды","Сладкие. С мёдом травы дают варенье.",10,14,6,1],["i_mushroom","Гриб","Лучше, чем ничего. С мясом совсем другое дело.",12,12,6,1],["i_mushroom_blue","Синий гриб","Светится. Съедобен, говорят.",14,26,7,1],["i_herb","Тысячелистник","Горький. Останавливает кровь.",4,6,4,1],["i_frostberry","Морозника","Щиплет язык холодом.",18,34,8,2],["i_meat","Сырое мясо","На костёр бы его.",4,2,2,0],["i_meat_c","Жареное мясо","Просто и честно.",32,12,12,2],["i_jam","Варенье","Ягоды и трава, долгий огонь.",18,38,14,2],["i_soup","Грибная похлёбка","Греет до пяток.",26,46,15,2],["i_stew","Густое рагу","После такого идут на медведя.",55,22,18,3],["i_bluesoup","Синий суп","Язык немеет, ноги бегут.",26,68,18,3],["i_sausage","Топяная колбаса","Не спрашивай, из кого.",66,24,20,4],["i_pie","Мясной пирог","Пахнет домом, которого не помнишь.",74,42,24,4],["i_can","Тушёнка, 1974","Срок годности истёк. Или ещё не начался.",44,30,14,3],["i_roast","Печёное с морозникой","Жар и холод на одной тарелке.",60,80,24,4],["i_feast","Пир сторожей","Едят перед долгой ночью.",100,70,30,6]]:
+		it(a[0], a[1], "food", a[2], {"hp":a[3],"sta":a[4],"dur":a[5]*60.0,"reg":a[6]})
+	# ---------- зелья ----------
+	it("i_bandage","Повязка","potion","Останавливает кровь: +30 здоровья за 5 секунд.",{"fx":"heal","v":30.0,"cd":12.0})
+	it("m_heal","Красная настойка","potion","+75 здоровья. Горчит.",{"m":"i_m_heal","fx":"heal","v":75.0,"cd":45.0})
+	it("m_stam","Настойка бегуна","potion","+100 выносливости и быстрое дыхание.",{"m":"i_m_stam","fx":"stam","v":100.0,"cd":45.0})
+	it("m_cold","Горячий сбор","potion","10 минут не чувствуешь мороза.",{"m":"i_m_cold","fx":"warm","v":600.0,"cd":5.0})
+	it("m_anti","Противоядие","potion","Снимает яд, 10 минут защиты.",{"m":"i_m_anti","fx":"anti","v":600.0,"cd":5.0})
+	it("m_hum","Сироп тишины","potion","10 минут не слышишь гула.",{"m":"i_m_hum","fx":"nohum","v":600.0,"cd":5.0})
+	# ---------- оружие ----------
+	var w := func(id, n, d, dmg, dt, spd, reach, arc, sta, an, x := {}):
+		var e := {"dmg":float(dmg),"dt":dt,"spd":float(spd),"reach":float(reach),"arc":float(arc),"sta":float(sta),"an":an,"slot":"r","axe":0,"pick":0}
+		e.merge(x, true); it(id, n, "weapon", d, e)
+	w.call("w_club","Дубина","Аргумент первого дня.",13,"blunt",.62,2.1,110,9,"swing")
+	w.call("w_axe_stone","Каменный топор","Рубит деревья. И не только.",13,"slash",.66,2.0,95,9,"swing",{"axe":1,"pick":1})
+	w.call("w_axe_flint","Кремнёвый топор","Острее, легче.",18,"slash",.62,2.1,95,9,"swing",{"axe":2,"pick":1})
+	w.call("w_axe_bronze","Бронзовый топор","Валит ели.",32,"slash",.62,2.2,100,11,"swing",{"axe":3})
+	w.call("w_axe_iron","Железный топор","Валит всё.",50,"slash",.64,2.3,100,12,"swing",{"axe":4})
+	w.call("w_axe_star","Звон-топор","Дерево падает от звука.",74,"slash",.6,2.4,105,12,"swing",{"axe":5})
+	w.call("w_pick_horn","Роговая кирка","Берёт медь и олово.",18,"pierce",.75,2.0,60,11,"chop",{"pick":2})
+	w.call("w_pick_bronze","Бронзовая кирка","Берёт болотное железо.",28,"pierce",.72,2.0,60,11,"chop",{"pick":3})
+	w.call("w_pick_iron","Железная кирка","Колет звон-кристалл.",42,"pierce",.7,2.0,60,12,"chop",{"pick":4})
+	w.call("w_pick_star","Звон-кирка","Для звёздной руды и терпеливых.",60,"pierce",.66,2.1,60,12,"chop",{"pick":5})
+	w.call("w_spear_flint","Кремнёвое копьё","Держит зверя на расстоянии.",20,"pierce",.56,3.0,40,8,"stab")
+	w.call("w_spear_bronze","Бронзовое копьё","Длинная рука.",35,"pierce",.54,3.1,40,9,"stab")
+	w.call("w_spear_iron","Железное копьё","Очень длинная рука.",54,"pierce",.54,3.2,40,10,"stab")
+	w.call("w_sword_bronze","Бронзовый меч","Быстрый и верный.",36,"slash",.5,2.3,120,9,"swing")
+	w.call("w_sword_iron","Железный меч","Клинок сторожей.",57,"slash",.5,2.4,120,10,"swing")
+	w.call("w_sword_star","Поющий меч","Каждый взмах отзывается.",84,"slash",.48,2.6,130,11,"swing",{"son":15.0})
+	w.call("w_mace_bronze","Бронзовая булава","Дробит кору и кости.",42,"blunt",.76,2.2,100,13,"swing")
+	w.call("w_mace_iron","Железная булава","Утопцы её не любят.",66,"blunt",.76,2.3,100,14,"swing")
+	w.call("w_mace_bell","Колокол на древке","Бьёт тело и слух.",76,"blunt",.78,2.5,120,15,"swing",{"son":40.0})
+	w.call("w_reson","Резонатор","Звуковой разряд. Ест батареи, сносит Тихих.",64,"sonic",.7,14.0,34,10,"cast",{"ammo":"i_battery","per":12})
+	for a in [["w_bow_wood","Простой лук","Тянется туго, бьёт далеко.",16],["w_bow_core","Лук из смолистого бруса","Тугой и злой.",32],["w_bow_star","Звон-лук","Тетива поёт на девяти герцах.",58]]:
+		it(a[0], a[1], "bow", a[2], {"dmg":float(a[3]),"slot":"r","dt":"pierce","sta":8.0,"spd":.55})
+	for a in [["w_arrow_wood","Стрелы",8,""],["w_arrow_flint","Кремнёвые стрелы",14,""],["w_arrow_bronze","Бронзовые стрелы",22,""],["w_arrow_iron","Железные стрелы",32,""],["w_arrow_star","Кристальные стрелы",36,"son"]]:
+		it(a[0], a[1], "ammo", "Урон +%d." % a[2], {"dmg":float(a[2]),"son":(20.0 if a[3] != "" else 0.0)})
+	it("i_bomb","Звон-граната","throw","Бросок [ЛКМ]. Взрыв звука: 120 урона вокруг.",{"st":20,"slot":"r","dmg":120.0,"dt":"sonic"})
+	# ---------- щиты, свет, броня, обереги ----------
+	it("w_shield_wood","Деревянный щит","shield","Блок [ПКМ]. Вовремя подставишь — собьёшь удар.",{"slot":"l","blk":16.0})
+	it("w_shield_bronze","Бронзовый щит","shield","Держит лешего.",{"slot":"l","blk":34.0})
+	it("w_shield_iron","Железный щит","shield","Держит почти всё.",{"slot":"l","blk":56.0})
+	it("w_torch","Факел","light","Свет и немного тепла. Тихие его не любят.",{"slot":"l","lum":9.0})
+	it("w_lantern","Фонарь","light","Холодный яркий свет. Не гаснет под дождём.",{"slot":"l","lum":14.0})
+	it("w_hammer","Молот","hammer","Стройка: [ПКМ] меню, [ЛКМ] ставить, [R] повернуть, [X] разобрать.",{"slot":"r"})
+	it("a_1","Шкуры","armor","Тепло первой ночи.",{"slot":"a","ar":10.0,"vis":1,"cold":.35})
+	it("a_2","Бронзовый доспех","armor","Рогатый шлем и чешуя.",{"slot":"a","ar":24.0,"vis":2})
+	it("a_3","Железный доспех","armor","С меховым воротом.",{"slot":"a","ar":40.0,"vis":3,"cold":.35})
+	it("a_4","Костюм акустика","armor","Глушит гул станции.",{"slot":"a","ar":46.0,"vis":4,"hum":1.0,"cold":.5})
+	it("a_5","Доспех сторожа","armor","Звон-сталь и бронза. Не для людей ковали.",{"slot":"a","ar":64.0,"vis":3,"tint":Color(1.5,1.7,2.0),"cold":.6,"hum":.5})
+	it("t_cape","Волчий плащ","trinket","Мороз не страшен.",{"slot":"t","cold":1.0})
+	it("t_ears","Глухие обереги","trinket","Гул не страшен.",{"slot":"t","hum":1.0})
+	it("t_belt","Пояс носильщика","trinket","+25 выносливости, добыча падает щедрее.",{"slot":"t","psta":25.0,"loot":.2})
+	it("t_amul","Амулет звонаря","trinket","+25 здоровья. Тишь почти не ранит.",{"slot":"t","php":25.0,"hush":1.0})
+	# ---------- призывы ----------
+	it("o_1","Связка с костью","offer","Трава, ягоды, кость. Кто-то придёт на запах.",{"m":"i_herb"})
+	it("o_2","Лента со смолой","offer","Смола и синий гриб. Корни это любят.",{"m":"i_resin"})
+	it("o_3","Поминальная верёвка","offer","Железо, огонь и тростник. Чтобы поднять со дна.",{"m":"i_chain"})
+	it("o_4","Блок вызова","offer","Батареи, кристалл, плата. Ангар ответит.",{"m":"i_battery"})
+	it("o_5","Подношение порогу","offer","Лёд, шкура, тепло.",{"m":"i_icecore"})
+	it("o_6","Пять отзвуков","offer","Всё, что осталось от пятерых.",{"m":"i_tok3"})
+
+	# ================= РЕЦЕПТЫ =================
+	rec("w_axe_stone",{"i_wood":3,"i_stone":2},"","start")
+	rec("w_hammer",{"i_wood":2,"i_stone":1},"","start")
+	rec("w_club",{"i_wood":5},"","guess","Одна только древесина, но побольше. Уже оружие.")
+	rec("w_torch",{"i_wood":1,"i_resin":1},"","guess","Палка и то, что хорошо горит.")
+	rec("i_fiber",{"i_herb":1,"i_reed":2},"","guess","Тростник с травой скручиваются в волокно.",5)
+	rec("i_bandage",{"i_fiber":2,"i_herb":1},"","guess","Трава останавливает кровь. Чем бы её примотать?",2)
+	rec("w_axe_flint",{"i_wood":4,"i_flint":4},"bench","guess","Кремень острее камня. Топору бы понравилось.")
+	rec("w_spear_flint",{"i_wood":5,"i_flint":2,"i_fiber":2},"bench","guess","Кремень, привязанный к длинной палке.")
+	rec("w_bow_wood",{"i_wood":8,"i_fiber":5},"bench","guess","Гибкое дерево и тетива.")
+	rec("w_arrow_wood",{"i_wood":4,"i_feather":1},"","guess","Прямая щепа и перо летят ровно.",20)
+	rec("w_arrow_flint",{"i_wood":4,"i_flint":1,"i_feather":1},"bench","guess","Стрелам не хватает острия.",20)
+	rec("w_shield_wood",{"i_wood":8,"i_resin":3},"bench","guess","Доски, схваченные смолой. За ними можно спрятаться.")
+	rec("a_1",{"i_hide":6,"i_fiber":4},"bench","guess","Шкуры, если их сшить, согреют.")
+	rec("t_belt",{"i_hide":4,"i_bone":3},"bench","scroll")
+	rec("t_cape",{"i_pelt":6,"i_bone":2,"i_fiber":5},"bench","scroll")
+	rec("i_meat_c",{"i_meat":1},"fire","guess","Мясо и огонь. Тут думать нечего.")
+	rec("i_coal",{"i_wood":3},"fire","guess","Если жечь дерево медленно, останется уголь.",2)
+	rec("i_jam",{"i_berry":6,"i_herb":1},"cauldron","guess","Ягоды и трава в котле.",2)
+	rec("i_soup",{"i_mushroom":3,"i_herb":1},"cauldron","guess","Грибы, трава, кипяток.",2)
+	rec("i_stew",{"i_meat":2,"i_mushroom":2,"i_herb":1},"cauldron","guess","Мясо любит грибы и травы.",2)
+	rec("i_bluesoup",{"i_mushroom_blue":3,"i_berry":2},"cauldron","guess","Синие грибы и что-нибудь сладкое.",2)
+	rec("i_sausage",{"i_meat":2,"i_gland":1,"i_herb":2},"cauldron","guess","Мясо с перчинкой. Железа топника… серьёзно?",2)
+	rec("i_pie",{"i_meat":3,"i_berry":3,"i_resin":1},"cauldron","scroll","",2)
+	rec("i_roast",{"i_meat":3,"i_frostberry":3},"cauldron","guess","Мясо и морозника спорят и мирятся.",2)
+	rec("i_feast",{"i_meat":4,"i_frostberry":3,"i_mushroom_blue":3,"i_herb":2},"cauldron","scroll","",3)
+	rec("m_heal",{"i_berry":4,"i_herb":3,"i_resin":1},"cauldron","scroll","",3)
+	rec("m_stam",{"i_mushroom_blue":3,"i_herb":2},"cauldron","guess","Синий гриб гонит кровь. Усиль его травой.",3)
+	rec("m_cold",{"i_resin":3,"i_herb":2,"i_mushroom":2},"cauldron","guess","Смола, грибы и трава: жжёт горло, греет ноги.",3)
+	rec("m_anti",{"i_gland":1,"i_herb":3},"cauldron","scroll","",3)
+	rec("m_hum",{"i_glow":1,"i_mushroom_blue":2,"i_resin":1},"cauldron","scroll","",3)
+	rec("i_copper",{"i_copper_ore":2,"i_coal":1},"forge","guess","Рыжая руда и жар угля.")
+	rec("i_tin",{"i_tin_ore":2,"i_coal":1},"forge","guess","Светлая руда плавится легко.")
+	rec("i_bronze",{"i_copper":2,"i_tin":1},"forge","guess","Медь мягкая. Олово сделает её злее.",2)
+	rec("i_iron",{"i_iron_ore":2,"i_coal":2},"forge","guess","Болотной руде нужно больше угля.")
+	rec("i_star",{"i_star_ore":2,"i_coal":2,"i_crystal":1},"forge","guess","Звёздная руда не плавится сама. Кристалл дрожит рядом с ней.")
+	rec("w_pick_horn",{"i_tok1":1,"i_wood":5},"bench","guess","Этот рог твёрже бронзы. Насадить бы его на древко.")
+	rec("w_axe_bronze",{"i_bronze":4,"i_wood":4},"forge","guess","Бронзовый топор напрашивается сам.")
+	rec("w_pick_bronze",{"i_bronze":5,"i_core":2},"forge","guess","Рог сточится. Бронза и крепкий брус надёжнее.")
+	rec("w_sword_bronze",{"i_bronze":5,"i_hide":2},"forge","guess","Клинок из бронзы, рукоять в коже.")
+	rec("w_spear_bronze",{"i_bronze":3,"i_core":3,"i_fiber":2},"forge","guess","Бронзовое жало на длинном брусе.")
+	rec("w_mace_bronze",{"i_bronze":6,"i_core":2,"i_stone":4},"forge","scroll")
+	rec("w_shield_bronze",{"i_bronze":4,"i_wood":8,"i_resin":4},"forge","guess","Щит, окованный бронзой.")
+	rec("a_2",{"i_bronze":9,"i_hide":4},"forge","guess","Бронзовые чешуи на шкуре.")
+	rec("w_bow_core",{"i_core":8,"i_fiber":8,"i_resin":4},"bench","scroll")
+	rec("w_arrow_bronze",{"i_wood":4,"i_bronze":1,"i_feather":2},"forge","guess","Бронзовые наконечники для перьев.",25)
+	rec("w_axe_iron",{"i_iron":5,"i_core":4},"forge","guess","Железо на крепком брусе.")
+	rec("w_pick_iron",{"i_iron":6,"i_core":3,"i_resin":2},"forge","guess","Железная кирка: брус на рукоять, смола, чтобы не слетела.")
+	rec("w_sword_iron",{"i_iron":7,"i_hide":3},"forge","guess","Клинок, только теперь железный.")
+	rec("w_spear_iron",{"i_iron":4,"i_core":4,"i_fiber":3},"forge","guess","Железное жало.")
+	rec("w_mace_iron",{"i_iron":8,"i_core":3,"i_chain":2},"forge","scroll")
+	rec("w_shield_iron",{"i_iron":6,"i_wood":8,"i_chain":2},"forge","guess","Железный круг на досках, стянутый цепями.")
+	rec("a_3",{"i_iron":12,"i_pelt":4,"i_chain":2},"forge","guess","Железо, цепь и мех на ворот.")
+	rec("w_arrow_iron",{"i_wood":4,"i_iron":1,"i_feather":2},"forge","guess","Железные наконечники.",25)
+	rec("w_lantern",{"i_glow":2,"i_iron":1,"i_resin":2},"forge","guess","Болотный огонь можно запереть в железо.")
+	rec("t_ears",{"i_bronze":2,"i_resin":3,"i_glow":1},"bench","scroll")
+	rec("i_battery",{"i_crystal":1,"i_scrap":2},"lab","guess","Кристалл дрожит. Металл это удержит.",2)
+	rec("i_bomb",{"i_crystal":2,"i_scrap":2,"i_resin":2},"lab","scroll","",4)
+	rec("w_reson",{"i_battery":3,"i_board":2,"i_bronze":4,"i_crystal":3},"lab","scroll")
+	rec("a_4",{"i_cloth":8,"i_board":2,"i_battery":2,"i_iron":4},"lab","scroll")
+	rec("w_arrow_star",{"i_wood":4,"i_crystal":1,"i_feather":2},"lab","guess","Осколок кристалла вместо наконечника.",25)
+	rec("w_axe_star",{"i_star":5,"i_core":4},"forge","guess","Звон-сталь на топор.")
+	rec("w_pick_star",{"i_star":6,"i_core":4},"forge","guess","Звон-сталь на кирку. Запас бруса не помешает… или хватит того же?")
+	rec("w_sword_star",{"i_star":8,"i_crystal":4,"i_fur":2},"forge","scroll")
+	rec("w_mace_bell",{"i_star":6,"i_bronze":8,"i_core":4,"i_tok3":1},"forge","scroll")
+	rec("w_bow_star",{"i_star":5,"i_core":6,"i_crystal":3,"i_fiber":10},"forge","scroll")
+	rec("a_5",{"i_star":12,"i_bronze":6,"i_fur":6},"forge","scroll")
+	rec("t_amul",{"i_star":2,"i_chain":2,"i_icecore":1},"forge","scroll")
+	rec("o_1",{"i_herb":3,"i_berry":5,"i_bone":2},"","guess","Камень у круга говорит о траве, ягоде и кости.")
+	rec("o_2",{"i_resin":6,"i_mushroom_blue":3},"","guess","Береста говорит о смоле и синем грибе.")
+	rec("o_3",{"i_iron":2,"i_glow":2,"i_reed":6},"","guess","Доска в топи: железо, болотный огонь, тростник.")
+	rec("o_4",{"i_battery":3,"i_crystal":1,"i_board":1},"lab","guess","Терминал: батареи, кристалл, плата.")
+	rec("o_5",{"i_icecore":1,"i_fur":2,"m_cold":1},"","guess","Щит просит сердце льда, белую шкуру и горячий мёд. Сойдёт и сбор.")
+	rec("o_6",{"i_tok4":1,"i_tok5":1,"i_icecore":2},"","guess","Ядро, рог и лёд. Чаша услышит.")
+	# кирка из звон-стали отличается от топора набором
+	R["w_pick_star"]["in"] = {"i_star":6,"i_core":3,"i_scrap":4}; R["w_pick_star"].hint = "Звон-сталь, брус и немного лома для клина."
+
+	# ================= ПОСТРОЙКИ =================
+	bld("b_campfire","Костёр",{"i_wood":4,"i_stone":4},"start","Быт","Тепло, свет, жареное мясо. Тихие обходят стороной.",{"rad":.6,"st":"fire","comfort":"fire","fire":1})
+	bld("b_workbench","Верстак",{"i_wood":10},"start","Станки","Открывает стройку и половину идей.",{"rad":.7,"st":"bench"})
+	bld("b_chest","Сундук",{"i_wood":8,"i_resin":2},"guess","Быт","24 ячейки. Крафт рядом берёт материалы прямо из него.",{"rad":.5,"box":24,"hint":"Доски, скреплённые смолой. Туда можно складывать."})
+	bld("b_bed","Кровать",{"i_wood":8,"i_hide":2},"guess","Быт","Точка возрождения. Ночь можно проспать, если лягут все.",{"rad":.7,"comfort":"bed","hint":"Дерево и шкура. Спать на земле надоело."})
+	bld("b_torch","Стоячий факел",{"i_wood":2,"i_resin":2},"bench","Быт","Свет во дворе.",{"rad":.15,"lum":8.0})
+	bld("b_forge","Горн",{"i_stone":20,"i_coal":6},"guess","Станки","Плавит и куёт.",{"rad":1.1,"st":"forge","hint":"Камень держит жар. Уголь его даёт. Место для металла."})
+	bld("b_cauldron","Котёл",{"i_stone":6,"i_tin":4},"guess","Станки","Супы, настойки, сборы. Огонь свой.",{"rad":.6,"st":"cauldron","fire":1,"hint":"Олово легко гнётся. Из него вышла бы посуда над камнями."})
+	bld("b_lab","Лабораторный стол",{"i_scrap":10,"i_board":2,"i_crystal":2},"guess","Станки","Наука 1974 года.",{"rad":.9,"st":"lab","hint":"Лом, платы и кристалл. На станции такие столы ещё работали."})
+	bld("b_chime","Било",{"i_wood":10,"i_bronze":4},"scroll","Защита","Во время Тиши защищает всё в радиусе 22 метров.",{"rad":.6,"safe":22.0,"comfort":"chime"})
+	bld("b_waystone","Камень-путь",{"i_stone":15,"i_tin":3,"i_copper":3},"scroll","Защита","Перемещение между камнями.",{"rad":.7,"way":1})
+	bld("b_garden","Грядка",{"i_wood":6,"i_fiber":6,"i_herb":4},"scroll","Быт","Раз в день даёт травы и ягоды.",{"rad":0.0,"grow":1})
+	bld("b_drill","Бур",{"i_scrap":12,"i_battery":4,"i_iron":6},"scroll","Станки","Раз в день приносит руду и уголь.",{"rad":.8,"grow":2})
+	for a in [["b_floor","Пол",{"i_wood":2},"cell"],["b_wall","Стена",{"i_wood":3},"edge"],["b_window","Окно",{"i_wood":3},"edge"],["b_doorway","Дверь",{"i_wood":4},"edge"],["b_half","Полустенок",{"i_wood":2},"edge"],["b_roof","Кровля",{"i_wood":3},"cell"]]:
+		bld(a[0],a[1],a[2],"bench","Дом","",{"snap":a[3]})
+	bld("b_pillar","Столб",{"i_wood":2},"bench","Дом","",{"rad":.2})
+	bld("b_palisade","Частокол",{"i_wood":4},"bench","Защита","Крепче стены.",{"snap":"edge","hp":450})
+	bld("b_stonewall","Каменная стена",{"i_stone":8},"bench","Защита","Не горит и не гниёт.",{"snap":"edge","hp":900})
+	bld("b_spikes","Рогатки",{"i_wood":5},"bench","Защита","Ранят тех, кто лезет.",{"rad":.7,"spike":1})
+	bld("b_table","Стол",{"i_wood":6},"bench","Уют","",{"rad":.6,"comfort":"table"})
+	bld("b_chair","Стул",{"i_wood":3},"bench","Уют","Можно посидеть у огня.",{"rad":.2,"comfort":"chair"})
+	bld("b_rug","Шкура на пол",{"i_hide":3},"bench","Уют","",{"comfort":"rug"})
+	bld("b_banner","Знамя",{"i_wood":3,"i_fiber":4},"bench","Уют","",{"rad":.1,"comfort":"banner"})
+	var by := FileAccess.get_file_as_bytes("res://data/story.bin")
+	var k := "gorn9tish".to_utf8_buffer()
+	for i in by.size(): by[i] = by[i] ^ k[i % k.size()]
+	story = JSON.parse_string(by.decompress_dynamic(-1, FileAccess.COMPRESSION_DEFLATE).get_string_from_utf8())
+
+# ---------- существа ----------
+# hp, dmg, скорость, шаг, радиус тела, замах, дальность, кд
+const M := {
+	"boar":{"hp":34,"dmg":9,"run":5.6,"walk":1.3,"r":.5,"wind":.42,"reach":1.9,"cd":1.7,"ai":"charge","drop":[["i_meat",1,2,1.0],["i_hide",1,2,.9],["i_bone",1,1,.35]],"snd":"boar","sense":11},
+	"deer":{"hp":22,"dmg":0,"run":8.2,"walk":1.2,"r":.45,"ai":"flee","drop":[["i_meat",2,3,1.0],["i_hide",1,2,1.0],["i_bone",1,1,.5]],"snd":"deer","sense":15},
+	"hare":{"hp":4,"dmg":0,"run":7.4,"walk":1.5,"r":.2,"ai":"flee","drop":[["i_meat",1,1,1.0]],"snd":"","sense":10},
+	"wolf":{"hp":52,"dmg":13,"run":7.0,"walk":1.6,"r":.45,"wind":.36,"reach":2.0,"cd":1.5,"ai":"melee","drop":[["i_pelt",1,2,.9],["i_meat",1,1,.7],["i_bone",1,1,.5]],"snd":"growl","sense":17,"call":"howl"},
+	"husk":{"hp":46,"dmg":12,"run":3.9,"walk":1.1,"r":.4,"wind":.5,"reach":2.0,"cd":1.8,"ai":"melee","res":{"pierce":.6,"sonic":2.5,"blunt":1.25},"drop":[["i_resin",1,2,.6],["i_bone",1,2,.7],["i_fiber",1,3,.7]],"snd":"moan","sense":14},
+	"wood":{"hp":110,"dmg":21,"run":4.0,"walk":1.0,"r":.6,"wind":.6,"reach":2.6,"cd":2.0,"ai":"melee","alt":"slam","res":{"pierce":.5,"slash":1.2},"drop":[["i_resin",2,4,1.0],["i_core",1,3,.9],["i_wood",2,5,1.0]],"snd":"creak","sense":13},
+	"spider":{"hp":50,"dmg":15,"run":5.6,"walk":1.4,"r":.6,"wind":.38,"reach":2.1,"cd":1.6,"ai":"melee","st":"poison","drop":[["i_fiber",2,5,1.0],["i_gland",1,1,.3]],"snd":"gurgle","sense":14},
+	"bear":{"hp":260,"dmg":32,"run":6.4,"walk":1.2,"r":.9,"wind":.5,"reach":2.7,"cd":1.7,"ai":"melee","alt":"slam","drop":[["i_hide",4,6,1.0],["i_meat",4,6,1.0],["i_bone",2,3,1.0],["i_pelt",1,2,.6]],"snd":"growl","sense":12},
+	"drowned":{"hp":130,"dmg":29,"run":3.9,"walk":1.0,"r":.45,"wind":.52,"reach":2.1,"cd":1.7,"ai":"melee","res":{"blunt":1.4,"pierce":.7},"drop":[["i_chain",1,1,.4],["i_bone",1,2,.8],["i_iron_ore",1,2,.35]],"snd":"gurgle","sense":14},
+	"toad":{"hp":100,"dmg":24,"run":4.4,"walk":1.2,"r":.6,"wind":.5,"reach":1.9,"cd":2.3,"ai":"range","rng":10,"col":"8fd04a","st":"poison","drop":[["i_gland",1,2,.9],["i_meat",1,2,.7]],"snd":"gurgle","sense":14},
+	"wisp":{"hp":66,"dmg":24,"run":4.2,"walk":1.2,"r":.4,"wind":.55,"reach":2.0,"cd":2.2,"ai":"range","rng":11,"col":"d8ffb0","res":{"slash":.7},"drop":[["i_glow",1,1,.9]],"snd":"shard","sense":15,"fly":1,"glow":"d8ffb0"},
+	"hazmat":{"hp":190,"dmg":38,"run":4.2,"walk":1.0,"r":.45,"wind":.5,"reach":2.1,"cd":1.7,"ai":"melee","res":{"sonic":1.8},"drop":[["i_cloth",1,2,.85],["i_scrap",1,2,.6],["i_can",1,1,.25],["i_board",1,1,.12]],"snd":"moan","sense":13},
+	"probe":{"hp":280,"dmg":42,"run":5.0,"walk":1.4,"r":.8,"wind":.5,"reach":2.6,"cd":1.9,"ai":"range","rng":9,"n":3,"col":"ff6a3c","res":{"slash":.6,"pierce":.7,"blunt":1.3},"drop":[["i_board",1,2,1.0],["i_scrap",2,4,1.0],["i_battery",1,1,.4]],"snd":"beep","sense":15},
+	"shard":{"hp":120,"dmg":34,"run":3.8,"walk":1.0,"r":.5,"wind":.6,"reach":2.2,"cd":2.4,"ai":"range","rng":12,"n":3,"col":"6ff0e0","res":{"blunt":1.6,"pierce":.6},"drop":[["i_crystal",1,2,1.0]],"snd":"shard","sense":14,"fly":1,"glow":"6ff0e0"},
+	"wolf2":{"hp":180,"dmg":46,"run":7.6,"walk":1.6,"r":.5,"wind":.34,"reach":2.1,"cd":1.4,"ai":"melee","st":"chill","res":{"fire":1.5},"drop":[["i_pelt",1,2,1.0],["i_meat",1,1,.7],["i_icecore",1,1,.12]],"snd":"growl","sense":18,"call":"howl"},
+	"brute":{"hp":520,"dmg":66,"run":4.6,"walk":1.1,"r":.9,"wind":.62,"reach":3.0,"cd":2.0,"ai":"melee","alt":"slam","drop":[["i_fur",1,3,1.0],["i_icecore",1,1,.6],["i_meat",2,3,.8]],"snd":"roar1","sense":15},
+	"echo":{"hp":240,"dmg":50,"run":6.0,"walk":1.4,"r":.4,"wind":.36,"reach":2.3,"cd":1.2,"ai":"melee","res":{"sonic":2.0},"drop":[["i_crystal",1,2,.6],["i_star_ore",1,3,.5]],"snd":"moan","sense":16},
+	"brute2":{"hp":640,"dmg":72,"run":4.8,"walk":1.1,"r":1.0,"wind":.6,"reach":3.2,"cd":1.9,"ai":"melee","alt":"slam","res":{"sonic":1.8},"drop":[["i_star_ore",2,4,1.0],["i_icecore",1,1,.5]],"snd":"roar2","sense":15},
+	"boss1":{"hp":620,"dmg":22,"run":6.6,"walk":2.0,"r":1.4,"wind":.55,"reach":4.0,"cd":1.5,"ai":"boss","boss":1,"pat":[["melee","charge","slam"],["charge","slam","volley","melee"]],"col":"ffd27a","drop":[["i_tok1",2,2,1.0],["i_hide",6,8,1.0],["i_meat",6,8,1.0],["i_bone",5,8,1.0]],"snd":"roar1","sense":40,"music":"boss_a"},
+	"boss2":{"hp":1900,"dmg":38,"run":3.4,"walk":1.4,"r":1.5,"wind":.7,"reach":5.0,"cd":1.5,"ai":"boss","boss":2,"pat":[["melee","rain","slam"],["rain","slam","summon","melee","volley"]],"add":"wood","col":"8fd04a","st":"poison","res":{"pierce":.6,"fire":1.5,"slash":1.15},"drop":[["i_tok2",1,1,1.0],["i_core",12,18,1.0],["i_resin",10,14,1.0]],"snd":"creak","sense":40,"music":"boss_a"},
+	"boss3":{"hp":3400,"dmg":50,"run":3.6,"walk":1.4,"r":1.4,"wind":.7,"reach":4.8,"cd":1.4,"ai":"boss","boss":3,"pat":[["melee","ring","slam"],["ring","summon","rain","melee","slam"]],"add":"drowned","col":"b6ff7a","res":{"blunt":1.2,"pierce":.8},"drop":[["i_tok3",2,2,1.0],["i_chain",6,8,1.0],["i_iron",8,12,1.0]],"snd":"bell_mid","sense":40,"music":"boss_b"},
+	"boss4":{"hp":5400,"dmg":60,"run":4.6,"walk":1.8,"r":2.0,"wind":.6,"reach":5.4,"cd":1.2,"ai":"boss","boss":4,"pat":[["melee","volley","charge"],["ring","volley","rain","charge","slam","summon"]],"add":"shard","col":"5ff0dd","res":{"slash":.75,"blunt":1.2},"drop":[["i_tok4",2,2,1.0],["i_board",6,8,1.0],["i_crystal",10,14,1.0],["i_battery",5,6,1.0]],"snd":"roar3","sense":40,"music":"boss_b"},
+	"boss5":{"hp":8200,"dmg":78,"run":4.6,"walk":1.6,"r":1.6,"wind":.7,"reach":6.0,"cd":1.2,"ai":"boss","boss":5,"pat":[["melee","slam","rain"],["ring","charge","rain","melee","slam"],["ring","rain","volley","charge","summon","slam"]],"add":"wolf2","col":"a8e4ff","st":"chill","drop":[["i_tok5",2,2,1.0],["i_star",8,12,1.0],["i_fur",5,7,1.0]],"snd":"roar2","sense":45,"music":"boss_b"},
+	"boss6":{"hp":13500,"dmg":84,"run":3.4,"walk":1.8,"r":2.6,"wind":.8,"reach":7.0,"cd":1.1,"ai":"boss","boss":6,"pat":[["melee","ring","volley"],["slam","rain","summon","volley","melee"],["ring","ring","rain","slam","volley","summon"]],"add":"echo","col":"9fd8ff","res":{"sonic":1.4},"drop":[["i_tok6",1,1,1.0]],"snd":"roar3","sense":60,"music":"boss_c","fly":1},
+}
+const MOB_IDS := ["boar","deer","hare","wolf","husk","wood","spider","bear","drowned","toad","wisp","hazmat","probe","shard","wolf2","brute","echo","brute2","boss1","boss2","boss3","boss4","boss5","boss6"]
+# ---------- ресурсы мира: прочность, инструмент, уровень, добыча ----------
+const P := {
+	"tree_birch":[45,"axe",1,.32,[["i_wood",5,7,1.0],["i_resin",1,1,.3]]],"tree_birch2":[40,"axe",1,.32,[["i_wood",4,6,1.0],["i_resin",1,1,.3]]],"tree_oak":[95,"axe",2,.5,[["i_wood",9,13,1.0],["i_resin",1,2,.5]]],
+	"tree_spruce":[70,"axe",1,.4,[["i_wood",7,10,1.0],["i_resin",1,2,.6]]],"tree_spruce2":[50,"axe",1,.35,[["i_wood",5,8,1.0],["i_resin",1,1,.5]]],"tree_pine":[90,"axe",2,.38,[["i_core",3,5,1.0],["i_wood",3,5,1.0],["i_resin",1,2,.5]]],
+	"tree_dead":[35,"axe",1,.3,[["i_wood",4,6,1.0]]],"tree_willow":[80,"axe",2,.45,[["i_wood",7,10,1.0],["i_fiber",2,4,1.0]]],"tree_burn":[40,"axe",1,.3,[["i_coal",2,4,1.0],["i_wood",1,3,1.0]]],"tree_burn2":[25,"axe",1,.3,[["i_coal",1,3,1.0]]],
+	"tree_snow":[80,"axe",3,.4,[["i_wood",7,10,1.0],["i_core",1,3,.7],["i_resin",1,2,.6]]],"tree_snow2":[60,"axe",3,.35,[["i_wood",5,8,1.0],["i_resin",1,1,.6]]],
+	"bush":[8,"any",0,0.0,[["i_fiber",1,3,1.0],["i_feather",1,2,.4]]],"rock1":[50,"pick",1,.75,[["i_stone",5,8,1.0],["i_flint",1,2,.4]]],"rock2":[90,"pick",1,1.3,[["i_stone",9,14,1.0],["i_flint",1,3,.5]]],"rock3":[160,"pick",2,2.3,[["i_stone",18,26,1.0],["i_flint",2,4,.6]]],
+	"rock_snow":[100,"pick",2,1.4,[["i_stone",9,14,1.0]]],"rock_ash":[90,"pick",2,1.3,[["i_stone",8,12,1.0],["i_coal",2,4,.8]]],
+	"ore_copper":[120,"pick",2,1.05,[["i_copper_ore",6,9,1.0],["i_stone",2,4,1.0]]],"ore_tin":[110,"pick",2,1.05,[["i_tin_ore",5,8,1.0],["i_stone",2,4,1.0]]],"ore_iron":[180,"pick",3,1.05,[["i_iron_ore",6,9,1.0]]],"ore_crystal":[230,"pick",4,1.05,[["i_crystal",3,5,1.0]]],"ore_star":[320,"pick",4,1.05,[["i_star_ore",5,8,1.0]]],
+	"ice_spike":[60,"pick",2,.7,[["i_icecore",1,1,.05],["i_stone",1,3,.6]]],"crystal_big":[140,"pick",4,.8,[["i_crystal",1,3,1.0]]],"s_scrap":[60,"any",0,.8,[["i_scrap",3,5,1.0],["i_board",1,1,.2]]],"s_barrel":[25,"any",0,.35,[["i_scrap",1,2,1.0],["i_resin",2,3,.6]]],"reed":[8,"any",0,0.0,[["i_reed",2,4,1.0]]],"bones":[10,"any",0,0.0,[["i_bone",2,3,1.0]]],
+}
+const TAKE := {"p_branch":[["i_wood",1,2,1.0]],"p_stone":[["i_stone",1,2,1.0]],"p_flint":[["i_flint",1,2,1.0]],"bush_berry":[["i_berry",3,5,1.0]],"bush_snow":[["i_frostberry",2,4,1.0]],"mushroom":[["i_mushroom",1,3,1.0]],"mushroom_blue":[["i_mushroom_blue",1,2,1.0]],"herb":[["i_herb",1,2,1.0]],"reed":[["i_reed",2,3,1.0]],"bones":[["i_bone",1,2,1.0]]}
+const TAKE_N := {"p_branch":"Ветка","p_stone":"Камни","p_flint":"Кремень","bush_berry":"Ягоды","bush_snow":"Морозника","mushroom":"Грибы","mushroom_blue":"Синие грибы","herb":"Тысячелистник","reed":"Тростник","bones":"Кости"}
+const LOOT := {
+	"start":[["i_meat_c",3,3,1.0],["i_resin",4,4,1.0],["i_flint",3,3,1.0],["i_fiber",4,4,1.0]],
+	"meadow":[["i_resin",3,6,.9],["i_flint",3,6,.8],["i_feather",4,8,.8],["i_fiber",3,6,.7],["w_arrow_flint",10,20,.4],["i_hide",2,4,.5],["i_bandage",1,3,.5],["i_jam",1,2,.3]],
+	"forest":[["i_coal",4,8,.8],["i_copper",1,3,.6],["i_tin",1,3,.6],["i_core",3,6,.6],["w_arrow_flint",15,25,.5],["i_bandage",2,4,.6],["i_soup",1,2,.4],["m_heal",1,2,.35],["i_pelt",1,3,.4]],
+	"swamp":[["i_iron",1,3,.8],["i_bronze",2,4,.7],["i_chain",1,2,.7],["i_glow",1,2,.5],["w_arrow_bronze",15,25,.5],["m_heal",2,3,.6],["m_anti",1,3,.6],["i_stew",1,2,.4]],
+	"ash":[["i_scrap",3,6,.9],["i_board",1,2,.55],["i_can",1,3,.8],["i_battery",1,2,.45],["i_cloth",1,3,.6],["m_hum",1,2,.5],["w_arrow_iron",15,25,.5]],
+	"snow":[["i_star_ore",3,6,.8],["m_cold",2,3,.8],["i_star",1,2,.4],["m_heal",2,4,.7],["i_battery",1,3,.5],["i_can",2,3,.6],["i_fur",1,2,.4]],
+}
+const TRAITS := {"wood":["Лесоруб","+30% к рубке и добыче, больше древесины.","w_axe_flint"],"cook":["Повар","Еда действует на 40% дольше и сытнее.","i_meat"],"eng":["Инженер","Удачный опыт иногда не тратит материалы. Постройки крепче.","i_resin"],"scout":["Разведчик","+10% к скорости, шире обзор карты.","w_bow_wood"]}
+const POWERS := {1:["Отзвук Рогача","Бег почти не тратит силы, 5 мин",300.0],2:["Отзвук Корневика","Раны затягиваются сами, 4 мин",240.0],3:["Отзвук Звонаря","Урон по вам и друзьям рядом −40%, 3 мин",180.0],4:["Отзвук Добровольца","Удары бьют звуком, 3 мин",180.0],5:["Отзвук Привратника","Холод не берёт, урон +30%, 3 мин",180.0]}
+const SK := {"melee":"Ближний бой","bow":"Стрельба","gather":"Добыча","run":"Бег","craft":"Ремесло"}
+
+func nm(id: String) -> String:
+	if I.has(id): return I[id].n
+	if B.has(id): return B[id].n
+	return id
+func mob_name(t: String) -> String:
+	if t.begins_with("boss"): return story.bosses[t][0]
+	return story.mobs.get(t, t)
+func roll(tab: Array, mul := 1.0) -> Array:
+	var o := []
+	for e in tab:
+		if randf() < e[3]: 
+			var n := int(round(randi_range(e[1], e[2]) * mul + randf() * .4 * (mul - 1.0)))
+			if n > 0: o.append([e[0], n])
+	return o

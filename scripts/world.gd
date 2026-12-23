@@ -1,0 +1,220 @@
+class_name World extends Node3D
+# Остров: высоты, биомы, ресурсы, места, коллизии. Рисуется чанками вокруг камеры.
+const N := 1024
+const HALF := 1024.0
+const CH := 64.0
+var H: PackedFloat32Array
+var Bm: PackedByteArray
+var info := {}
+var types: Array = []
+var pt: PackedByteArray      # тип ресурса
+var px: PackedFloat32Array   # x,z парами
+var pc := 0
+var cells := {}              # 4 м -> PackedInt32Array ресурсов
+var scol := {}               # 4 м -> [Vector3(x,z,r)...] статичные преграды
+var chunk_props := {}        # чанк -> PackedInt32Array
+var chunk_stat := {}
+var chunks := {}
+var statics: Array = []
+var game
+var terr: MeshInstance3D
+var water: MeshInstance3D
+var inst_of := {}            # idx -> [MultiMesh, i, xf]
+var hide_st := {}
+const BN := ["Море","Луга","Тёмный лес","Топь","Выжженная земля","Белый предел","Чаша"]
+
+func _init() -> void:
+	var f := FileAccess.open("res://data/world.bin", FileAccess.READ)
+	H = f.get_buffer(N*N*4).to_float32_array(); Bm = f.get_buffer(N*N)
+	info = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json")); types = info.types; statics = info.st.duplicate()
+	f = FileAccess.open("res://data/props.bin", FileAccess.READ); pc = f.get_32(); pt = f.get_buffer(pc); px = f.get_buffer(pc*8).to_float32_array()
+	for i in pc:
+		var x := px[i*2]; var z := px[i*2+1]; var k := Vector2i(floori(x/4.0), floori(z/4.0))
+		if not cells.has(k): cells[k] = PackedInt32Array()
+		cells[k].append(i)
+		var c := Vector2i(floori(x/CH), floori(z/CH))
+		if not chunk_props.has(c): chunk_props[c] = PackedInt32Array()
+		chunk_props[c].append(i)
+	for i in statics.size():
+		var s: Array = statics[i]; var c := Vector2i(floori(s[1]/CH), floori(s[2]/CH))
+		if not chunk_stat.has(c): chunk_stat[c] = []
+		chunk_stat[c].append(i); _static_cols(s)
+
+func _static_cols(s: Array) -> void:
+	var a := []
+	match s[0]:
+		"r_house":
+			for i in 26:
+				var t := i/26.0*TAU; var x := 4.2*cos(t); var y := 2.6*sin(t)
+				if absf(y+2.6) < .35 and absf(x) < 1.3: continue
+				a.append([x, -y, .5])
+		"s_module":
+			for i in 9: a.append([-2.9+i*.73, -1.95, .35])
+			for i in 5: a.append([-2.95, -1.6+i*.75, .3]); a.append([2.95, -1.6+i*.75, .3])
+			for i in 3: a.append([-2.8+i*.7, 1.95, .3]); a.append([2.8-i*.7, 1.95, .3])
+		"r_barrow": a = [[0,-.6,3.6],[-2.6,-.6,2.2],[2.6,-.6,2.2],[0,2.6,1.4]]
+		"s_bunker": a = [[-2,-.5,2.6],[2,-.5,2.6],[0,-.5,2.6],[-3,1.2,1.0],[3,1.2,1.0],[0,1.4,1.4]]
+		"r_boat": a = [[0,-2,1.0],[0,0,1.2],[0,2,1.0]]
+		"r_circle":
+			for i in 9: a.append([7*cos(i/9.0*TAU), -7*sin(i/9.0*TAU), .6])
+			a.append([0,0,1.3])
+		"s_reactor": a = [[0,0,2.9]]
+		"s_antenna": a = [[0,0,1.4]]
+		"s_gen": a = [[-.6,0,.75],[.6,0,.75]]
+		"r_bell": a = [[-2.4,0,.4],[2.4,0,.4]]
+		"door_ice": a = [[-3.4,0,1.3],[3.4,0,1.3]]
+		"s_tank": a = [[0,0,.95]]
+		"r_tent": a = [[-1,.5,.4],[1,.5,.4]]
+		"r_rune": a = [[0,0,.6]]
+		"b_waystone": a = [[0,0,.6]]
+		"s_term","s_crate","chest_old","b_table","rock1": a = [[0,0,.55]]
+		"s_scrap","crystal_big","ice_spike": a = [[0,0,.8]]
+		"s_fence": a = [[-.7,0,.2],[0,0,.2],[.7,0,.2]]
+		"b_palisade": a = [[-.7,0,.25],[0,0,.25],[.7,0,.25]]
+		"s_lamp","b_chime": a = [[0,0,.2]]
+	for q in a:
+		var v := Vector2(q[0], q[1]).rotated(-s[3]) * float(s[6]); var p := Vector3(s[1]+v.x, s[2]+v.y, q[2]*s[6])
+		for gx in range(floori((p.x-p.z)/4), floori((p.x+p.z)/4)+1):
+			for gz in range(floori((p.y-p.z)/4), floori((p.y+p.z)/4)+1):
+				var k := Vector2i(gx, gz)
+				if not scol.has(k): scol[k] = []
+				scol[k].append(p)
+
+func h(x: float, z: float) -> float:
+	var u := clampf((x+HALF)/2.0-.5, 0, N-2); var v := clampf((z+HALF)/2.0-.5, 0, N-2); var i := int(u); var j := int(v); var a := u-i; var b := v-j; var o := j*N+i
+	return lerpf(lerpf(H[o], H[o+1], a), lerpf(H[o+N], H[o+N+1], a), b)
+func biome(x: float, z: float) -> int:
+	return Bm[clampi(int((z+HALF)/2), 0, N-1)*N + clampi(int((x+HALF)/2), 0, N-1)]
+func ptype(i: int) -> String: return types[pt[i]]
+func ppos(i: int) -> Vector3: var x := px[i*2]; var z := px[i*2+1]; return Vector3(x, h(x,z), z)
+func pscale(i: int) -> float: return .85 + .4*fposmod(sin(i*12.9898)*43758.5, 1.0)
+func prot(i: int) -> float: return fposmod(sin(i*78.233)*43758.5, 1.0)*TAU
+func dead(i: int) -> bool: return game != null and game.S.dead.has(i)
+
+func setup_visual() -> void:
+	var img := Image.create_from_data(N, N, false, Image.FORMAT_RF, H.to_byte_array())
+	RenderingServer.global_shader_parameter_set("hmap", ImageTexture.create_from_image(img))
+	RenderingServer.global_shader_parameter_set("gmap", load("res://data/ground.png"))
+	terr = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(192,192); pm.subdivide_width = 95; pm.subdivide_depth = 95; terr.mesh = pm; terr.custom_aabb = AABB(Vector3(-96,-10,-96), Vector3(192,60,192))
+	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); terr.material_override = tm; add_child(terr)
+	water = MeshInstance3D.new(); var wm := PlaneMesh.new(); wm.size = Vector2(240,240); water.mesh = wm; var wt := ShaderMaterial.new(); wt.shader = load("res://shaders/water.gdshader"); water.material_override = wt; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
+	_grass("g_meadow", 30000, 0.0, false, Color.WHITE); _grass("g_moss", 14000, .02, false, Color.WHITE); _grass("fern", 260, .25, false, Color.WHITE)
+	_grass("flower1", 420, .5, true, Color(.1,.2,.3)); _grass("flower2", 420, .5, true, Color(.7,.5,.1)); _grass("flower3", 300, .5, true, Color(.4,.9,.2))
+
+func _grass(m: String, n: int, thr: float, fl: bool, fc: Color) -> void:
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Lib.mesh(m).duplicate(); mm.instance_count = n
+	var q := RandomNumberGenerator.new(); q.seed = hash(m)
+	for i in n: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(q.randf()*72, 0, q.randf()*72)))
+	var g := MultiMeshInstance3D.new(); g.multimesh = mm; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/grass.gdshader"); sm.set_shader_parameter("thr", thr); sm.set_shader_parameter("flower", fl or m == "fern"); sm.set_shader_parameter("fc", Vector3(fc.r,fc.g,fc.b)); g.material_override = sm
+	g.custom_aabb = AABB(Vector3(-2000,-50,-2000), Vector3(4000,200,4000)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g); grass.append(mm)
+var grass := []
+func grass_q(k: float) -> void: for m in grass: m.visible_instance_count = int(m.instance_count*k)
+
+func update_view(p: Vector3) -> void:
+	if terr == null: return
+	# вершины сетки попадают точно в центры ячеек карты высот
+	terr.position = Vector3(roundf(p.x/2)*2+1, 0, roundf((p.z-10)/2)*2+1); water.position = Vector3(p.x, 0, p.z-10)
+	var bio := biome(p.x, p.z); var mt: ShaderMaterial = water.material_override; var mk := lerpf(mt.get_shader_parameter("murk") if mt.get_shader_parameter("murk") != null else 0.0, 1.0 if bio == 3 else 0.0, .02); mt.set_shader_parameter("murk", mk)
+	var made := 0
+	for cx in range(floori((p.x-66)/CH), floori((p.x+66)/CH)+1):
+		for cz in range(floori((p.z-78)/CH), floori((p.z+52)/CH)+1):
+			var c := Vector2i(cx, cz)
+			if not chunks.has(c) and (made == 0 or p.distance_to(Vector3(cx*CH+32, p.y, cz*CH+32)) < 60): _build_chunk(c); made += 1
+	for c in chunks.keys():
+		if absf(c.x*CH+32-p.x) > 125 or absf(c.y*CH+32-p.z) > 130: _drop_chunk(c)
+
+func _drop_chunk(c: Vector2i) -> void:
+	chunks[c].queue_free(); chunks.erase(c)
+	if chunk_props.has(c):
+		for i in chunk_props[c]: inst_of.erase(i)
+	if chunk_stat.has(c):
+		for i in chunk_stat[c]: hide_st.erase(i)
+
+func xf(i: int) -> Transform3D:
+	var p := ppos(i); var s := pscale(i); var t := ptype(i); p.y -= .04
+	return Transform3D(Basis(Vector3.UP, prot(i)).scaled(Vector3(s,s,s)), p)
+
+func _build_chunk(c: Vector2i) -> void:
+	var n := Node3D.new(); add_child(n); chunks[c] = n; var by := {}
+	if chunk_props.has(c):
+		for i in chunk_props[c]:
+			if not by.has(pt[i]): by[pt[i]] = PackedInt32Array()
+			by[pt[i]].append(i)
+	for t in by:
+		var nm: String = types[t]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Lib.mesh(nm); mm.instance_count = by[t].size(); var k := 0
+		for i in by[t]:
+			var x := xf(i); mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ZERO), x.origin) if dead(i) else x); inst_of[i] = [mm, k, x]; k += 1
+		var g := MultiMeshInstance3D.new(); g.multimesh = mm
+		if nm.begins_with("p_") or nm in ["mushroom","herb"]: g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(g)
+	if chunk_stat.has(c):
+		for i in chunk_stat[c]: _make_static(i, n)
+
+func _make_static(i: int, n: Node3D) -> void:
+	var s: Array = statics[i]
+	if s[0] == "altar": return
+	if game and _st_hidden(i): return
+	var m := Lib.inst(s[0], "low" if s[0].begins_with("i_") else "*"); m.position = Vector3(s[1], h(s[1],s[2])+s[7], s[2]); m.rotation.y = s[3]; m.scale = Vector3.ONE*s[6]; n.add_child(m); hide_st[i] = m
+	var L = {"r_rune":["ffb45a",2.2,4.0,1.4],"b_waystone":["7fd8ff",2.0,5.0,1.6],"s_lamp":["ffdca0",3.0,9.0,3.9],"s_term":["7ff5b0",1.2,3.5,1.3],"s_reactor":["5ff0dd",5.0,14.0,3.0],"crystal_big":["5ff0dd",2.4,8.0,1.6],"r_circle":["ffb45a",1.6,5.0,1.0],"b_campfire":["ff9a4a",2.0,8.0,.8],"s_tank":["6ff0e0",1.6,5.0,1.5],"i_radio":["ff7a4a",1.0,3.0,.5]}.get(s[0], [])
+	if L.size():
+		var l := OmniLight3D.new(); l.light_color = Color(L[0]); l.light_energy = L[1]; l.omni_range = L[2]; l.position.y = L[3]/s[6]; m.add_child(l)
+		if s[0] == "s_lamp": l.position.z = 1.0; l.set_script(load("res://scripts/flick.gd"))
+		if s[0] == "b_campfire": var fr := Lib.inst("fx_fire"); m.add_child(fr); fr.set_script(load("res://scripts/flick.gd"))
+	if s[4] in ["scroll","tape4"] or s[0] in ["i_tape","i_note","i_photo"]: var g := OmniLight3D.new(); g.light_color = Color("ffe2a0"); g.light_energy = 1.2; g.omni_range = 2.2; g.position.y = .6; m.add_child(g)
+
+func _st_hidden(i: int) -> bool:
+	var s: Array = statics[i]
+	if s[4] == "scroll" and game.S.recipes.has(s[5]) or s[4] == "scroll" and game.S.kb.has(s[5]): return true
+	if s[0] == "bag" and game.S.boxes.has("s%d" % i) and game.S.boxes["s%d" % i].all(func(x): return x == null): return true
+	if s[4] == "radio" and game.S.flags.has("radio"): return true
+	if s[4] == "tape4" and not game.S.flags.has("boss3"): return true
+	if s[4] == "tape4" and game.S.flags.has("tape"): return true
+	return false
+func refresh_static(i: int) -> void:
+	var c := Vector2i(floori(statics[i][1]/CH), floori(statics[i][2]/CH))
+	if hide_st.has(i): hide_st[i].queue_free(); hide_st.erase(i)
+	if chunks.has(c): _make_static(i, chunks[c])
+func set_prop(i: int, alive: bool) -> void:
+	if inst_of.has(i): var q: Array = inst_of[i]; q[0].set_instance_transform(q[1], q[2] if alive else Transform3D(Basis().scaled(Vector3.ZERO), q[2].origin))
+func shake(i: int) -> void:
+	if not inst_of.has(i): return
+	var q: Array = inst_of[i]; var tw := create_tween()
+	tw.tween_method(func(t: float): if not dead(i) and inst_of.has(i): q[0].set_instance_transform(q[1], q[2]*Transform3D(Basis(Vector3(1,0,.4).normalized(), sin(t*26)*.035*(1-t)), Vector3.ZERO)), 0.0, 1.0, .35)
+
+# выталкивание круга из преград
+func push(p: Vector3, r: float) -> Vector3:
+	for gx in range(floori((p.x-r-2)/4), floori((p.x+r+2)/4)+1):
+		for gz in range(floori((p.z-r-2)/4), floori((p.z+r+2)/4)+1):
+			var k := Vector2i(gx, gz)
+			if cells.has(k):
+				for i in cells[k]:
+					var t: String = types[pt[i]]
+					if not DB.P.has(t): continue
+					var pr: float = DB.P[t][3]
+					if pr <= 0.0 or dead(i): continue
+					var dx := p.x-px[i*2]; var dz := p.z-px[i*2+1]; var R := pr*pscale(i)+r; var d2 := dx*dx+dz*dz
+					if d2 < R*R and d2 > .0001: var d := sqrt(d2); p.x += dx/d*(R-d); p.z += dz/d*(R-d)
+			if scol.has(k):
+				for q: Vector3 in scol[k]:
+					var dx := p.x-q.x; var dz := p.z-q.y; var R := q.z+r; var d2 := dx*dx+dz*dz
+					if d2 < R*R and d2 > .0001: var d := sqrt(d2); p.x += dx/d*(R-d); p.z += dz/d*(R-d)
+	return p
+func near_props(p: Vector3, r: float) -> PackedInt32Array:
+	var o := PackedInt32Array()
+	for gx in range(floori((p.x-r)/4), floori((p.x+r)/4)+1):
+		for gz in range(floori((p.z-r)/4), floori((p.z+r)/4)+1):
+			var k := Vector2i(gx, gz)
+			if cells.has(k):
+				for i in cells[k]:
+					if not dead(i) and Vector2(px[i*2]-p.x, px[i*2+1]-p.z).length() < r: o.append(i)
+	return o
+func near_static(p: Vector3, r: float) -> int:
+	var best := -1; var bd := r; var c0 := Vector2i(floori(p.x/CH), floori(p.z/CH))
+	for a in range(-1,2):
+		for b in range(-1,2):
+			for i in chunk_stat.get(c0+Vector2i(a,b), []):
+				var s: Array = statics[i]
+				if s[4] == "" or _st_hidden(i): continue
+				var d := Vector2(s[1]-p.x, s[2]-p.z).length() - (1.6 if s[4] in ["altar","bell","gate"] else 0.0)
+				if d < bd: bd = d; best = i
+	return best
