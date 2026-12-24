@@ -305,6 +305,8 @@ func hurt_item(s, n: int) -> void:
 		s.e = false
 		upd_eq(); if DB.I[s.id].slot == "r": draw = 0
 	game.ui.dirty = true
+func pick_anim() -> void: # подбор на ходу не останавливает: руки берут, ноги идут
+	var w := vel.length() < 1.0; lock = .30 if w else .10; ax.play("gather",.55 if w else .45,w); idle_t = 0; send(ANIMS.find("gather"),.5)
 func use_kit(i: int) -> void: game.ui.soc.fix(i)
 func kit_fix(k: int, i: int) -> bool: # набор чинит ту вещь, которую выбрали
 	var b = inv[i]; if inv[k] == null or b == null or DB.mdur(b) <= 0 or DB.dur(b) >= DB.mdur(b): return false

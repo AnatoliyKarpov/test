@@ -37,7 +37,7 @@ const PRE := [
 	{"scale":100,"aa":1,"shadow":2,"soft":0,"lights":1,"ao":1,"gi":0,"refl":0,"fog":0,"glow":1,"grass":70,"part":1},
 	{"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1},
 	{"scale":100,"aa":2,"shadow":3,"soft":1,"lights":4,"ao":2,"gi":0,"refl":1,"fog":2,"glow":1,"grass":100,"part":2}]
-static var G := {"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1,"vsync":1,"cap":0,"fps":0,"arc":1,"auto":1}
+static var G := {"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1,"vsync":1,"cap":0,"fps":0,"arc":1,"auto":1,"steps":1}
 static func gfx(q: int) -> void:
 	gq = clampi(q,0,3); G.merge(PRE[gq],true); gfx_apply()
 static func gset(k: String, v: int) -> void:

@@ -116,6 +116,8 @@ func start(data: Dictionary, char_data) -> void:
 	if Net.is_host(): for z in world.info.zones: zones.append({"p":Vector3(z[0],0,z[1]),"r":z[2],"t":z[3],"n":int(z[4]),"ids":[],"next":0.0})
 	cam_snap(); env.tick(0.0, true)
 	if not char_data and S.stage == 0: ui.intro()
+	else: ui.over.color = Color.BLACK; var tb := create_tween(); tb.tween_interval(.9); tb.tween_property(ui.over,"color",Color(0,0,0,0),.7)
+	fx.warm.call_deferred(me.position); Snd.warm()
 	if not Net.is_host(): Net.ask("ready", [])
 
 func add_bag(x: float, z: float) -> void:
@@ -455,7 +457,7 @@ func interact() -> void:
 	if b.k == "pl": ui.soc.gift(b.i); return
 	if b.k == "c": var cp: Array = S.corpses[b.i]; me.yaw = atan2(cp[1]-me.position.x,cp[2]-me.position.z); me._act("gather",.8); Snd.play("hit_flesh",me.position,-4); Net.ask("butcher",[b.i]); return
 	if b.k == "p":
-		me._act("gather", .42); me.yaw = atan2(world.px[b.i*2]-me.position.x, world.px[b.i*2+1]-me.position.z); Net.ask("take", [b.i]); Snd.play("step_grass", me.position); return
+		me.pick_anim(); me.yaw = atan2(world.px[b.i*2]-me.position.x, world.px[b.i*2+1]-me.position.z); Net.ask("take", [b.i]); Snd.play("step_grass", me.position); return
 	if b.k == "b":
 		var q: Dictionary = S.builds[b.i]
 		if building and q.hp < DB.B[q.t].hp*.97:
@@ -809,7 +811,7 @@ func on_pstate(id: int, a: Array) -> void:
 	var p: Player = players[id]; p.tpos = Vector3(a[0], gy(a[0],a[1]), a[1]); p.yaw = a[2]; p.hp = a[5]
 	if p.position.distance_to(p.tpos) > 8: p.position = p.tpos
 	p.pstate = int(a[6]); if p.pstate & 128: p.tpos.y = .44
-	if a[3] >= 0: p.ax.play(Player.ANIMS[a[3]], a[4], Player.ANIMS[a[3]] in Animx.WHOLE); if not Player.ANIMS[a[3]].begins_with("em_") and not Player.ANIMS[a[3]] in ["cheer","gather"]: p.fight_t = 6.0
+	if a[3] >= 0: p.ax.play(Player.ANIMS[a[3]], a[4], Player.ANIMS[a[3]] in Animx.WHOLE and (Player.ANIMS[a[3]] == "roll" or p.vel.length() < 1.0)); if not Player.ANIMS[a[3]].begins_with("em_") and not Player.ANIMS[a[3]] in ["cheer","gather"]: p.fight_t = 6.0
 	if a[3] >= 0 and (Player.ANIMS[a[3]].begins_with("sw") or Player.ANIMS[a[3]].begins_with("ax")): p.trail.start(a[4]*.2, a[4]*.62, Color(1,.95,.85))
 	p.fight_t = maxf(0, p.fight_t-.05)
 func on_mobs(b: PackedFloat32Array) -> void:

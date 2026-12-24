@@ -33,8 +33,12 @@ func st(p: String, loop := false) -> AudioStream:
 		if not ResourceLoader.exists("res://audio/"+p+".ogg"): push_warning("нет звука "+p); cache[p] = null
 		else: cache[p] = load("res://audio/"+p+".ogg"); cache[p].loop = loop
 	return cache[p]
-const VAR := {"drip":4,"chop":4,"growl":3,"hit_flesh":4,"hit_metal":2,"hurt":4,"mine":4,"step_dirt":5,"step_grass":8,"step_snow":5,"step_stone":5,"step_water":4,"step_wood":5,"swing":4,"thunder":3}
+func warm() -> void: # частые звуки читаем с диска заранее
+	for n in ["pickup","ui_click","craft","equip","block","roll"]: st("sfx/"+n)
+	for k in VAR: for i in VAR[k]: st("sfx/%s%d" % [k,i+1])
+const VAR := {"step_v1_":8,"step_v2_":8,"step_v3_":8,"step_v4_":8,"drip":4,"chop":4,"growl":3,"hit_flesh":4,"hit_metal":2,"hurt":4,"mine":4,"step_dirt":5,"step_grass":8,"step_snow":5,"step_stone":5,"step_water":4,"step_wood":5,"swing":4,"thunder":3}
 func play(n: String, pos = null, db := 0.0, pv := .08, far := 38.0) -> void:
+	if n in ["step_grass","step_dirt"]: n = "step_v%d_" % Main.G.steps # живые записи шагов, набор выбирается в настройках
 	if VAR.has(n): n += str(randi_range(1, VAR[n]))
 	var s := st("sfx/"+n)
 	if s == null: return

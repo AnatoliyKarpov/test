@@ -2,14 +2,42 @@ class_name Fx extends Node3D
 # частицы, цифры урона, предупреждения атак, снаряды
 var game
 var pool := {}
+# материалы частиц живут всё время: иначе видеокарта заново собирает шейдер на каждый всплеск, и игра спотыкается
+var mats := {}
+static var tsh: Shader
+func _bm(c: Color, sp: float, grav: float) -> ParticleProcessMaterial:
+	var k := "b%s,%.1f,%.1f" % [c.to_html(),sp,grav]
+	if not mats.has(k):
+		var m := ParticleProcessMaterial.new(); m.direction = Vector3.UP; m.spread = 75; m.initial_velocity_min = sp*.4; m.initial_velocity_max = sp; m.gravity = Vector3(0,-grav,0); m.scale_min = .5; m.scale_max = 1.3; m.angular_velocity_min = -300; m.angular_velocity_max = 300; m.color = c
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .2; mats[k] = m
+	return mats[k]
+func _bx(sz: float, glow: bool) -> BoxMesh:
+	var k := "x%.3f%s" % [sz,glow]
+	if not mats.has(k):
+		var g := "k%s" % glow
+		if not mats.has(g):
+			var q := StandardMaterial3D.new(); q.vertex_color_use_as_albedo = true; q.roughness = .9
+			if glow: q.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; q.albedo_color = Color(2,2,2)
+			mats[g] = q
+		var b := BoxMesh.new(); b.size = Vector3(sz,sz*.6,sz); b.material = mats[g]; mats[k] = b
+	return mats[k]
 func burst(p: Vector3, c: Color, n := 12, sz := .12, sp := 3.0, life := .6, grav := 9.0, glow := false) -> void:
-	var g := GPUParticles3D.new(); g.amount = n; g.one_shot = true; g.explosiveness = .95; g.lifetime = life; var m := ParticleProcessMaterial.new(); m.direction = Vector3.UP; m.spread = 75; m.initial_velocity_min = sp*.4; m.initial_velocity_max = sp; m.gravity = Vector3(0,-grav,0); m.scale_min = .5; m.scale_max = 1.3; m.angular_velocity_min = -300; m.angular_velocity_max = 300; m.color = c
-	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .2; g.process_material = m; var b := BoxMesh.new(); b.size = Vector3(sz,sz*.6,sz); var k := StandardMaterial3D.new(); k.vertex_color_use_as_albedo = true; k.roughness = .9
-	if glow: k.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; k.albedo_color = Color(2,2,2)
-	b.material = k; g.draw_pass_1 = b; g.position = p; add_child(g); g.emitting = true; get_tree().create_timer(life+.3).timeout.connect(g.queue_free)
+	var g := GPUParticles3D.new(); g.amount = n; g.one_shot = true; g.explosiveness = .95; g.lifetime = life; g.process_material = _bm(c,sp,grav); g.draw_pass_1 = _bx(sz,glow); g.position = p; add_child(g); g.emitting = true; get_tree().create_timer(life+.3).timeout.connect(g.queue_free)
 func smoke(p: Vector3, c: Color, r := 1.0, n := 8) -> void:
-	var g := GPUParticles3D.new(); g.amount = n; g.one_shot = true; g.explosiveness = .9; g.lifetime = 1.3; var m := ParticleProcessMaterial.new(); m.direction = Vector3.UP; m.spread = 85; m.initial_velocity_min = r*.4; m.initial_velocity_max = r*1.5; m.gravity = Vector3(0,.4,0); m.damping_min = 1; m.damping_max = 2; m.scale_min = r*.6; m.scale_max = r*1.5; m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = r*.5
-	var gr := Gradient.new(); gr.set_color(0, Color(c,.5)); gr.set_color(1, Color(c,0)); var gt := GradientTexture1D.new(); gt.gradient = gr; m.color_ramp = gt; g.process_material = m; var q := QuadMesh.new(); q.material = puff(); g.draw_pass_1 = q; g.position = p; add_child(g); g.emitting = true; get_tree().create_timer(1.8).timeout.connect(g.queue_free)
+	var k := "s%s,%.2f" % [c.to_html(),r]
+	if not mats.has(k):
+		var m := ParticleProcessMaterial.new(); m.direction = Vector3.UP; m.spread = 85; m.initial_velocity_min = r*.4; m.initial_velocity_max = r*1.5; m.gravity = Vector3(0,.4,0); m.damping_min = 1; m.damping_max = 2; m.scale_min = r*.6; m.scale_max = r*1.5; m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = r*.5
+		var gr := Gradient.new(); gr.set_color(0, Color(c,.5)); gr.set_color(1, Color(c,0)); var gt := GradientTexture1D.new(); gt.gradient = gr; m.color_ramp = gt; mats[k] = m
+	if not mats.has("sq"): var q := QuadMesh.new(); q.material = puff(); mats["sq"] = q
+	var g := GPUParticles3D.new(); g.amount = n; g.one_shot = true; g.explosiveness = .9; g.lifetime = 1.3; g.process_material = mats[k]; g.draw_pass_1 = mats["sq"]; g.position = p; add_child(g); g.emitting = true; get_tree().create_timer(1.8).timeout.connect(g.queue_free)
+static var hold := []
+func warm(p: Vector3) -> void: # за чёрным экраном показываем видеокарте всё, что встретится в игре
+	for gl in [false,true]: burst(p,Color(.4,.5,.3),4,.05,.6,2.0,.2,gl)
+	if hold.is_empty(): for q in ["vc","vct","skin","tele","prop"]: hold.append(load("res://shaders/%s.gdshader" % q))
+	smoke(p,Color(.5,.5,.5),.4,3); ring(p,.6,Color(1,1,1,.4),.3); num(p,"0123456789-+",Color(1,1,1,.02)); var i := 0
+	for t in ["deer","wolf","hare","b_part","boar","husk"]:
+		if not DB.M.has(t): continue
+		var o := Lib.actor(DB.M[t].get("mdl",t)); add_child(o); o.position = p+Vector3((i-2.5)*.8,-.2,1.0); o.scale = Vector3.ONE*.3; i += 1; get_tree().create_timer(.8).timeout.connect(o.queue_free)
 static var _puff: StandardMaterial3D
 static func puff() -> StandardMaterial3D:
 	if _puff == null:
@@ -17,12 +45,13 @@ static func puff() -> StandardMaterial3D:
 		_puff = StandardMaterial3D.new(); _puff.albedo_texture = g; _puff.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _puff.vertex_color_use_as_albedo = true; _puff.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; _puff.billboard_keep_scale = true; _puff.proximity_fade_enabled = true; _puff.proximity_fade_distance = 1.6; _puff.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
 	return _puff
 func num(p: Vector3, t: String, c: Color, s := 1.0) -> void:
-	var l := Label3D.new(); l.text = t; l.modulate = c; l.outline_modulate = Color(0,0,0,.8); l.outline_size = 10; l.font_size = int(44*s); l.pixel_size = .009; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.position = p+Vector3(randf_range(-.4,.4),.2,0); add_child(l)
+	var l := Label3D.new(); l.text = t; l.modulate = c; l.outline_modulate = Color(0,0,0,.8); l.outline_size = 10; l.font_size = 44; l.pixel_size = .009*s; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.position = p+Vector3(randf_range(-.4,.4),.2,0); add_child(l)
 	var tw := create_tween().set_parallel(); tw.tween_property(l, "position:y", l.position.y+1.3, .8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC); tw.tween_property(l, "modulate:a", 0.0, .35).set_delay(.45); tw.tween_property(l, "outline_modulate:a", 0.0, .35).set_delay(.45); tw.chain().tween_callback(l.queue_free)
 func ring(p: Vector3, r: float, c: Color, t := .5) -> void:
 	var m := _plane(p, r, 3, c); var mt: ShaderMaterial = m.material_override; var tw := create_tween(); tw.tween_method(func(v): mt.set_shader_parameter("p", v), 0.0, 1.0, t); tw.tween_callback(m.queue_free)
 func _plane(p: Vector3, r: float, shape: int, c: Color, arc := PI, w := 0.0) -> MeshInstance3D:
-	var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(r*2, r*2) if w == 0.0 else Vector2(w*2, r); m.mesh = q; var s := ShaderMaterial.new(); s.shader = load("res://shaders/tele.gdshader"); s.set_shader_parameter("col", c); s.set_shader_parameter("shape", shape); s.set_shader_parameter("arc", arc); m.material_override = s; m.position = p+Vector3(0,.12,0); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); return m
+	var m := MeshInstance3D.new(); var q := PlaneMesh.new(); q.size = Vector2(r*2, r*2) if w == 0.0 else Vector2(w*2, r); m.mesh = q; var s := ShaderMaterial.new(); if tsh == null: tsh = load("res://shaders/tele.gdshader")
+	s.shader = tsh; s.set_shader_parameter("col", c); s.set_shader_parameter("shape", shape); s.set_shader_parameter("arc", arc); m.material_override = s; m.position = p+Vector3(0,.12,0); m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); return m
 
 # --- атаки врагов: форма 0 дуга, 1 круг, 2 полоса, 3 расходящееся кольцо ---
 var teles: Array = []

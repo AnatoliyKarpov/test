@@ -65,6 +65,13 @@ func run():
 		"live": await live()
 		"v13": await v13()
 		"line": await line()
+		"pick":
+			Main.G.merge(Main.PRE[0],true); boot("pick"); g.S.t = 1200*.4; g.S.wt = 1e9; g.S.plan = []; var me = g.me; go(20,690); await w(3); var P = Array(g.world.near_props(me.position,40)).filter(func(i): return DB.TAKE.has(g.world.ptype(i))); print("рядом ",P.size()); await parts()
+			for n in mini(6,P.size()):
+				var i = P[n]; me.position = g.world.ppos(i); await fr(8); var a = []; var l = Time.get_ticks_usec(); for z in 6: await get_tree().process_frame; a.append((Time.get_ticks_usec()-l)/1000); l = Time.get_ticks_usec()
+				me.lock = 0; g.interact(); var u = Time.get_ticks_usec(); var b = []; for z in 8: await get_tree().process_frame; b.append((Time.get_ticks_usec()-u)/1000); u = Time.get_ticks_usec()
+				print("обычные ",a.max()," мс, при подборе ",b.max()," ",b," замок ",snappedf(me.lock,.01))
+			get_tree().quit()
 		"wild":
 			Main.G.merge(Main.PRE[2],true); boot("wild"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(70,565); var me = g.me; await fr(3); wipe(); g.ui.hud.visible = false
 			var W = g.world; for q in [["wolf",-4.5,-2.0,.9,"run",.3],["wolf",-6.6,.6,1.2,"run",.7],["deer",.6,-3.2,1.1,"run",.1],["wolf",3.4,2.4,-2.2,"stalk",.4],["fox",-3.2,3.6,2.0,"idle",.3],["b_grouse",4.6,-.4,-1.0,"idle",.1],["b_duck",2.2,4.6,2.6,"graze",.4],["hare",-1.2,5.0,1.2,"run",.4],["bear",7.5,3.6,-1.5,"idle",.2],["b_raven",-6.0,4.6,.5,"fly",.2]]:
@@ -676,3 +683,11 @@ func line(): # все в ряд с героем в настоящем разме
 			else: o = Lib.actor(DB.M[t].get("mdl",t)); vp.add_child(o); o.scale = Vector3.ONE*DB.M[t].get("scl",1.0); o.get_meta("ap").play("idle"); Lib.wings(o,false); w = clampf(DB.M[t].r*3.6,.6,3.0)
 			x += w*.5; o.position = Vector3(x,4.9-r*4.3,0); o.rotation.y = 1.25 if t != "PL" else .4; x += w*.5+.35
 	await fr(6); await RenderingServer.frame_post_draw; vp.get_texture().get_image().save_png("/tmp/s/line.png"); get_tree().quit()
+func parts(): # что именно долго в первый раз
+	var me = g.me; var T = {"вспышка": func(): g.fx.burst(me.position+Vector3(0,.3,0),Color("6f8a3e"),8,.08,2.5),"строка": func(): g.ui.toast_item("i_flint",2),"увидел": func(): g.saw("i_clay" if DB.I.has("i_clay") else "i_bone"),"звук": func(): Snd.play("pickup",null,-4),"жест": func(): me.pick_anim(),"куст": func(): g.world.set_prop(g.world.near_props(me.position,30)[0],false),"панель": func(): g.ui.dirty = true}
+	for k in T:
+		var o = []; for r in 2:
+			for z in 4: await get_tree().process_frame
+			var u = Time.get_ticks_usec(); T[k].call(); var c = (Time.get_ticks_usec()-u)/1000; var m = 0; for z in 4: await get_tree().process_frame; m = maxi(m,(Time.get_ticks_usec()-u)/1000); u = Time.get_ticks_usec()
+			o.append([c,m])
+		print(k," вызов/худший кадр: ",o)
