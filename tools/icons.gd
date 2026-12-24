@@ -25,6 +25,7 @@ func go():
 		for q in K: if m.begins_with(q): nd.scale.y = K[q]
 		if m == "b_gate": var gd: Node3D = L.inst("b_gatedoor","low"); gd.position.x = -.8; nd.add_child(gd)
 		if sh: dir = Vector3(.28,.2,1)
+		if m == "w_shovel": dir = Vector3(-.5,.10,1); nd.scale.y = .8
 		if m.begins_with("w_xbow"): dir = Vector3(.25,.25,-1); up = Vector3(-.75,1,0).normalized()
 		if m in ["i_hide","i_pelt","i_fur"]: dir = Vector3(.12,1,.55)
 		if m in ["i_feather","i_plume"]: dir = Vector3(.1,1,.35); up = Vector3(-.7,0,-1).normalized()

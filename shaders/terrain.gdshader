@@ -43,10 +43,11 @@ void fragment(){
 	col/=sum; rough/=sum; bn/=sum; hgt/=sum; grassy/=sum; float sn=w[6]>0.0?max(0.0,w[6]-top+0.16)/sum:0.0; float ic=w[9]>0.0?max(0.0,w[9]-top+0.16)/sum:0.0;
 	rough=mix(clamp(rough+0.25,0.0,1.0),0.92,grassy); rough=mix(rough,0.16+0.25*(1.0-hgt),ic);
 	col*=0.80+0.40*mac; col*=0.72+0.42*hgt;
-	float shore=smoothstep(0.5,0.02,wp.y); float wet=max(gwet*(1.0-sn),shore*(1.0-sn*0.6));
-	float pud=max(gwet*(1.0-sn)*(1.0-grassy*0.6)*smoothstep(0.50,0.36,hgt*0.55+mac*0.45),0.0)*step(0.85,N.y);
-	col*=1.0-0.45*wet; rough=mix(rough,rough*0.55,wet); col=mix(col,col*0.55+vec3(0.012,0.02,0.028),pud); rough=mix(rough,0.04,pud);
-	if(pud>0.05){ vec2 q=p*1.7; vec2 i=floor(q); vec2 f=fract(q)-0.5; float ph=fract(TIME*0.9+hs(i)); bn=mix(bn,normalize(f+0.001)*smoothstep(0.06,0.0,abs(length(f)-ph*0.5))*(1.0-ph)*0.8,pud); }
+	float shore=smoothstep(0.5,0.02,wp.y); float cov=cutm(p).y; float wet=max(gwet*(1.0-sn)*(1.0-0.85*cov),shore*(1.0-sn*0.6)); float pd=pudd(p,cov)*(1.0-sn);
+	float pud=max(gwet*(1.0-sn)*(1.0-cov)*(1.0-grassy*0.6)*smoothstep(0.50,0.36,hgt*0.55+mac*0.45),0.0)*step(0.85,N.y); pud=max(pud*0.7,pd); wet=max(wet,smoothstep(0.0,0.35,pd));
+	col*=1.0-0.45*wet; rough=mix(rough,rough*0.55,wet); col=mix(col,col*0.42+vec3(0.010,0.018,0.026),pud); rough=mix(rough,0.035,pud); bn*=1.0-0.92*pd;
+	if(gpud.y>0.03){ vec2 q=p*5.5; vec2 i=floor(q); float tt=TIME*2.6+hs(i)*7.0; float sd=hs(i+floor(tt)*1.7); vec2 c=vec2(hs(i+floor(tt)),hs(i.yx+floor(tt)*2.3))*0.7+0.15; float a=fract(tt); float l=length(fract(q)-c); float hit=step(1.0-gpud.y*0.55*(1.0-cov),sd)*smoothstep(0.05,0.0,abs(l-a*0.34))*(1.0-a)*(1.0-a); col+=vec3(0.30,0.34,0.38)*hit*(1.0-pud*0.4); rough=mix(rough,0.1,hit); } // капли бьют в землю где попало
+	if(pud>0.05&&gpud.y>0.03){ vec2 q=p*1.7; vec2 i=floor(q); vec2 f=fract(q)-0.5; float ph=fract(TIME*0.9+hs(i)); bn=mix(bn,normalize(f+0.001)*smoothstep(0.06,0.0,abs(length(f)-ph*0.5))*(1.0-ph)*0.8,pud*min(1.0,gpud.y*3.0)); }
 	if(wp.y<0.0) col+=vec3(0.55,0.75,0.65)*caus(p)*smoothstep(0.0,-0.35,wp.y)*smoothstep(-3.0,-0.4,wp.y)*0.22;
 	float bu=texture(bmap,uv).r; if(bu>0.01){ float bk=smoothstep(0.12,0.62,bu+(vn(p*1.9)-0.5)*0.5)*(1.0-wet*0.2); col=mix(col,vec3(0.016,0.014,0.013)*(0.7+0.9*vn(p*5.0))+col*0.05,bk*0.92); rough=mix(rough,0.95,bk); }
 	if(p.x>778.0&&abs(p.y)>778.0){ float dk=1.0-smoothstep(3.4,6.4,wp.y+(vn(wp.xz*0.9+wp.y*0.7)-0.5)*1.6); dk*=dk; col*=mix(0.0,1.0,dk); rough=mix(1.0,rough,dk); } // над стенами пещеры только тьма

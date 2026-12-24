@@ -1,0 +1,55 @@
+class_name Pose extends SkeletonModifier3D
+# Поверх готовых движений: корпус держит направление удара или прицела, пока ноги идут,
+# а руки несут оружие и щит так, как задумано для этого оружия, и покачиваются в такт шагу
+static var C := {}
+var ax: Animx
+var cls := {"R":"","L":""}      # поза руки сейчас
+var want := {"R":0.0,"L":0.0}   # какой вес нужен
+var w := {"R":0.0,"L":0.0}
+var cur := {"R":{},"L":{}}      # сглаженная поза
+var av := {"R":0.0,"L":0.0}
+var B := {}; var sets := {}
+const TORSO := {"spine":.30,"spine2":.62,"chest":1.0}
+const ARM := ["armS","armU","armL","twist","hand"]
+func bn(s: Skeleton3D, n: String) -> int: var i := s.find_bone(n); return i if i >= 0 else s.find_bone(n.replace(".","_"))
+func build(s: Skeleton3D, a: Animx, nm: String) -> void:
+	ax = a
+	if C.is_empty(): C = JSON.parse_string(FileAccess.get_file_as_string("res://data/carry.json"))
+	for n in ["hips","aimh","spine","spine2","chest"]: B[n] = bn(s,n)
+	for sd in ["R","L"]: for n in ARM: B[n+sd] = bn(s,n+"."+sd)
+	var q: Dictionary = C.get(nm,C.hero_m)
+	for c in q: for sd in q[c]:
+		var o := {}
+		for b in q[c][sd]: var v: Array = q[c][sd][b]; o[String(b).get_slice(".",0)] = Quaternion(v[0],v[1],v[2],v[3]).normalized()
+		sets[c+sd] = o
+func hold(sd: String, c: String, k: float) -> void:
+	if not sets.has(c+sd): want[sd] = 0.0; return
+	if cls[sd] != c: 
+		if w[sd] < .02: cur[sd] = sets[c+sd].duplicate()
+		cls[sd] = c
+	want[sd] = k
+func _process_modification() -> void:
+	var s := get_skeleton(); var d := minf(get_process_delta_time(),.1)
+	# корпус: таз ведут ноги, а грудь смотрит туда же, куда в самом движении
+	if B.aimh >= 0:
+		var D := (s.get_bone_pose_rotation(B.aimh)*s.get_bone_pose_rotation(B.hips).inverse()).normalized()
+		if D.w < 0: D = -D
+		if D.get_angle() > .012:
+			var hq := s.get_bone_global_pose(B.hips).basis.get_rotation_quaternion(); var L := {}
+			for n in ["spine","spine2","chest"]: L[n] = s.get_bone_pose_rotation(B[n])
+			var g := hq; var pg := hq
+			for n in ["spine","spine2","chest"]:
+				g = g*L[n]; var t := (Quaternion.IDENTITY.slerp(D,TORSO[n])*g).normalized(); s.set_bone_pose_rotation(B[n],(pg.inverse()*t).normalized()); pg = t
+	for sd in ["R","L"]:
+		w[sd] = move_toward(w[sd],want[sd],d*6.5)
+		if w[sd] < .01 or cls[sd] == "": continue
+		var S: Dictionary = sets[cls[sd]+sd]; var cu: Dictionary = cur[sd]
+		for b in S: cu[b] = (cu[b] as Quaternion).slerp(S[b],minf(1.0,d*11.0))
+		var ch := s.get_bone_global_pose(B.chest); var cd := (ch.basis*s.get_bone_global_rest(B.chest).basis.inverse()).get_rotation_quaternion()
+		# мах: берём у живой походки и ослабляем
+		var sh := s.get_bone_global_pose(B["armU"+sd]).origin; var hp := s.get_bone_global_pose(B["hand"+sd]).origin; var fw := (cd.inverse()*(hp-sh)).z; av[sd] = lerpf(av[sd],fw,minf(1.0,d*2.2)); var sw := clampf((fw-av[sd])/.22,-1.0,1.0)*deg_to_rad(9.0) if cls[sd] != "gs" else 0.0
+		var M := cd*Quaternion(Vector3(1,0,0),-sw); var k: float = smoothstep(0,1,w[sd]); var G := {}
+		for n in ARM:
+			var i: int = B[n+sd]; if i < 0: continue
+			var pi_ := s.get_bone_parent(i); var pb: Quaternion = G[pi_] if G.has(pi_) else s.get_bone_global_pose(pi_).basis.get_rotation_quaternion()
+			var tg: Quaternion = (M*(cu[n] as Quaternion)*s.get_bone_global_rest(i).basis.get_rotation_quaternion()).normalized(); var lo := (pb.inverse()*tg).normalized(); var r := s.get_bone_pose_rotation(i).slerp(lo,k); s.set_bone_pose_rotation(i,r); G[i] = (pb*r).normalized()

@@ -11,6 +11,7 @@ void vertex(){
 	if(onwater>0.5) m=smoothstep(-0.25,-0.45,hgt)*smoothstep(-1.6,-0.9,hgt)*step(0.5,vn(w*patch_+sd*3.0))*m; else m*=smoothstep(0.05,0.35,hgt);
 	float s=m>thr+r*0.35?mix(szr.x,szr.y,r2):0.0; s*=1.0-smoothstep(L*0.42,L*0.49,length(w-ppos.xz)); s*=smoothstep(0.0,0.06,m-thr-r*0.35)*0.4+0.6*step(0.001,s);
 	s*=1.0-smoothstep(0.7,1.1,length(vec2(hb(w+vec2(0.8,0.0))-hb(w-vec2(0.8,0.0)),hb(w+vec2(0.0,0.8))-hb(w-vec2(0.0,0.8))))/1.6); s*=1.0-smoothstep(0.15,0.45,dot(textureLod(bmap,uv,0.0).rg,vec2(1.0)));
+	s*=1.0-smoothstep(0.15,0.55,cutm(w).x);
 	float a=r2*39.0; vec3 v=VERTEX*s; mat2 R=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a))); v.xz=R*v.xz; vec3 n=NORMAL; n.xz=R*n.xz;
 	if(sway>0.0){ float k=v.y*v.y*sway; float t=TIME*(1.4+gwind*1.6); float gust=vn(w*0.06-vec2(TIME*0.5*(0.4+gwind),0.0)); v.x+=k*(sin(t+w.x*0.5+w.y*0.3)*0.5+gust*2.0)*(0.3+gwind); v.z+=k*cos(t*0.8+w.y*0.6)*0.4*(0.3+gwind); vec2 pd=w-ppos.xz; float p=1.0-smoothstep(0.2,0.95,length(pd)); v.xz+=normalize(pd+0.001)*p*v.y*0.8; v.y*=1.0-p*0.5; }
 	float e=0.6; vec2 sl=vec2(hb(w+vec2(e,0))-hb(w-vec2(e,0)),hb(w+vec2(0,e))-hb(w-vec2(0,e)))/(2.0*e); float base=onwater>0.5?0.015+sin(TIME*1.1+w.x)*0.012:hgt+dot(sl,v.xz)-0.01;

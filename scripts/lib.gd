@@ -33,7 +33,7 @@ static func furm() -> ShaderMaterial: # мех на снятой броне
 	return mats["fur"]
 static func kind(n: String) -> String:
 	if n.begins_with("tree"): return "tree"
-	if n.begins_with("bush") or n in ["fern","reed","herb","kelp"]: return "small"
+	if n.begins_with("bush") or n in ["fern","reed","herb","kelp","wheat","heather"]: return "small"
 	if n.begins_with("p_") or n.begins_with("sc_") or n in ["pier","kelp","glowshroom","crystal_small","b_floor","b_rug","mushroom","mushroom_blue"]: return "low"
 	return ""
 static func mesh(n: String, k := "*") -> Mesh:

@@ -89,7 +89,7 @@ func _play(a: String, sp := 1.0, bl := .15) -> void:
 	if ap.has_animation(a): anim = a; ap.play(a, bl, sp); if def.ai == "bird": Lib.wings(mdl,a in ["fly","glide"])
 func do_anim(a: String, dur: float) -> void:
 	if hum_:
-		var an: String = DB.I[pl.eqv[0]].get("an","swing") if pl.eqv[0] != "" else "swing"; var axe: bool = "axe" in pl.eqv[0] or "mace" in pl.eqv[0] or "club" in pl.eqv[0]; var k: String = {"attack1":{"stab":"sp1","heavy":"ga1","great":"gs1","dual":"du1"}.get(an,["ax1","ax2"][randi()%2] if axe else ["sw1","sw2"][randi()%2]),"slam":"ga1" if an in ["heavy","great"] else "ax3","cast":"bow","hurt":"hurt","drink":"drink"}.get(a,"")
+		var an: String = DB.I[pl.eqv[0]].get("an","swing") if pl.eqv[0] != "" else "swing"; var axe: bool = "axe" in pl.eqv[0] or "mace" in pl.eqv[0] or "club" in pl.eqv[0]; var k: String = {"attack1":{"stab":"ss1" if pl.eqv[1].begins_with("w_shield") else "sp1","heavy":"ga1","great":"gs1","dual":"du1"}.get(an,["ax1","ax2"][randi()%2] if axe else ["sw1","sw2"][randi()%2]),"slam":"ga1" if an in ["heavy","great"] else "ax3","cast":"bow","hurt":"hurt","drink":"drink"}.get(a,"")
 		if a == "death": pl.pstate = 16; pl.ax.stop()
 		elif k != "": pl.ax.play(k,dur,true); if a in ["attack1","slam"]: pl.trail.start(dur*.22,dur*.7,Color(1,.9,.8))
 		anim = a; set_meta("al",dur); return
@@ -173,6 +173,7 @@ func _near() -> Array:
 	for k in game.players:
 		var p = game.players[k]
 		if p.has_meta("dead") and p.get_meta("dead"): continue
+		if k == 1 and game.ui.dev.ghost or game.S.get("lob",0): continue
 		var q := Vector2(p.position.x-position.x, p.position.z-position.z).length()
 		if q < bd: bd = q; b = k
 	return [b, bd]
@@ -276,7 +277,7 @@ func _look(P, dist: float, d: float) -> void:
 	if dist < rg and an < 1.0: g = (1.0-.75*dist/rg)*2.1
 	elif dist < rg*.55 and an < 1.85: g = .7*(1.0-dist/(rg*.55))
 	if g > 0 and dist > 2.5 and not _los(P.position): g = 0
-	var nr: float = (1.2 if sn else {"run":10.5,"jog":6.0,"walk":4.0}.get(P.anim,1.6))*qt; if P.ax.act != "" and P.ax.act.substr(0,2) in ["sw","ax","mi","sp"]: nr = maxf(nr,12)
+	var nr: float = (1.2 if sn else {"run":10.5,"jog":6.0,"walk":4.0}.get(P.anim,1.6))*qt; if P.ax.act != "" and P.ax.act.substr(0,2) in ["sw","ax","mi","sp","ss"]: nr = maxf(nr,12)
 	if P.anim == "sneak" and P.vel.length() < .4: nr = .5
 	if dist < nr: g += .45+1.0*(1.0-dist/nr)
 	if g > 0: aware = minf(1.0,aware+g*d); lastp = P.position
@@ -327,7 +328,8 @@ func _wander(d: float) -> void:
 	if st == "chase": goal = home; stt = 6
 	if stt <= 0:
 		st = ["walk","idle","graze"].pick_random(); stt = randf_range(2.5,8)
-		if st == "walk": goal = home+Vector3(randf_range(-9,9),0,randf_range(-9,9))
+		if st == "walk":
+			goal = home+Vector3(randf_range(-9,9),0,randf_range(-9,9)); if def.ai != "bird" and game.in_base(goal): goal = position+(position-goal).normalized()*5; if game.in_base(home): home = goal # лагерь обходят стороной
 	elif st != "walk" and position.distance_to(home) < 14: return
 	else: st = "walk"
 	var v := goal-position; v.y = 0

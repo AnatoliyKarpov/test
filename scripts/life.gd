@@ -43,12 +43,14 @@ func _npc_tick(d: float) -> void:
 	var me: Player = game.me
 	for k in npcs:
 		var q: Dictionary = npcs[k]; var n: Player = q.n; var tp: Vector3; var yw := 0.0; var go := false
-		if k == "trader": var r := trader_at(game.S.t); tp = r[0]; yw = r[1]; go = r[2]; tp = game.world.push(game.push_builds(tp,.4),.45)
+		if k == "trader": var r := trader_at(game.S.t-q.get("lag",0.0)); tp = r[0]; yw = r[1]; go = r[2]; tp = game.world.push(game.push_builds(tp,.4),.45)
 		else: tp = q.home; yw = .4; go = false
 		var dist := tp.distance_to(Vector3(me.position.x,0,me.position.z)); n.visible = dist < 60
 		if not n.visible: n.position = tp; _campfire(k,false,tp); continue
-		var near := dist < 4.2; tp.y = game.gy(tp.x,tp.z)
-		var o := n.position; if o.distance_to(tp) > 12: o = tp; n.position = tp
+		var o := n.position; var near := false; for pk in game.players: if Vector2(game.players[pk].position.x-o.x,game.players[pk].position.z-o.z).length() < (6.0 if q.get("nr",false) else 4.2): near = true
+		q["nr"] = near; tp.y = game.gy(tp.x,tp.z)
+		if k == "trader": q["lag"] = clampf(q.get("lag",0.0)+(d if near and go else (-d*.35 if q.get("lag",0.0) > 0 else 0.0)),0.0,Game.DAY*.3) # пока говорят, его дорога ждёт, потом он понемногу нагоняет
+		if o.distance_to(tp) > 12 and not near: o = tp; n.position = tp
 		if near and go: yw = atan2(me.position.x-o.x,me.position.z-o.z); tp = o
 		elif go: tp = o.move_toward(tp,d*(2.4 if o.distance_to(tp) > 1 else 1.3))
 		tp.y = game.gy(tp.x,tp.z); n.vel = n.vel.lerp((tp-o)/maxf(d,.001),minf(1,d*8)); n.position = tp

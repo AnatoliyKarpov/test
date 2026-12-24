@@ -19,7 +19,7 @@ func _init(g, u) -> void:
 	game = g; ui = u; set_anchors_preset(Control.PRESET_FULL_RECT); mouse_filter = Control.MOUSE_FILTER_IGNORE
 func open() -> void:
 	if on or ui.win or game.me.dead_t > 0 or game.me.sleeping: return
-	on = true; pick = -1; op = 0; aim0 = game.aim; org = get_local_mouse_position(); Snd.play("ui_open",null,-8)
+	on = true; pick = -1; op = 0; aim0 = game.aim; org = get_local_mouse_position(); hold = 0.0; Snd.play("ui_open",null,-8)
 func shut() -> void:
 	if not on: return
 	on = false; queue_redraw()
@@ -51,22 +51,43 @@ func say(i: int) -> void:
 func on_say(pid: int, i: int) -> void:
 	var p = game.players.get(pid); if p == null: return
 	if SAY[i][0] != "Танец": bubble(p,SAY[i][0],Color("fff2d8"))
-	Snd.play("say",p.position,-7,.12,26)
+	if SAY[i][1] != "em_dance": Snd.play("v%s_s%d" % [p.info.get("sex","m"),i],p.position,-1,.03,34)
+	if SAY[i][1] == "em_clap" or SAY[i][1] == "cheer": Snd.play("clap",p.position,-4,.05,30)
+	elif SAY[i][1] == "em_dance": Snd.play("dance",p.position,-4,.02,34)
+	else: Snd.play("cloth",p.position,-10,.12,18)
 func on_mark(pid: int, k: int, x: float, z: float, t: String) -> void:
 	var p = game.players.get(pid); var c := Color(PING[k][2]); var nm: String = p.info.name if p else ""
 	game.pings = game.pings.filter(func(g): return not (g.size() > 6 and g[6] == pid)); game.pings.append([x,z,t if t != "" else PING[k][1],c,14.0 if k != 3 else 22.0,k,pid,nm])
-	Snd.play("ping_"+PING[k][3],null,-5); game.fx.ring(Vector3(x,game.gy(x,z)+.05,z),2.2,c,1.1); game.fx.ring(Vector3(x,game.gy(x,z)+.05,z),1.1,c,.7)
+	Snd.play("ping_"+PING[k][3],null,-9); if p: Snd.play("v%s_p%d" % [p.info.get("sex","m"),k],p.position,1,.03,46)
+	game.fx.ring(Vector3(x,game.gy(x,z)+.05,z),2.2,c,1.1); game.fx.ring(Vector3(x,game.gy(x,z)+.05,z),1.1,c,.7)
 	if p: bubble(p,PING[k][0] if t == "" else "%s %s" % [PING[k][0],t],c.lightened(.35))
 func bubble(p: Node3D, t: String, c: Color) -> void:
 	var o = p.get_node_or_null("bub"); if o: o.name = "x"; o.queue_free()
 	var l := Label3D.new(); l.name = "bub"; l.text = t; l.font = Th.body; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.font_size = 54; l.pixel_size = .0072; l.outline_size = 16; l.outline_modulate = Color(0,0,0,.85); l.modulate = c; l.render_priority = 5; l.outline_render_priority = 4; l.position.y = 2.35 if not p.label.visible else 2.62; p.add_child(l); l.scale = Vector3.ONE*.4
 	var tw := l.create_tween(); tw.tween_property(l,"scale",Vector3.ONE,.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT); tw.tween_interval(2.4); tw.tween_property(l,"modulate:a",0.0,.5); tw.parallel().tween_property(l,"outline_modulate:a",0.0,.5); tw.tween_callback(l.queue_free)
+var hold := 0.0
+var RC := []              # [Rect2, номер выбора, клавиша] на этот кадр
 func _process(d: float) -> void:
 	if on:
-		op = minf(1,op+d*8)
-		if not get_meta("rt",false) and not Input.is_physical_key_pressed(KEY_G) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE): shut()
-	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) and not get_meta("mm",false): open()
-	set_meta("mm",Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)); queue_redraw()
+		op = minf(1,op+d*8); hold += d
+		if ui.win or game.me.dead_t > 0: on = false
+		elif not get_meta("rt",false) and hold > .32 and get_meta("kd",false) and not Input.is_physical_key_pressed(KEY_G): if pick >= 0: shut() # держал и отпустил над кнопкой: тоже выбор
+		if not Input.is_physical_key_pressed(KEY_G): set_meta("kd",false)
+	queue_redraw()
+func _input(e: InputEvent) -> void: # G открывает, щелчок или цифра выбирает, G, Esc или правая кнопка закрывает; колёсико сразу ставит метку
+	if game == null or game.me == null: return
+	if not on:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_MIDDLE and not ui.modal() and not ui.on_bar() and game.me.dead_t <= 0: quick(); get_viewport().set_input_as_handled()
+		return
+	if e is InputEventMouseButton and e.pressed:
+		if e.button_index == 1 and pick >= 0: shut()
+		elif e.button_index in [1,2]: on = false; Snd.play("ui_close",null,-8)
+		else: return
+		get_viewport().set_input_as_handled()
+	elif e is InputEventKey and e.pressed and not e.echo:
+		var k: int = e.physical_keycode
+		if k == KEY_ESCAPE or k == KEY_G: on = false; Snd.play("ui_close",null,-8); get_viewport().set_input_as_handled(); return
+		for q in RC: if q[2] == k: pick = q[1]; shut(); get_viewport().set_input_as_handled(); return
 func _glyph(p: Vector2, k: int, s: float, c: Color) -> void:
 	match k:
 		0: draw_colored_polygon([p+Vector2(-.62,-.38)*s,p+Vector2(.62,-.38)*s,p+Vector2(0,.66)*s],c); draw_colored_polygon([p+Vector2(-.24,-.8)*s,p+Vector2(.24,-.8)*s,p+Vector2(.24,-.3)*s,p+Vector2(-.24,-.3)*s],c)
@@ -81,17 +102,16 @@ func _txt(p: Vector2, t: String, z: int, c: Color) -> void:
 func _draw() -> void:
 	_marks()
 	if not on: return
-	var c := size/2; var m := get_local_mouse_position()-org; var L := m.length(); var e := 1-(1-op)*(1-op); var r1 := 112.0*e; var r2 := 226.0*e; pick = -1
-	if L > 22 and L < 96: pick = posmod(roundi((m.angle()+PI/2)/TAU*4),4)
-	elif L >= 96: pick = 10+posmod(roundi((m.angle()+PI/2)/TAU*SAY.size()),SAY.size())
-	draw_circle(c,r2+46,Color(.02,.025,.03,.60*e)); draw_arc(c,r2+46,0,TAU,72,Color(Th.GOLD,.4*e),2,true); draw_arc(c,(r1+r2)/2-4,0,TAU,64,Color(Th.GOLD,.22*e),1.5,true); draw_circle(c,34,Color(.02,.025,.03,.7*e)); draw_arc(c,34,0,TAU,40,Color(Th.GOLD,.25*e),1.5,true)
+	var m := get_local_mouse_position(); var e := 1-(1-op)*(1-op); var W := 830.0; var o := Vector2(size.x/2-W/2,size.y-404+18*(1-e)); if not get_meta("rt",false): pick = -1
+	RC.clear(); draw_style_box(Th.box(Color(.05,.05,.055,.90*e),Color(Th.GOLD,.35*e),8,0,1),Rect2(o,Vector2(W,252)))
+	draw_string(Th.body,o+Vector2(18,26),"Метка на то, куда смотришь",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color(Th.DIM,e)); draw_string(Th.body,o+Vector2(18,124),"Сказать",HORIZONTAL_ALIGNMENT_LEFT,-1,15,Color(Th.DIM,e)); draw_string(Th.body,o+Vector2(W-330,26),"щелчок или клавиша · [G] закрыть",HORIZONTAL_ALIGNMENT_RIGHT,312,15,Color(Th.DIM,e))
+	var KN := ["1","2","3","4","5","6","7","8","9","0","","","","","",""]; var KC := [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7,KEY_8,KEY_9,KEY_0,-1,-1,-1,-1,-1,-1]
 	for i in 4:
-		var p := c+Vector2.from_angle(i*TAU/4-PI/2)*r1*.72; var h := pick == i; var k := Color(PING[i][2]); draw_circle(p,33 if h else 28,Color(k,.95) if h else Color(.09,.09,.09,.94*e)); draw_arc(p,33 if h else 28,0,TAU,36,Color(k,e),2.5,true); _glyph(p,i,15.0 if h else 13.0,Color(.05,.05,.05) if h else Color(k,e))
-	var n := SAY.size()
-	for i in n:
-		var p := c+Vector2.from_angle(i*TAU/n-PI/2)*r2; var h := pick == 10+i; var w := Th.body.get_string_size(SAY[i][0],HORIZONTAL_ALIGNMENT_LEFT,-1,19).x+26
-		draw_style_box(Th.box(Color(.30,.24,.14,.97) if h else Color(.09,.088,.085,.93*e),Color(Th.GOLD,1.0 if h else .3*e),8,0,2),Rect2(p-Vector2(w/2,18),Vector2(w,36))); draw_string(Th.body,p+Vector2(-w/2,7),SAY[i][0],HORIZONTAL_ALIGNMENT_CENTER,w,19,Color("fff0cf") if h else Color(Th.TXT,e))
-	_txt(c+Vector2(0,6),"метка" if pick < 0 else (PING[pick][0] if pick < 10 else "сказать"),15,Color(PING[pick][2]) if pick >= 0 and pick < 10 else Th.DIM)
+		var R := Rect2(o+Vector2(16+i*201,38),Vector2(195,58)); var h := R.has_point(m); if h: pick = i
+		RC.append([R,i,KC[i]]); h = pick == i; var k := Color(PING[i][2]); draw_style_box(Th.box(Color(k,.20*e) if h else Color(.10,.10,.10,.95*e),Color(k,(1.0 if h else .45)*e),7,0,2),R); draw_circle(R.position+Vector2(32,29),20,Color(.04,.04,.045,e)); _glyph(R.position+Vector2(32,29),i,12.0,Color(k,e)); draw_string(Th.body,R.position+Vector2(62,36),PING[i][0],HORIZONTAL_ALIGNMENT_LEFT,-1,20,Color(Th.TXT,e)); draw_string(Th.body,R.position+Vector2(177,18),KN[i],HORIZONTAL_ALIGNMENT_LEFT,-1,13,Color(Th.DIM,e))
+	for i in SAY.size():
+		var R := Rect2(o+Vector2(16+(i%6)*133.6,136+(i/6)*52),Vector2(129,46)); var h := R.has_point(m); if h: pick = 10+i
+		RC.append([R,10+i,KC[4+i]]); h = pick == 10+i; draw_style_box(Th.box(Color(.30,.24,.14,.97*e) if h else Color(.10,.10,.10,.95*e),Color(Th.GOLD,(1.0 if h else .25)*e),7,0,2),R); draw_string(Th.body,R.position+Vector2(0,29),SAY[i][0],HORIZONTAL_ALIGNMENT_CENTER,129,18,Color("fff0cf") if h else Color(Th.TXT,e)); if KN[4+i] != "": draw_string(Th.body,R.position+Vector2(115,14),KN[4+i],HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color(Th.DIM,e))
 func _marks() -> void: # метки видно прямо в мире, а за краем экрана показывает стрелка
 	var cam: Camera3D = game.get_viewport().get_camera_3d(); if cam == null or ui.win: return
 	var sc: Vector2 = size/Vector2(game.get_viewport().get_visible_rect().size)

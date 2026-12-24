@@ -11,7 +11,7 @@ func setup(g) -> void: game = g
 func bases() -> Array: # сундуки, вокруг которых есть хозяйство: [центр, построек, сундуки]
 	var o := []
 	for id in game.S.builds:
-		var b: Dictionary = game.S.builds[id]; if b.t != "b_chest": continue
+		var b: Dictionary = game.S.builds[id]; if not DB.B[b.t].has("box"): continue
 		var p := Vector3(b.x,0,b.z); var hit := false
 		for q in o: if q[0].distance_to(p) < 34: q[2].append(id); hit = true; break
 		if not hit: o.append([p,game._bnear(p,24).size(),[id]])
@@ -90,7 +90,7 @@ func _go(m, u: Vector3, d: float) -> void: # идёт к цели; упёрся 
 	m.set_meta("sd",move_toward(m.get_meta("sd",0.0),0.0,d*.4))
 	if w > .7:
 		w = 0.0; var b: int = game.build_near(m.position+u*1.1,1.5)
-		if b > 0 and game.S.builds[b].t != "b_chest":
+		if b > 0 and not DB.B[game.S.builds[b].t].has("box"):
 			m.do_anim("attack1",.8); Net.all("manim",[m.id,"attack1",.8]); m.st = "wind"; m.stt = .75; var h0: int = game.S.builds.size(); game.hit_build(Vector3(game.S.builds[b].x,0,game.S.builds[b].z),m.def.dmg*2.6,.3); if game.S.builds.size() < h0: on.broke += 1
 		else: m.set_meta("sd",randf_range(.8,1.5)*(1 if randf() < .5 else -1))
 	m.set_meta("wl",w)

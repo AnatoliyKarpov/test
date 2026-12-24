@@ -95,7 +95,7 @@ func _grass(d: float) -> void:
 		if at(m.position): game.on_host("mhit",[id,9.0+m.mhp*.02,0,0,false,0,"fire"],0); m.panic = 5.0
 		elif near(m.position,5) and m.def.ai == "flee": m.panic = 4.0
 # ---------- крона держит дождь ----------
-const CROWN := {"tree_oak":.22,"tree_spruce":.25,"tree_willow":.3,"tree_snow":.3,"tree_spruce2":.4,"tree_birch":.55,"tree_birch2":.6,"tree_pine":.55}
+const CROWN := {"tree_oak":.22,"tree_spruce":.25,"tree_willow":.3,"tree_snow":.3,"tree_spruce2":.4,"tree_birch":.55,"tree_birch2":.6,"tree_pine":.55,"tree_maple":.3,"tree_aspen":.6,"tree_fir":.2,"tree_larch":.4}
 func tree_cover(p: Vector3) -> float:
 	var b := 1.0
 	for i in game.world.near_props(p,2.5): var t: String = game.world.ptype(i); if CROWN.has(t): b = minf(b,CROWN[t]+(.25 if game.world.ppos(i).distance_to(p) > 1.9 else 0.0))
@@ -108,7 +108,7 @@ func _camp(d: float) -> void:
 	for id in game.fcamps:
 		if not game.S.builds.has(id): continue
 		var b: Dictionary = game.S.builds[id]; var n: Node3D = game.bnodes.get(id); if n == null or b.get("out",false): continue
-		var p := Vector3(b.x,b.y,b.z); var sh: float = 0.0 if game.roofs.has(Vector2i(floori(b.x/2),floori(b.z/2))) else tree_cover(p); if game.world.biome(b.x,b.z) in [5,6,7]: sh = 0.0
+		var p := Vector3(b.x,b.y,b.z); var sh: float = 0.0 if game.roofs.has(Vector2i(floori(b.x/2),floori(b.z/2))) or game.world.indoor(p) else tree_cover(p); if game.world.biome(b.x,b.z) in [5,6,7]: sh = 0.0
 		var w: float = b.get("wt",0.0); w = clampf(w+ct*r*sh/60.0*(1.5 if game.weather == "storm" else 1.0),0,1.05) if r*sh > .12 else maxf(0,w-ct/50.0); b["wt"] = w
 		var f = n.get_node_or_null("fire"); if f: f.scale = Vector3.ONE*(1.0-.55*w)
 		if w > .3 and r*sh > .12 and randf() < ct*.5 and p.distance_to(game.me.position) < 22: game.fx.smoke(p+Vector3(0,.6,0),Color(.8,.82,.85),.6,4); Snd.play("sizzle",p,-10,.15,18)

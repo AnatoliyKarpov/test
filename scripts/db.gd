@@ -1,6 +1,6 @@
 extends Node
 # База: предметы, рецепты, постройки, существа, добыча
-const VER := "1.4.0"
+const VER := "1.5.0"
 var I := {}
 var R := {}      # рецепты по id
 var B := {}      # постройки
@@ -93,8 +93,10 @@ func _init() -> void:
 	it("i_plume","Большое перо","mat","Длинное и упругое. Дальние стрелы любят такие.")
 	it("w_arrow_long","Дальние стрелы","ammo","Урон +18. Летят заметно дальше обычных.",{"dmg":18.0,"far":1.3})
 	it("t_plume","Птичий убор","trinket","+15 выносливости. Бег тратит меньше сил, шаг тише.",{"slot":"t","psta":15.0,"quiet":.8,"swift":.25})
+	it("w_shovel","Лопата","shovel","[ЛКМ] копать, [ПКМ] насыпать, с Shift ровнять по своему уровню.",{"slot":"r"})
+	it("i_soil","Земля","mat","Сырая и тяжёлая. Пригодится, чтобы насыпать вал или засыпать яму.",{"st":100})
 	it("w_rod","Удочка","rod","[ЛКМ] по воде: забросить. Клюнуло: снова [ЛКМ], не зевай.",{"slot":"r"})
-	it("w_hammer","Молот","hammer","Стройка: [ПКМ] меню, [ЛКМ] ставить, [R] повернуть, [X] разобрать.",{"slot":"r"})
+	it("w_hammer","Молот","hammer","Стройка: [ПКМ] меню, [ЛКМ] ставить, колесо и [R] повернуть, [C] перенести, [X] разобрать. Держи Alt, чтобы осмотреться.",{"slot":"r"})
 	for a in [[1,"Меховой капюшон","Меховая куртка","Меховые штаны","Тепло первой ночи.",10.0,.35,0.0],[2,"Бронзовый шлем","Бронзовая чешуя","Бронзовые поножи","Бронза помнит кузнеца.",24.0,0.0,0.0],[3,"Железный шлем","Железный панцирь","Железные поножи","Тяжело, зато надёжно.",40.0,.35,0.0],[4,"Шлем акустика","Костюм акустика","Штаны акустика","Глушит гул станции.",46.0,.5,1.0],[5,"Шлем сторожа","Доспех сторожа","Поножи сторожа","Звон-сталь и бронза. Не для людей ковали.",64.0,.6,.5]]:
 		for k in 3:
 			var f: float = [.27,.43,.30][k]; var e := {"slot":["ah","ab","al"][k],"ar":a[5]*f,"vis":a[0],"set":a[0]}
@@ -121,6 +123,7 @@ func _init() -> void:
 	# ================= РЕЦЕПТЫ =================
 	rec("w_axe_stone",{"i_wood":3,"i_stone":2},"","start")
 	rec("w_hammer",{"i_wood":2,"i_stone":1},"","start")
+	rec("w_shovel",{"i_wood":4,"i_stone":3},"bench","start")
 	rec("w_club",{"i_wood":5},"","guess","Одна только древесина, но побольше. Уже оружие.")
 	rec("w_torch",{"i_wood":1,"i_resin":1},"","guess","Палка и то, что хорошо горит.")
 	rec("i_fiber",{"i_herb":1,"i_reed":2},"","guess","Тростник с травой скручиваются в волокно.",5)
@@ -249,7 +252,19 @@ func _init() -> void:
 	for a in [["b_floor","Пол",{"i_wood":2},"cell"],["b_wall","Стена",{"i_wood":3},"edge"],["b_window","Окно",{"i_wood":3},"edge"],["b_doorway","Дверь",{"i_wood":4},"edge"],["b_half","Полустенок",{"i_wood":2},"edge"],["b_roof","Кровля",{"i_wood":3},"cell"]]:
 		bld(a[0],a[1],a[2],"bench","Дом","",{"snap":a[3]})
 	B["b_doorway"]["door"] = 1
-	bld("b_pillar","Столб",{"i_wood":2},"bench","Дом","",{"rad":.2})
+	for a in [["b_wall2","Стена с раскосами",{"i_wood":4},"edge"],["b_log","Бревенчатая стена",{"i_wood":6},"edge"],["b_window2","Окно со ставнями",{"i_wood":5,"i_herb":1},"edge"],["b_arch","Проём",{"i_wood":3},"edge"],["b_rail","Перила",{"i_wood":3},"edge"],["b_floor2","Каменный пол",{"i_stone":3},"cell"],["b_roof2","Соломенная кровля",{"i_wood":1,"i_fiber":3},"cell"]]:
+		bld(a[0],a[1],a[2],"bench","Дом",{"b_log":"Толще обычной, держит удар.","b_arch":"Стена без двери: проход всегда открыт.","b_rail":"Для крыльца и мостков.","b_floor2":"Не горит."}.get(a[0],""),{"snap":a[3],"hp":{"b_log":380,"b_floor2":400}.get(a[0],200)})
+	B["b_arch"]["pass"] = 1
+	bld("b_pillar2","Резной столб",{"i_wood":3},"bench","Дом","Два столба держат навес без стен: под кровлей будет сухо. К столбу крепятся факел, фонарь и знамя.",{"rad":.2})
+	bld("b_barrel","Бочка",{"i_wood":6,"i_resin":1},"bench","Быт","12 ячеек.",{"rad":.42,"box":12})
+	bld("b_shelf","Полки",{"i_wood":8},"bench","Быт","18 ячеек. Встанут к стене.",{"rad":.45,"box":18})
+	bld("b_chest2","Окованный сундук",{"i_wood":12,"i_iron":3},"bench","Быт","36 ячеек.",{"rad":.62,"box":36})
+	bld("b_well","Колодец",{"i_stone":16,"i_wood":8,"i_fiber":4},"bench","Быт","[E] наполнить флягу.",{"rad":1.0,"comfort":"well"})
+	bld("b_woodpile","Поленница",{"i_wood":10},"bench","Быт","12 ячеек. Дрова всегда под рукой.",{"rad":.6,"box":12})
+	bld("b_lamp","Фонарь",{"i_wood":3,"i_resin":2,"i_copper":1},"bench","Быт","Ровный тёплый свет. На столб вешается сам.",{"rad":.15,"lum":9.0})
+	bld("b_brazier","Жаровня",{"i_stone":4,"i_coal":3,"i_copper":2},"bench","Быт","Свет и тепло, как от костра. Дождь ей не страшен.",{"rad":.42,"fire":1,"comfort":"brazier"})
+	bld("b_barr","Баррикада",{"i_wood":7},"bench","Защита","Собирается быстро, держит недолго. Кольями наружу.",{"snap":"edge","hp":300})
+	bld("b_pillar","Столб",{"i_wood":2},"bench","Дом","Два столба держат навес без стен: под кровлей будет сухо. К столбу крепятся факел, фонарь и знамя.",{"rad":.2})
 	bld("b_palisade","Частокол",{"i_wood":4},"bench","Защита","Крепче стены.",{"snap":"edge","hp":450})
 	bld("b_stonewall","Каменная стена",{"i_stone":8},"bench","Защита","Не горит и не гниёт.",{"snap":"edge","hp":900})
 	bld("b_spikes","Рогатки",{"i_wood":5},"bench","Защита","Ранят любого чужого, кто лезет вплотную.",{"rad":.7,"spike":1})
@@ -261,6 +276,14 @@ func _init() -> void:
 	bld("b_table","Стол",{"i_wood":6},"bench","Уют","",{"rad":.6,"comfort":"table"})
 	bld("b_chair","Стул",{"i_wood":3},"bench","Уют","Можно посидеть у огня.",{"rad":.2,"comfort":"chair"})
 	bld("b_rug","Шкура на пол",{"i_hide":3},"bench","Уют","",{"comfort":"rug"})
+	bld("b_bench","Скамья",{"i_wood":4,"i_hide":2},"bench","Уют","Для двоих.",{"rad":.5,"comfort":"bench"})
+	bld("b_armchair","Резное кресло",{"i_wood":7,"i_hide":2,"i_bone":2},"bench","Уют","Место хозяина.",{"rad":.35,"comfort":"chair"})
+	bld("b_rug2","Тканый ковёр",{"i_fiber":8,"i_berry":3},"bench","Уют","",{"comfort":"rug"})
+	bld("b_rack","Оружейная стойка",{"i_wood":6,"i_stone":2},"bench","Уют","",{"rad":.5,"comfort":"rack"})
+	bld("b_flowers","Кадка с цветами",{"i_wood":3,"i_herb":4},"bench","Уют","",{"rad":.38,"comfort":"flowers"})
+	bld("b_loom","Ткацкий станок",{"i_wood":7,"i_fiber":6},"bench","Уют","",{"rad":.6,"comfort":"loom"})
+	bld("b_drying","Сушилка",{"i_wood":5,"i_fiber":3},"bench","Уют","",{"rad":.6,"comfort":"drying"})
+	bld("b_idol","Резной идол",{"i_wood":8,"i_stone":3},"bench","Уют","Смотрит на дорогу.",{"rad":.35,"comfort":"idol"})
 	bld("b_banner","Знамя",{"i_wood":3,"i_fiber":4},"bench","Уют","",{"rad":.1,"comfort":"banner"})
 	# ---------- именные звери: чужая сила, до которой можно дойти рано ----------
 	for a in [["e_boar","boar",9.0,1.7,1.75,[["i_meat",6,8,1.0],["i_hide",5,7,1.0],["t_belt",1,1,1.0]]],["e_bear","bear",3.2,1.45,1.5,[["i_meat",8,10,1.0],["i_hide",8,10,1.0],["i_pearl",1,1,1.0]]],["e_wolf","wolf",8.0,1.8,1.6,[["i_pelt",6,8,1.0],["t_fang",1,1,1.0]]],["e_toad","toad",6.0,1.5,2.0,[["i_gland",4,6,1.0],["i_glow",3,4,1.0],["i_iron",4,6,1.0]]],["e_foreman","hazmat",5.5,1.4,1.55,[["i_cloth",5,7,1.0],["i_board",3,4,1.0],["i_battery",4,6,1.0]]],["e_brute","brute",3.4,1.35,1.4,[["i_fur",6,8,1.0],["i_icecore",2,3,1.0]]],["e_weaver","spider",9.0,1.6,2.1,[["i_fiber",12,18,1.0],["t_silk",1,1,1.0]]],["e_mother","wolf2",7.0,1.5,1.8,[["i_pelt",6,8,1.0],["i_star",4,6,1.0],["i_icecore",1,2,1.0]]]]:
@@ -322,10 +345,11 @@ const P := {
 	"bush":[8,"any",0,0.0,[["i_fiber",1,3,1.0],["i_feather",1,1,.12]]],"rock1":[50,"pick",1,.75,[["i_stone",5,8,1.0],["i_flint",1,2,.4]]],"rock2":[90,"pick",1,1.3,[["i_stone",9,14,1.0],["i_flint",1,3,.5]]],"rock3":[160,"pick",2,2.3,[["i_stone",18,26,1.0],["i_flint",2,4,.6]]],
 	"rock_snow":[100,"pick",2,1.4,[["i_stone",9,14,1.0]]],"rock_ash":[90,"pick",2,1.3,[["i_stone",8,12,1.0],["i_coal",2,4,.8]]],
 	"ore_copper":[120,"pick",2,1.05,[["i_copper_ore",6,9,1.0],["i_stone",2,4,1.0]]],"ore_tin":[110,"pick",2,1.05,[["i_tin_ore",5,8,1.0],["i_stone",2,4,1.0]]],"ore_iron":[180,"pick",3,1.05,[["i_iron_ore",6,9,1.0]]],"ore_crystal":[230,"pick",4,1.05,[["i_crystal",3,5,1.0]]],"ore_star":[320,"pick",4,1.05,[["i_star_ore",5,8,1.0]]],
+	"tree_maple":[80,"axe",1,.4,[["i_wood",8,11,1.0],["i_resin",1,2,.7]]],"tree_aspen":[45,"axe",1,.28,[["i_wood",5,8,1.0],["i_fiber",1,2,.5]]],"tree_fir":[130,"axe",2,.5,[["i_wood",13,18,1.0],["i_resin",2,3,.8]]],"tree_larch":[75,"axe",3,.38,[["i_wood",7,10,1.0],["i_core",1,2,.7],["i_resin",1,3,.8]]],"stump":[40,"axe",1,.42,[["i_wood",2,4,1.0],["i_mushroom",1,1,.3]]],"wheat":[6,"any",0,0.0,[["i_fiber",2,3,1.0]]],"heather":[6,"any",0,0.0,[["i_fiber",1,2,1.0],["i_herb",1,1,.25]]],
 	"ice_spike":[60,"pick",2,.7,[["i_icecore",1,1,.05],["i_stone",1,3,.6]]],"crystal_big":[140,"pick",4,.8,[["i_crystal",1,3,1.0]]],"s_scrap":[60,"any",0,.8,[["i_scrap",3,5,1.0],["i_board",1,1,.2]]],"s_barrel":[25,"any",0,.35,[["i_scrap",1,2,1.0],["i_resin",2,3,.6]]],"reed":[8,"any",0,0.0,[["i_reed",2,4,1.0]]],"stalag":[70,"pick",1,.45,[["i_stone",4,7,1.0],["i_flint",1,2,.5]]],"crystal_small":[60,"pick",3,.3,[["i_crystal",1,2,1.0]]],"bones":[10,"any",0,0.0,[["i_bone",2,3,1.0]]],
 }
-const TAKE := {"kelp":[["i_kelp",2,3,1.0]],"glowshroom":[["i_mushroom_blue",1,2,1.0],["i_glow",1,1,.12]],"p_branch":[["i_wood",1,2,1.0]],"p_stone":[["i_stone",1,2,1.0]],"p_flint":[["i_flint",1,2,1.0]],"bush_berry":[["i_berry",3,5,1.0]],"bush_snow":[["i_frostberry",2,4,1.0]],"mushroom":[["i_mushroom",1,3,1.0]],"mushroom_blue":[["i_mushroom_blue",1,2,1.0]],"herb":[["i_herb",1,2,1.0]],"reed":[["i_reed",2,3,1.0]],"bones":[["i_bone",1,2,1.0]]}
-const TAKE_N := {"kelp":"Водоросли","glowshroom":"Светящиеся грибы","p_branch":"Ветка","p_stone":"Камни","p_flint":"Кремень","bush_berry":"Ягоды","bush_snow":"Морозника","mushroom":"Грибы","mushroom_blue":"Синие грибы","herb":"Тысячелистник","reed":"Тростник","bones":"Кости"}
+const TAKE := {"wheat":[["i_fiber",1,3,1.0]],"heather":[["i_fiber",1,1,1.0],["i_herb",1,1,.25]],"kelp":[["i_kelp",2,3,1.0]],"glowshroom":[["i_mushroom_blue",1,2,1.0],["i_glow",1,1,.12]],"p_branch":[["i_wood",1,2,1.0]],"p_stone":[["i_stone",1,2,1.0]],"p_flint":[["i_flint",1,2,1.0]],"bush_berry":[["i_berry",3,5,1.0]],"bush_snow":[["i_frostberry",2,4,1.0]],"mushroom":[["i_mushroom",1,3,1.0]],"mushroom_blue":[["i_mushroom_blue",1,2,1.0]],"herb":[["i_herb",1,2,1.0]],"reed":[["i_reed",2,3,1.0]],"bones":[["i_bone",1,2,1.0]]}
+const TAKE_N := {"wheat":"Колосья","heather":"Вереск","kelp":"Водоросли","glowshroom":"Светящиеся грибы","p_branch":"Ветка","p_stone":"Камни","p_flint":"Кремень","bush_berry":"Ягоды","bush_snow":"Морозника","mushroom":"Грибы","mushroom_blue":"Синие грибы","herb":"Тысячелистник","reed":"Тростник","bones":"Кости"}
 # ступени: чьё железо против кого
 const TIER := {"boar":1,"deer":1,"hare":1,"wolf":1,"husk":1,"bandit":1,"bandit_b":1,"bandit_l":1,"wood":2,"spider":2,"bear":2,"drowned":3,"toad":3,"wisp":3,"hazmat":3,"probe":3,"shard":3,"wolf2":4,"brute":4,"echo":4,"brute2":4,"boss1":1,"boss2":2,"boss3":3,"boss4":3,"boss5":4,"boss6":4}
 const TN := ["","камень и кость","бронза","железо","звон-сталь"]
@@ -338,7 +362,7 @@ func mtier(t: String) -> int:
 	return TIER.get(t,1)
 static func tmul(df: int) -> float: return 1.15 if df > 0 else [1.0,.65,.45,.30][mini(3,-df)]
 # старые постройки мира: [чем ломать, прочность, что внутри]
-const DISM := {"s_fence":["pick",60,{"i_scrap":2}],"b_palisade":["axe",60,{"i_wood":3}],"r_house":["axe",420,{"i_wood":14,"i_stone":8}],"r_tent":["axe",50,{"i_hide":2,"i_wood":3,"i_fiber":2}],"r_boat":["axe",160,{"i_wood":9,"i_resin":2}],"b_table":["axe",45,{"i_wood":4}],"b_chair":["axe",30,{"i_wood":2}],"b_banner":["axe",25,{"i_wood":2,"i_fiber":2}],"b_bed":["axe",50,{"i_wood":5,"i_hide":1}],"s_barrel":["pick",40,{"i_scrap":2}],"s_scrap":["pick",50,{"i_scrap":4}],"s_lamp":["pick",70,{"i_scrap":3}],"s_crate":["axe",60,{"i_wood":2,"i_scrap":2}],"chest_old":["axe",60,{"i_wood":4}],"s_module":["pick",420,{"i_scrap":14,"i_board":1}],"s_antenna":["pick",320,{"i_scrap":10,"i_board":1}],"s_tank":["pick",240,{"i_scrap":8,"i_cloth":1}],"rock1":["pick",50,{"i_stone":5}]}
+const DISM := {"log_fallen":["axe",70,{"i_wood":6}],"q_house":["axe",900,{"i_wood":30,"i_stone":12}],"q_burnt":["axe",420,{"i_wood":10,"i_coal":8,"i_stone":8}],"q_barn":["axe",600,{"i_wood":26,"i_fiber":8}],"q_stilt":["axe",320,{"i_wood":14,"i_reed":4}],"q_lab":["pick",800,{"i_scrap":26,"i_board":2}],"q_dome":["pick",420,{"i_scrap":14,"i_glow":1}],"s_fence":["pick",60,{"i_scrap":2}],"b_palisade":["axe",60,{"i_wood":3}],"r_house":["axe",420,{"i_wood":14,"i_stone":8}],"r_tent":["axe",50,{"i_hide":2,"i_wood":3,"i_fiber":2}],"r_boat":["axe",160,{"i_wood":9,"i_resin":2}],"b_table":["axe",45,{"i_wood":4}],"b_chair":["axe",30,{"i_wood":2}],"b_banner":["axe",25,{"i_wood":2,"i_fiber":2}],"b_bed":["axe",50,{"i_wood":5,"i_hide":1}],"s_barrel":["pick",40,{"i_scrap":2}],"s_scrap":["pick",50,{"i_scrap":4}],"s_lamp":["pick",70,{"i_scrap":3}],"s_crate":["axe",60,{"i_wood":2,"i_scrap":2}],"chest_old":["axe",60,{"i_wood":4}],"s_module":["pick",420,{"i_scrap":14,"i_board":1}],"s_antenna":["pick",320,{"i_scrap":10,"i_board":1}],"s_tank":["pick",240,{"i_scrap":8,"i_cloth":1}],"rock1":["pick",50,{"i_stone":5}]}
 const LOOT := {
 	"camp1":[["u_fang",1,1,1.0],["i_hide",4,7,1.0],["i_resin",4,7,.9],["w_arrow_flint",12,20,.9],["i_bandage",2,3,.9]],
 	"camp2":[["u_moon",1,1,1.0],["i_bronze",3,5,1.0],["i_core",4,7,.9],["w_arrow_bronze",12,18,.8],["m_heal",1,2,.9]],

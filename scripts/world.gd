@@ -41,6 +41,7 @@ func _init() -> void:
 		var s: Array = statics[i]; var c := Vector2i(floori(s[1]/CH), floori(s[2]/CH))
 		if not chunk_stat.has(c): chunk_stat[c] = []
 		chunk_stat[c].append(i); s.resize(maxi(s.size(),8)); s.append(i); _static_cols(s)
+		if FP.has(s[0]): ruins.append(i)
 
 var COL := {}              # контуры предметов, снятые с моделей (tools/cols.py)
 func _static_cols(s: Array) -> void:
@@ -87,7 +88,7 @@ func setup_visual() -> void:
 	var img := Image.create_from_data(N, N, false, Image.FORMAT_RF, H.to_byte_array())
 	RenderingServer.global_shader_parameter_set("hmap", ImageTexture.create_from_image(img))
 	RenderingServer.global_shader_parameter_set("gmap", load("res://data/ground.png"))
-	for i in 3: var sm_ := Image.new(); sm_.load_png_from_buffer(FileAccess.get_file_as_bytes("res://tex/splat%d.dat" % i)); RenderingServer.global_shader_parameter_set("spl%d" % i, ImageTexture.create_from_image(sm_))
+	for i in 3: var sm_ := Image.new(); sm_.load_png_from_buffer(FileAccess.get_file_as_bytes("res://tex/splat%d.dat" % i)); RenderingServer.global_shader_parameter_set("spl%d" % i, ImageTexture.create_from_image(sm_)); spi.append(sm_)
 	terr = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(192,192); pm.subdivide_width = 95; pm.subdivide_depth = 95; terr.mesh = pm; terr.custom_aabb = AABB(Vector3(-96,-10,-96), Vector3(192,60,192))
 	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); terr.material_override = tm; add_child(terr)
 	water = MeshInstance3D.new(); var wm := PlaneMesh.new(); wm.size = Vector2(240,240); water.mesh = wm; var wt := ShaderMaterial.new(); wt.shader = load("res://shaders/water.gdshader"); water.material_override = wt; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
@@ -102,6 +103,10 @@ func _scatter(q: Array) -> void:
 	for k in v: sm.set_shader_parameter(k,v[k])
 	g.custom_aabb = AABB(Vector3(-2000,-50,-2000), Vector3(4000,200,4000)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g); grass.append(mm); scat.append([g,{"sc_ash":[4],"sc_frost":[5,6],"sc_ice":[5,6,7],"sc_lily":[3],"sc_peb":[0,1,2,3,4,5,6,7],"sc_dry":[0,1,2,3],"sc_twig":[1,2,3,4]}.get(q[0],[1,2,3])])
 var scat := []
+var spi: Array[Image] = [] # слои земли: трава, мох, хвоя, тропа / песок, скала, снег, зола / грязь, лёд
+func layer(k: int, x: float, z: float) -> Color:
+	if spi.size() <= k: return Color(1,0,0,0)
+	var im := spi[k]; var w := im.get_width(); return im.get_pixel(clampi(int((x+HALF)/2048.0*w),0,w-1),clampi(int((z+HALF)/2048.0*w),0,w-1))
 const GL := 56.0
 func _grass(m: String, n: int, thr: float, fl: bool, fc: Color) -> void:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Lib.mesh(m).duplicate(); mm.instance_count = n
@@ -114,6 +119,7 @@ func grass_q(k: float) -> void: for m in grass: m.visible_instance_count = int(m
 
 func update_view(p: Vector3) -> void:
 	if terr == null: return
+	_roofs(p)
 	# вершины сетки попадают точно в центры ячеек карты высот
 	terr.position = Vector3(roundf(p.x/2)*2+1, 0, roundf((p.z-10)/2)*2+1); water.position = Vector3(p.x, 0, p.z-10)
 	var bio := biome(p.x, p.z); var mt: ShaderMaterial = water.material_override; var mk := lerpf(mt.get_shader_parameter("murk") if mt.get_shader_parameter("murk") != null else 0.0, 1.0 if bio == 3 else 0.0, .02); mt.set_shader_parameter("murk", mk)
@@ -122,7 +128,7 @@ func update_view(p: Vector3) -> void:
 	for q in scat: q[0].visible = q[1].any(func(b): return bs.has(b))
 	var made := 0
 	for cx in range(floori((p.x-66)/CH), floori((p.x+66)/CH)+1):
-		for cz in range(floori((p.z-78)/CH), floori((p.z+52)/CH)+1):
+		for cz in range(floori((p.z-78)/CH), floori((p.z+(52 if game == null or game.cyaw == 0.0 else 78))/CH)+1):
 			var c := Vector2i(cx, cz)
 			if not chunks.has(c) and (made == 0 or p.distance_to(Vector3(cx*CH+32, p.y, cz*CH+32)) < 60): _build_chunk(c); made += 1
 	for c in chunks.keys():
@@ -158,11 +164,28 @@ func _build_chunk(c: Vector2i) -> void:
 	if chunk_stat.has(c):
 		for i in chunk_stat[c]: _make_static(i, n)
 
+# руины с полом: [полуширина, полуглубина, крыша, звук шага]
+const FP := {"q_house":[3.6,2.8,true,"step_wood"],"q_burnt":[3.1,2.5,false,"step_wood"],"q_lab":[4.0,2.7,true,"step_rock"],"q_chapel":[3.1,4.2,false,"step_rock"],"q_tower":[2.6,2.6,false,"step_rock"],"q_mill":[2.55,2.55,false,"step_rock"],"q_barn":[3.0,3.7,true,"step_dirt"],"q_tomb":[1.0,3.6,true,"step_rock"]}
+var ruins := [] # номера таких руин
+var rf := {}    # крыши, что прячутся, когда зашёл внутрь
+func inside(x: float, z: float) -> String: # в какой руине эта точка
+	for i in ruins:
+		var s: Array = statics[i]; if absf(s[1]-x) > 5 or absf(s[2]-z) > 5: continue
+		var v := Vector2(x-s[1],z-s[2]).rotated(s[3]); var F: Array = FP[s[0]]
+		if absf(v.x) < F[0] and absf(v.y) < F[1] and (F[0] != F[1] or v.length() < F[0]) and not (game and game.S.gone.has(i)): return s[0]
+	return ""
+func indoor(p: Vector3) -> bool: var q := inside(p.x,p.z); return q != "" and FP[q][2]
+func _roofs(p: Vector3) -> void:
+	for i in rf.keys():
+		var n = rf[i]; if not is_instance_valid(n): rf.erase(i); continue
+		var s: Array = statics[i]; var v := Vector2(p.x-s[1],p.z-s[2]).rotated(s[3]); var F: Array = FP[s[0]]; n.visible = not (absf(v.x) < F[0]+.2 and absf(v.y) < F[1]+.2)
 func _make_static(i: int, n: Node3D) -> void:
 	var s: Array = statics[i]
 	if s[0] in ["altar","npc"] or game and game.S.gone.has(i): return
 	if game and _st_hidden(i): return
 	var m := Lib.inst(s[0], "low" if s[0].begins_with("i_") else "*"); m.position = Vector3(s[1], h(s[1],s[2])+s[7], s[2]); m.rotation.y = s[3]; m.scale = Vector3.ONE*s[6]; n.add_child(m); hide_st[i] = m
+	if s[0] in ["q_house","q_lab"]: var ro := Lib.inst(s[0]+"_roof"); m.add_child(ro); rf[i] = ro
+	if s[0] in ["q_house","q_lab","q_dome","q_mill"]: var ql := OmniLight3D.new(); ql.light_color = Color("ff9a52") if s[0] == "q_house" else Color("ffd9a0") if s[0] == "q_mill" else Color("7ff0dc"); ql.light_energy = 1.7; ql.omni_range = 7.0; ql.position = {"q_house":Vector3(-2.0,1.5,-.2),"q_lab":Vector3(1.6,1.7,-1.2),"q_dome":Vector3(0,2.0,-1.0),"q_mill":Vector3(0,1.8,0)}[s[0]]; ql.light_volumetric_fog_energy = .6; ql.distance_fade_enabled = true; ql.distance_fade_begin = 40; m.add_child(ql)
 	var L = {"r_rune":["ffb45a",2.2,4.0,1.4],"b_waystone":["7fd8ff",2.0,5.0,1.6],"s_lamp":["ffdca0",3.0,9.0,3.9],"s_term":["7ff5b0",1.2,3.5,1.3],"s_reactor":["5ff0dd",5.0,14.0,3.0],"crystal_big":["5ff0dd",2.4,8.0,1.6],"r_circle":["ffb45a",1.6,5.0,1.0],"b_campfire":["ff9a4a",2.0,8.0,.8],"b_torch":["ffa04a",1.8,7.0,1.9],"s_tank":["6ff0e0",1.6,5.0,1.5],"glowshroom":["6ff0d0",1.0,4.0,.5],"i_radio":["ff7a4a",1.0,3.0,.5]}.get(s[0], [])
 	if L.size():
 		var l := OmniLight3D.new(); l.light_color = Color(L[0]); l.light_energy = L[1]; l.omni_range = L[2]; l.position.y = L[3]/s[6]; l.omni_attenuation = 1.3; l.light_volumetric_fog_energy = 1.5; m.add_child(l); Game.own_light(l,m); if s[0] in ["b_campfire","s_lamp","s_reactor","crystal_big","b_waystone"]: l.add_to_group("fire")

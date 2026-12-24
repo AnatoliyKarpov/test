@@ -43,8 +43,8 @@ func _ready() -> void:
 	E.adjustment_enabled = true; E.adjustment_contrast = 1.03; E.adjustment_saturation = 1.08
 	cavel = OmniLight3D.new(); cavel.light_color = Color("e8dcc8"); cavel.light_energy = 2.4; cavel.omni_range = 13.0; cavel.omni_attenuation = .8; cavel.visible = false; add_child(cavel)
 	var cl := CanvasLayer.new(); cl.layer = 0; add_child(cl); post = ColorRect.new(); post.set_anchors_preset(Control.PRESET_FULL_RECT); post.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/post.gdshader"); post.material = m; cl.add_child(post)
-	_drops("rain",1500,.62,Vector3(25,2.5,23),22.0,Vector3(.0075,.42,.0075),Color(.75,.85,.95,.36),10,[.62,1.30],[.35,1.55],7.0)
-	_drops("rain2",260,.46,Vector3(22,2.0,20),29.0,Vector3(.0125,.72,.0125),Color(.82,.9,1.0,.46),10,[.75,1.25],[.55,1.5],5.0)
+	_drops("rain",1500,.62,Vector3(25,4.5,23),22.0,Vector3(.0075,.42,.0075),Color(.75,.85,.95,.36),10,[.50,1.42],[.22,1.65],12.0)
+	_drops("rain2",260,.46,Vector3(22,2.0,20),29.0,Vector3(.0125,.72,.0125),Color(.82,.9,1.0,.46),10,[.62,1.38],[.40,1.6],10.0)
 	_drops("rain3",420,1.15,Vector3(24,3.5,22),8.0,Vector3(.010,.085,.010),Color(.8,.88,.96,.42),8,[.5,1.5],[.5,1.6],16.0)
 	_part("snow", 900, 6.0, Vector3(26,1,24), Vector3(-1.2,-2.3,.4), Vector3(.032,.032,.032), Color(1,1,1,.9), 9)
 	_part("ash", 260, 8.0, Vector3(26,4,24), Vector3(.5,-.5,.2), Vector3(.035,.014,.035), Color(.55,.5,.5,.8), 6)
@@ -58,11 +58,12 @@ func _ready() -> void:
 # дождь: три слоя. Струи, крупные капли и морось летят каждая со своей скоростью, длиной и наклоном, порывы их косят
 func _drops(n: String, am: int, life: float, ext: Vector3, sp: float, sz: Vector3, c: Color, y: float, vr: Array, sr: Array, spread: float) -> void:
 	var g := GPUParticles3D.new(); g.amount = am; g.lifetime = life; g.preprocess = life; g.randomness = 1.0; g.visibility_aabb = AABB(Vector3(-50,-30,-50),Vector3(100,60,100)); g.local_coords = false; g.fixed_fps = 30
-	var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; m.emission_box_extents = ext; m.direction = Vector3.DOWN; m.spread = spread; m.initial_velocity_min = sp*vr[0]; m.initial_velocity_max = sp*vr[1]; m.gravity = Vector3(0,-7,0); m.color = c; m.scale_min = sr[0]; m.scale_max = sr[1]; m.particle_flag_align_y = true; m.lifetime_randomness = .35
+	var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; m.emission_box_extents = ext; m.direction = Vector3.DOWN; m.spread = spread; m.initial_velocity_min = sp*vr[0]; m.initial_velocity_max = sp*vr[1]; m.gravity = Vector3(0,-7,0); m.color = c; m.scale_min = sr[0]; m.scale_max = sr[1]; m.particle_flag_align_y = true; m.lifetime_randomness = .6
 	if n == "rain3": m.turbulence_enabled = true; m.turbulence_noise_strength = 1.6; m.turbulence_noise_scale = 2.2; m.turbulence_influence_min = .05; m.turbulence_influence_max = .22
 	var gr := Gradient.new(); gr.offsets = [0,.5,1]; gr.colors = [Color(1,1,1,.45),Color(1,1,1,1),Color(.8,.9,1,.6)]; var gt := GradientTexture1D.new(); gt.gradient = gr; m.color_initial_ramp = gt
 	g.process_material = m; var b := BoxMesh.new(); b.size = sz; var k := StandardMaterial3D.new(); k.vertex_color_use_as_albedo = true; k.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; k.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; k.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; k.distance_fade_min_distance = 4.0; k.distance_fade_max_distance = 10.0; b.material = k; g.draw_pass_1 = b; g.emitting = false; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.set_meta("y",y); add_child(g); P[n] = g
 var gust := 0.0
+var pudl := 0.0
 func _rainy(d: float) -> void: # порывы: косой дождь то ложится, то выпрямляется
 	gust += d; var a := .5+.5*sin(gust*.83)*sin(gust*.31+1.7); var k: float = wind*(.10+.42*a*a)+.05*sin(gust*2.7); var z := .10*sin(gust*.47)*wind
 	for n in ["rain","rain2","rain3"]:
@@ -85,12 +86,13 @@ func tick(d: float, snap := false) -> void:
 	set_meta("lb",bio); var nor: bool = not bio in [5,6,7]
 	# погода меняется медленно: одно и то же число ведёт капли, звук, облака, ветер и свет
 	var rt: float = wi if w in ["rain","storm"] else 0.0; var ct: float = {"clear":.22,"cloud":.78,"fog":.9}.get(w,1.0); if w == "storm" and wi < .2: ct = .92
-	if snap: rain = rt; storm = 1.0 if w == "storm" else 0.0; cloud = ct; wet = clampf(rain*1.4,0,1); snowf = {"clear":.22,"cloud":.45,"fog":.3,"rain":.8,"storm":1.0}[w]
+	if snap: rain = rt; storm = 1.0 if w == "storm" else 0.0; cloud = ct; wet = clampf(rain*1.4,0,1); pudl = maxf(g.S.get("pud",0.0),rain*.8); snowf = {"clear":.22,"cloud":.45,"fog":.3,"rain":.8,"storm":1.0}[w]
 	else:
 		if rt > rain: rain = move_toward(rain,rt if cloud > .8 else 0.0,d/80.0) # сначала небо, потом капли
 		else: rain = move_toward(rain,rt,d/65.0)
 		storm = move_toward(storm,1.0 if w == "storm" else 0.0,d/70.0); cloud = move_toward(cloud,ct if rain < .25 or ct > cloud else maxf(ct,.8),d/75.0); snowf = move_toward(snowf,{"clear":.22,"cloud":.45,"fog":.3,"rain":.8,"storm":1.0}[w],d/80.0)
 		wet = clampf(wet+d*(rain*.022 if rain > .03 else -.0065*(1.4-cloud)),0,1)
+		pudl = clampf(pudl+d*(rain*.0105 if rain > .06 else -.0019*(1.5-cloud)),0,1); g.S["pud"] = pudl # лужи копятся минуты полторы и сохнут долго
 	wind = lerpf(wind, ({"clear":.3,"cloud":.5,"fog":.12,"rain":.5+.35*wi,"storm":1.25}[w])*(1.35 if bio == 5 else 1.0), minf(1,d*.035) if not snap else 1.0); hush = move_toward(hush, 1.0 if g.hush_on and not g.safe(p) else (.45 if g.hush_on else 0.0), d*.35)
 	wind *= 1-hush*.03
 	var u2 := clampf((f-.22)/.56,0,1); sun.rotation = Vector3(-(.34+.72*sin(u2*PI)), lerpf(2.0,-1.6,u2), 0); sun.light_color = c; sun.light_energy = e*1.45*(1-.72*smoothstep(.45,1.0,cloud))*(1-.5*hush); sun.visible = sun.light_energy > .02
@@ -124,7 +126,7 @@ func tick(d: float, snap := false) -> void:
 		if bt < 0: # сначала зарницы и далёкий гром, потом ближе
 			var st := storm; bt = randf_range(5,17)*(2.2-1.2*st); flash = .18+.82*st*st; bolt.rotation = Vector3(randf_range(-1.1,-.7),randf()*TAU,0); get_tree().create_timer(randf_range(.2,1.6)+(1-st)*5.0).timeout.connect(func(): Snd.play("thunder", null, -20+17*st))
 	bolt.visible = flash > .05; bolt.light_energy = flash*flash*3.4*(.55+.45*sin(flash*31))
-	RenderingServer.global_shader_parameter_set("gwet", wet); RenderingServer.global_shader_parameter_set("gwind", wind); RenderingServer.global_shader_parameter_set("gcloud", clampf(.35+cloud*.5,0,1)*(1-n)*(1-.8*smoothstep(.8,1.0,cloud)))
+	RenderingServer.global_shader_parameter_set("gwet", wet); RenderingServer.global_shader_parameter_set("gpud", Vector2(pudl,rain) if nor else Vector2.ZERO); RenderingServer.global_shader_parameter_set("gwind", wind); RenderingServer.global_shader_parameter_set("gcloud", clampf(.35+cloud*.5,0,1)*(1-n)*(1-.8*smoothstep(.8,1.0,cloud)))
 	var on := {"rain":rain > .10 and nor,"rain2":rain > .32 and nor,"rain3":rain > .02 and nor,"snow":bio == 5 or bio == 6,"ash":bio == 4,"spark":bio in [4,6],"fly":bio in [1,2,3] and n > .6 and rain < .05 and wet < .6,"pollen":bio in [1,2] and n < .4 and rain < .03 and wet < .5,"leaf":bio in [1,2] and wind > .25,"mist":true,"dust":bio == 7}
 	for q in P: P[q].emitting = on[q]; P[q].global_position = Vector3(p.x, p.y+P[q].get_meta("y",.5), p.z-3)
 	if rain > .02: _rainy(d)

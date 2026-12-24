@@ -43,6 +43,8 @@ var wet := 0.0
 var hum := 0.0
 var sit := false
 var sleeping := false
+var fresh := {} # когда что сделал: свежее разбирается без потерь
+var soff := Vector3.ZERO
 var strafe := false # идёт боком, глядя на врага
 var seat := 0 # id стула или кровати под нами
 var power := 0
@@ -131,7 +133,7 @@ const ESLOT := {"ah":32,"ab":33,"al":34,"t":35}
 
 func setup(g, id: int, inf: Dictionary) -> void:
 	game = g; pid = id; info = inf; var nm := "hero_f" if inf.get("sex","m") == "f" else "hero_m"; mdl = Lib.actor(nm); mdl.set_meta("nm",nm); add_child(mdl); ax = Animx.new(); add_child(ax); ax.setup(mdl.get_meta("ap"), mdl); ax.foot.connect(_foot); skel = mdl.find_children("*","Skeleton3D",true,false)[0]
-	var t := ShaderMaterial.new(); t.shader = load("res://shaders/vc.gdshader"); t.set_shader_parameter("tint", info.col); t.set_shader_parameter("tint_white", 1.0); for tq in ["tunic","tunic1"]: var tn: MeshInstance3D = mdl.find_child(tq,true,false); if tn: for ti in tn.mesh.get_surface_count(): if tn.mesh.surface_get_material(ti).resource_name == "vc": tn.set_surface_override_material(ti, t)
+	var t := ShaderMaterial.new(); t.shader = load("res://shaders/vc.gdshader"); t.set_shader_parameter("tint", info.col); tinc = t; t.set_shader_parameter("tint_white", 1.0); for tq in ["tunic","tunic1"]: var tn: MeshInstance3D = mdl.find_child(tq,true,false); if tn: for ti in tn.mesh.get_surface_count(): if tn.mesh.surface_get_material(ti).resource_name == "vc": tn.set_surface_override_material(ti, t)
 	if game: trail = Trail.new(); trail.p = self; game.add_child.call_deferred(trail)
 	for b in ["hand.R","hand.L","armL.L","chest"]:
 		var a := BoneAttachment3D.new(); var bn: String = b if skel.find_bone(b) >= 0 else b.replace(".","_"); a.bone_name = bn; skel.add_child(a); hand[b] = a
@@ -149,7 +151,7 @@ func _cloth() -> void: # подол и плащ живут по-настояще
 	for i in C.size():
 		var c: Array = C[i]; sb.set_root_bone_name(i,c[0]); sb.set_end_bone_name(i,c[1]); sb.set_extend_end_bone(i,true); sb.set_end_bone_length(i,.09 if String(c[0]).begins_with("hb") else .27); sb.set_end_bone_direction(i,SkeletonModifier3D.BONE_DIRECTION_FROM_PARENT)
 		sb.set_stiffness(i,c[2]); sb.set_drag(i,c[3]); sb.set_gravity(i,c[4]); sb.set_radius(i,c[5]); sb.set_enable_all_child_collisions(i,true)
-	grip = Grip.new(); skel.add_child(grip); grip.build(skel); skel.add_child(sb); cloth = sb
+	pose = Pose.new(); skel.add_child(pose); pose.build(skel,ax,mdl.get_meta("nm")); grip = Grip.new(); skel.add_child(grip); grip.build(skel); skel.add_child(sb); cloth = sb
 	for a in ["L","R"]:
 		for q in [["legU.",.104,.50],["legL.",.086,.46]]: var k := SpringBoneCollisionCapsule3D.new(); sb.add_child(k); k.bone_name = _bn(q[0]+a); k.radius = q[1]; k.height = q[2]; k.position_offset = Vector3(0,.20,0)
 	var hp_ := SpringBoneCollisionCapsule3D.new(); sb.add_child(hp_); hp_.bone_name = "hips"; hp_.radius = .165; hp_.height = .5; hp_.position_offset = Vector3(0,-.03,0)
@@ -166,10 +168,10 @@ func _held(slot: String, id: String, bone: String, b: Basis, off := Vector3.ZERO
 func _vis() -> void:
 	var fw := Basis(Vector3.RIGHT, deg_to_rad(68)); var r: String = eqv[0]; var l: String = eqv[1]
 	if DB.I.has(r) and DB.I[r].t == "bow" and not DB.I[r].has("xb"): _held("r","","hand.R",fw); _held("b",r,"hand.L",Basis(Vector3.RIGHT,deg_to_rad(90)))
-	else: _held("b","","hand.L",fw); _held("r",r,"hand.R",fw if not DB.I.get(r,{}).has("xb") else Basis(Vector3.RIGHT,deg_to_rad(165)))
+	else: _held("b","","hand.L",fw); _held("r",r,"hand.R",(fw.scaled(Vector3.ONE*(.84 if r.begins_with("w_sword") else .87 if r.begins_with("w_gsw") else 1.0))) if not DB.I.get(r,{}).has("xb") else Basis(Vector3.RIGHT,deg_to_rad(165)))
 	if r.begins_with("w_dual") or r == "u_fang": _held("m",r,"hand.L",fw)
 	else: _held("m","","hand.L",fw)
-	if l.begins_with("w_shield"): _held("l","","hand.L",fw); _held("s",l,"armL.L",Basis(Vector3.UP,deg_to_rad(65)),Vector3(.165,-.13,.03))
+	if l.begins_with("w_shield"): _held("l","","hand.L",fw); _held("s",l,"armL.L",Basis(Vector3.UP,deg_to_rad(78)).scaled(Vector3.ONE*.82),Vector3(.105,-.13,.02))
 	else: _held("s","","armL.L",fw); _held("l",l,"hand.L",Basis(Vector3.RIGHT,deg_to_rad(40)))
 	var V := [0,0,0]
 	for k in 3: V[k] = int(DB.I[eqv[2+k]].vis) if eqv[2+k] != "" else 0
@@ -178,8 +180,12 @@ func _vis() -> void:
 	for k in S_: var q: Node = mdl.find_child(k,true,false); if q: q.visible = S_[k]
 	var lum: float = DB.I[l].lum if l != "" and DB.I[l].t == "light" else 0.0
 	lamp.visible = lum > 0; lamp.omni_range = lum; lamp.light_energy = 2.6; lamp.light_color = Color("ffa85a") if l == "w_torch" else Color("e6ffd0"); lamp.shadow_enabled = is_me and lum > 0
+var pose: Pose
 func _grips() -> void:
 	if grip: grip.on = {"R":hand["hand.R"].get_children().any(func(c): return c.name.begins_with("r")),"L":hand["hand.L"].get_children().any(func(c): return String(c.name).left(1) in ["b","m","l"]) or eqv[1].begins_with("w_shield")}
+var tinc: ShaderMaterial
+func recolor(c: Color) -> void:
+	info.col = c; tinc.set_shader_parameter("tint",c); label.modulate = c.lightened(.45)
 func set_eq(e: Array) -> void: eqv = e; _vis(); _grips()
 func flash() -> void:
 	var m: ShaderMaterial = mdl.get_meta("mat"); var tw := create_tween(); tw.tween_method(func(v): m.set_shader_parameter("flash", v), .8, 0.0, .25)
@@ -371,6 +377,19 @@ func xp(k: String, v: float) -> void:
 func _act(a: String, t: float, sp := 0.0) -> void:
 	lock = t; ax.play(a, t*1.15, a in Animx.WHOLE); idle_t = 0; send(ANIMS.find(a), t*1.15)
 func rw_t() -> String: return eqd("r").get("t","")
+func voice(n: String, db := 0.0) -> void: Snd.play(("f_" if info.get("sex","m") == "f" else "")+n,position,db)
+func dig(k: int) -> void: # лопата: -1 копает, 1 насыпает, с Shift ровняет по уровню ног
+	var o := Vector3(game.aim.x-position.x,0,game.aim.z-position.z); o = o.limit_length(2.6); var p := position+o; if o.length() > .2: yaw = atan2(o.x,o.z)
+	var lv: bool = Input.is_action_pressed("run"); var why: String = game.land.can_dig(p); lock = .55
+	if why != "": game.ui.toast(why); Snd.play("ui_fail",null,-8); return
+	if sta < 5: game.ui.pulse_sta(); return
+	if k > 0 and not lv and not game.god and count("i_soil") < 1: game.ui.toast("Нет земли. Сначала накопай."); Snd.play("ui_fail",null,-8); return
+	sta -= 5; regen_wait = .6; _act("mine",.62); fight_t = 0; game.fx.ring(Vector3(p.x,game.world.h(p.x,p.z),p.z),1.6,Color(.9,.8,.6,.5),.3)
+	get_tree().create_timer(.3).timeout.connect(func():
+		Net.ask("dig",[p.x,p.z,.22*k,position.y if lv else 9999.0])
+		if not lv and k > 0: remove("i_soil",1)
+		elif not lv: add("i_soil",1)
+		xp("gather",.4))
 func attack() -> void:
 	if lock > 0 or roll_t > 0: 
 		if lock < .28: queued = true
@@ -379,6 +398,7 @@ func attack() -> void:
 	sit = false
 	if held(): use_held(); return
 	if w.t == "rod": lock = .25; game.life.cast_rod(); return
+	if w.t == "shovel": dig(-1); return
 	if w.t == "missile": _missile(s,w); return
 	if w.t == "throw":
 		if sta < 8: return
@@ -393,14 +413,14 @@ func attack() -> void:
 	if sta < w.sta*.6: game.ui.pulse_sta(); lock = .25; return
 	sta -= w.sta; regen_wait = .8; combo = (combo+1)%3 if combo_t > 0 else 0; combo_t = 1.1; yaw = game.aim_yaw()
 	fight_t = 6.0; var fin: bool = combo == 2 and w.an in ["swing","stab","great","heavy","dual"]; var id: String = s.id if s else ""; var an: String = "pu%d" % (1+combo%2)
-	if id != "": an = {"swing":("ax" if "axe" in id or "mace" in id or "club" in id else "sw")+str(combo+1),"stab":"sp%d" % (combo+1),"chop":"mine","cast":"cast","great":["gs1","gs2","gs3"][combo],"heavy":["ga1","ga2","ga1"][combo],"dual":["du1","du2","du3"][combo]}[w.an]
+	if id != "": an = {"swing":("ax" if "axe" in id or "mace" in id or "club" in id else "sw")+str(combo+1),"stab":("ss%d" if String(eqv[1]).begins_with("w_shield") and ("spear" in id or id == "u_thorn") else "sp%d") % (combo+1),"chop":"mine","cast":"cast","great":["gs1","gs2","gs3"][combo],"heavy":["ga1","ga2","ga1"][combo],"dual":["du1","du2","du3"][combo]}[w.an]
 	if tool_aim() == 1 and w.an == "swing" and "axe" in id: an = "ax%d" % (1+combo%2); fin = false
 	var tm: float = w.spd*(1.3 if fin else 1.0)
 	if w.has("ramp"): tm *= 1.0-.32*ramp
 	var mul := 1.6 if fin else 1.0
 	if hvy: # сильный удар: у каждого оружия свой
 		tm = w.spd*1.35; mul = {"stab":2.1,"swing":1.9,"great":1.8,"heavy":2.1,"dual":2.4,"chop":1.5}.get(w.an,1.8); fin = true; sta -= w.sta*.7
-		an = {"stab":"sp1","great":"gs3","heavy":"ga1","dual":"du3","chop":"mine"}.get(w.an,"ax3" if "axe" in id or "mace" in id or "club" in id else ("sp2" if "dag" in id else "sw3"))
+		an = {"stab":"ss3" if String(eqv[1]).begins_with("w_shield") else "sp3","great":"gs3","heavy":"ga1","dual":"du3","chop":"mine"}.get(w.an,"ax3" if "axe" in id or "mace" in id or "club" in id else ("sp2" if "dag" in id else "sw3"))
 	_act(an, tm); act = {"w":w,"q":s.get("q",1) if s else 1,"mul":mul,"s":s,"hvy":hvy,"fin":fin}; hit_t = tm*.5; Snd.play("reson" if w.an == "cast" else "swing", position, 0 if fin else -3); trail.start(tm*.22, tm*.72, Color("8fdcff") if w.has("son") else Color(1,.95,.85))
 	vel += Vector3(sin(yaw),0,cos(yaw))*((9.5 if w.an == "stab" or "dag" in id else 5.5) if hvy else (4.2 if fin else 2.6))
 	hvy = false
@@ -505,7 +525,7 @@ func take_hit(dmg: float, from: int, st := "", src := Vector3.ZERO, ring := fals
 		sta -= minf(dmg*.45, 30); regen_wait = 1.0; dmg = maxf(0, dmg-bl); Snd.play("block", position); game.cam_shake(position, .15); var ba := "block_hit" if _blk() == "block" else "block_w_hit"; ax.play(ba,.34); send(ANIMS.find(ba),.34); set_meta("bre",.32); fight_t = 6.0; hurt_item(eq("l") if eq("l") else eq("r"), 1+int(dmg/40))
 		if sta <= 0: sta = 0; block = false
 		if dmg <= 1: return true
-	var ar := armor(); dmg = dmg*dmg/(dmg+ar) if ar > 0 else dmg; hp -= dmg; flash(); Snd.play("hurt", position); game.ui.hurt = minf(1.0, .35+dmg/max_hp()*1.5); game.cam_shake(position, .25); game.fx.num(position+Vector3(0,2,0), "-%d" % ceil(dmg), Color("ff6a5a")); regen_wait = 1.0
+	var ar := armor(); dmg = dmg*dmg/(dmg+ar) if ar > 0 else dmg; hp -= dmg; flash(); voice("hurt"); game.ui.hurt = minf(1.0, .35+dmg/max_hp()*1.5); game.cam_shake(position, .25); game.fx.num(position+Vector3(0,2,0), "-%d" % ceil(dmg), Color("ff6a5a")); regen_wait = 1.0
 	if st == "poison" and not fx.has("anti"): fx["poison"] = 8.0; fx["poisonv"] = maxf(1.0, dmg*.09)
 	if st == "chill" and res("cold") < 1.0 and not fx.has("warmp"): fx["chill"] = 4.0
 	if sleeping: sleeping = false
@@ -516,7 +536,7 @@ func take_hit(dmg: float, from: int, st := "", src := Vector3.ZERO, ring := fals
 	return true
 func die() -> void:
 	if boat != 0: boat = 0
-	air = false; vy = 0; hp = 0; dead_t = 7.0; stats.deaths += 1; block = false; draw = 0; sit = false; lock = 0; roll_t = 0; ax.stop(); send(); Snd.play("death", position); Snd.sting("st_dread"); var bag := []
+	air = false; vy = 0; hp = 0; dead_t = 7.0; stats.deaths += 1; block = false; draw = 0; sit = false; lock = 0; roll_t = 0; ax.stop(); send(); voice("death"); Snd.sting("st_dread"); var bag := []
 	for i in range(8,32): if inv[i] and not inv[i].get("e",false) and DB.I[inv[i].id].t in ["mat","offer"]: bag.append({"id":inv[i].id,"n":inv[i].n,"q":1}); inv[i] = null
 	Net.ask("grave", [position.x, position.z, bag, info.name]); fx.clear(); foods = foods.filter(func(f): f[1] *= .6; return f[1] > 30); game.ui.dirty = true; game.ui.death(true)
 func respawn() -> void:
@@ -548,7 +568,7 @@ func _process(d: float) -> void:
 	if combo_t < -.6: ramp = 0.0
 	var ui: bool = game.ui.modal(); var mv := Vector3.ZERO; stunp = maxf(0,stunp-d); var mus: bool = game.ui.on_bar() # мышь на панели: не бьём
 	if not ui and not sleeping and stunp <= 0:
-		mv.x = Input.get_axis("left","right"); mv.z = Input.get_axis("up","down")
+		mv.x = Input.get_axis("left","right"); mv.z = Input.get_axis("up","down"); if game.cyaw != 0.0: mv = mv.rotated(Vector3.UP,game.cyaw)
 		if game.bot: mv = game.bot_mv
 		if mv.length() > 1: mv = mv.normalized()
 	if boat != 0:
@@ -576,6 +596,7 @@ func _process(d: float) -> void:
 		elif dn and lock <= 0 and roll_t <= 0:
 			press_t += d; queued = false; var wt: String = rw.get("t","")
 			if held() or wt in ["rod","throw"]: pass
+			elif wt == "shovel": dig(-1)
 			elif rw.get("an","") in ["chop","cast"] or wt == "weapon" and tool_aim() > 0 and rw.get("axe",0)+rw.get("pick",0) > 0 and fight_t < 4.0 or eq("r").is_empty(): attack() # держим: рубим дальше
 			elif sta > rw.get("sta",5.0)*.8 or chg > 0: # держим: копим сильный удар
 				if chg == 0: Snd.play("bow_draw",position,-12,.1)
@@ -584,7 +605,8 @@ func _process(d: float) -> void:
 			var full: bool = chg >= .95; chg = 0; if has_meta("cg"): remove_meta("cg")
 			hvy = full; attack(); hvy = false
 		elif queued and lock <= 0: queued = false; attack()
-		var bk := Input.is_action_pressed("blk") and not mus and not bow and lock <= 0 and roll_t <= 0
+		if rw.get("t","") == "shovel" and Input.is_action_pressed("blk") and not mus and lock <= 0 and roll_t <= 0: dig(1)
+		var bk: bool = Input.is_action_pressed("blk") and rw.get("t","") != "shovel" and not mus and not bow and lock <= 0 and roll_t <= 0
 		if bk and not block: block_t = 0; sit = false; fight_t = 6.0
 		if bk: block_t += d
 		block = bk
@@ -601,6 +623,7 @@ func _process(d: float) -> void:
 	if block: sp = 2.0
 	if draw > 0: sp = 2.2
 	if chg > 0: sp = minf(sp,2.6)
+	if game.env.pudl > .3 and game.land.pud(position.x,position.z) > .8: sp *= .86 # топко
 	if eqd("r").get("an","") in ["great","heavy"]: sp *= .94
 	if lock > 0: sp *= .3 if ax.full else (.55 if ax.act in ["eat","drink"] else .45)
 	if info.trait == "scout": sp *= 1.1
@@ -609,35 +632,39 @@ func _process(d: float) -> void:
 	if hum > .7: sp *= .8
 	sp *= 1-clampf(depth*.42, 0, .55)*(1-res("swim")*.8)
 	if mv.length() > .1: var gr: float = game.world.h(position.x+mv.x*.8,position.z+mv.z*.8)-game.world.h(position.x-mv.x*.4,position.z-mv.z*.4); sp *= clampf(1.0-gr/1.2*.42,.55,1.12) # в гору тяжелее
+	if is_me and game.ui.dev.sp > 1.0: sp *= game.ui.dev.sp
 	if game.bot_fast > 0: sp *= game.bot_fast
 	if roll_t > 0:
 		roll_t -= d; vel = roll_d*.85*(3.6+7.4*sin(clampf(roll_t/.5,0,1)*PI*.62+.35))*(1-clampf(depth*.4,0,.5))
 	else: vel = vel.lerp(mv*sp, minf(1, d*(13 if mv.length() > .1 else 10)))
 	var np := position+vel*d; var ny: float = game.gy(np.x, np.z)
-	if ny < -1.35 and ny < y0: # глубоко
-		var a := Vector3(np.x, 0, position.z); var b := Vector3(position.x, 0, np.z)
-		if game.gy(a.x,a.z) >= -1.35: np = a
-		elif game.gy(b.x,b.z) >= -1.35: np = b
-		else: np = position
-		if randf() < d: game.ui.toast("Течение не пускает дальше.")
-	var full_ := np-position; full_.y = 0; var ns := clampi(int(ceilf(full_.length()/.14)),1,14); var cp_ := position
-	for si in ns: var q_ := cp_+full_/ns; q_ = game.world.climb(cp_, q_); q_ = game.world.push(q_, .34); q_ = game.push_builds(q_, .34); q_ = game.world.cave_clip(cp_,q_); cp_ = q_
-	np.x = cp_.x; np.z = cp_.z
-	if not game.S.flags.has("gate") and Vector2(np.x, np.z+850).length() < 104:
-		var v := Vector2(np.x, np.z+850).normalized()*104; np.x = v.x; np.z = v.y-850; game.ui.toast("Воздух за вратами не пускает. Пять знаков, пять колоколов.")
-	stats.dist += Vector2(np.x-position.x, np.z-position.z).length(); 
-	var gnd: float = game.gy(np.x,np.z) # падение с уступов
-	if position.y > gnd+.55 or air:
-		air = true; vy += 24*d; np.y = position.y-vy*d
-		if np.y <= gnd:
-			np.y = gnd; air = false; if vy > 5: Snd.play("step_dirt",position,-1); game.fx.smoke(position+Vector3(0,.1,0),Color(.5,.45,.38),.5,8); lock = maxf(lock,.12)
-			if vy > 13.5 and not game.god:
-				var fd := pow(vy-13.5,1.5)*3.2; hp -= fd; flash(); game.ui.hurt = .5; Snd.play("hurt",position); game.fx.num(position+Vector3(0,2,0),"-%d" % ceil(fd),Color("ff6a5a")); game.cam_shake(position,.4); _act("hurt" if randf() < .5 else "hurt2",.5)
-				if hp <= 0: die()
-			elif vy > 9: game.cam_shake(position,.12); if ax.act == "": ax.play("roll",.5,true)
-			vy = 0
-	else: vy = 0; np.y = lerpf(position.y, gnd, minf(1, d*16))
-	if seat != 0: var sq: Dictionary = game.S.builds[seat]; np = Vector3(sq.x,sq.y,sq.z); vel = Vector3.ZERO; yaw = sq.r*PI/4; air = false; vy = 0
+	if game.ui.dev.fly: # dev: летим сквозь всё
+		var dv_: Dev = game.ui.dev; np = position+mv*(24.0 if Input.is_action_pressed("run") else 12.0)*dv_.sp*d; dv_.alt = clampf(dv_.alt+(float(Input.is_physical_key_pressed(KEY_SPACE))-float(Input.is_physical_key_pressed(KEY_CTRL)))*9.0*d,0.0,40.0); np.y = lerpf(position.y,maxf(0.0,game.gy(np.x,np.z))+dv_.alt,minf(1,d*6)); vel = mv*4.0; air = false; vy = 0; roll_t = 0
+	else:
+		if ny < -1.35 and ny < y0: # глубоко
+			var a := Vector3(np.x, 0, position.z); var b := Vector3(position.x, 0, np.z)
+			if game.gy(a.x,a.z) >= -1.35: np = a
+			elif game.gy(b.x,b.z) >= -1.35: np = b
+			else: np = position
+			if randf() < d: game.ui.toast("Течение не пускает дальше.")
+		var full_ := np-position; full_.y = 0; var ns := clampi(int(ceilf(full_.length()/.14)),1,14); var cp_ := position
+		for si in ns: var q_ := cp_+full_/ns; q_ = game.world.climb(cp_, q_); q_ = game.world.push(q_, .34); q_ = game.push_builds(q_, .34); q_ = game.world.cave_clip(cp_,q_); cp_ = q_
+		np.x = cp_.x; np.z = cp_.z
+		if not game.S.flags.has("gate") and Vector2(np.x, np.z+850).length() < 104:
+			var v := Vector2(np.x, np.z+850).normalized()*104; np.x = v.x; np.z = v.y-850; game.ui.toast("Воздух за вратами не пускает. Пять знаков, пять колоколов.")
+		stats.dist += Vector2(np.x-position.x, np.z-position.z).length(); 
+		var gnd: float = game.gy(np.x,np.z) # падение с уступов
+		if position.y > gnd+.55 or air:
+			air = true; vy += 24*d; np.y = position.y-vy*d
+			if np.y <= gnd:
+				np.y = gnd; air = false; if vy > 5: Snd.play("step_dirt",position,-1); game.fx.smoke(position+Vector3(0,.1,0),Color(.5,.45,.38),.5,8); lock = maxf(lock,.12)
+				if vy > 13.5 and not game.god:
+					var fd := pow(vy-13.5,1.5)*3.2; hp -= fd; flash(); game.ui.hurt = .5; voice("hurt"); game.fx.num(position+Vector3(0,2,0),"-%d" % ceil(fd),Color("ff6a5a")); game.cam_shake(position,.4); _act("hurt" if randf() < .5 else "hurt2",.5)
+					if hp <= 0: die()
+				elif vy > 9: game.cam_shake(position,.12); if ax.act == "": ax.play("roll",.5,true)
+				vy = 0
+		else: vy = 0; np.y = lerpf(position.y, gnd, minf(1, d*16))
+	if seat != 0: var sq: Dictionary = game.S.builds[seat]; np = Vector3(sq.x,sq.y,sq.z)+soff; vel = Vector3.ZERO; yaw = sq.r*PI/4; air = false; vy = 0
 	var dv := np-position; position = np
 	# направление взгляда
 	if roll_t <= 0:
@@ -656,7 +683,11 @@ func _process(d: float) -> void:
 var dk := 0; var wasd := false
 func seat_in(id: int, bed: bool) -> bool:
 	var q: Dictionary = game.S.builds[id]
-	for k in game.players: var p: Player = game.players[k]; if p != self and p.pstate & 3072 and Vector2(p.position.x-q.x,p.position.z-q.z).length() < .5: game.ui.toast("Здесь уже занято."); return false
+	for k in game.players: var p: Player = game.players[k]; if p != self and p.pstate & 3072 and Vector2(p.position.x-q.x,p.position.z-q.z).length() < .5 and q.t != "b_bench": game.ui.toast("Здесь уже занято."); return false
+	soff = Vector3.ZERO
+	if q.t == "b_bench": # на скамье двое: садимся на свободную сторону, что ближе
+		var sa: float = q.r*PI/4; var sv := Vector3(cos(sa),0,-sin(sa))*.42; var o1 := Vector3(q.x,0,q.z); var L := [sv,-sv]; L.sort_custom(func(a,b): return (o1+a-position*Vector3(1,0,1)).length() < (o1+b-position*Vector3(1,0,1)).length()); soff = L[0]
+		for k in game.players: var p2: Player = game.players[k]; if p2 != self and p2.pstate & 3072 and Vector2(p2.position.x-q.x-soff.x,p2.position.z-q.z-soff.z).length() < .4: soff = L[1]
 	seat = id; sit = not bed; sleeping = bed; draw = 0; block = false; vel = Vector3.ZERO; ax.stop(); return true
 func _unseat() -> void: # встаём на свободную сторону, а не внутрь мебели
 	var q: Dictionary = game.S.builds.get(seat,{}); var bed := pstate & 2048 != 0; seat = 0; sit = false
@@ -705,17 +736,59 @@ func _animate(d: float) -> void:
 	if get_meta("put",false) != put_:
 		set_meta("put",put_); for k in hand: hand[k].visible = not put_
 		_grips(); if put_ and grip: grip.on = {"R":false,"L":false}
+	if pose: _bear(it,hs,busy or put_)
 	ax.tick(d, hs); var hy := .5 if pstate & 2048 and not dead else 0.0; if mdl.position.y != hy: mdl.position.y = move_toward(mdl.position.y,hy,d*2.2)
 	if dead: mdl.quaternion = mdl.quaternion.slerp(Mob.slope_q(game,global_position,yaw,1.1),minf(1,d*3)); pyaw = yaw; lean = Vector2.ZERO; return # тело ложится по склону
 	# наклоны корпуса на поворотах и разгоне
 	mdl.rotation.y = lerp_angle(mdl.rotation.y, yaw, minf(1, d*(22 if is_me else 14))); var tr := angle_difference(pyaw, mdl.rotation.y)/maxf(d,.001); pyaw = mdl.rotation.y; var k := clampf(hs/6.0,0,1) if roll_t <= 0 and not dead else 0.0
 	lean = lean.lerp(Vector2(clampf(-tr*.035,-.22,.22)*k, clampf((hs-get_meta("ohs",hs))/maxf(d,.001)*.010,-.14,.16)), minf(1,d*7)); set_meta("ohs", lerpf(get_meta("ohs",hs),hs,minf(1,d*9))); mdl.rotation.z = lean.x; mdl.rotation.x = lean.y
+func _bear(it: Dictionary, hs: float, off: bool) -> void: # как нести то, что в руках: отдельно правая и левая рука
+	var r: String = eqv[0]; var l: String = eqv[1]; var mv := hs > .45; var on: bool = ax.act != "" and (ax.hold or ax.act_t > .10); var a := ax.act; var car := a.begins_with("car_")
+	var R := ""; var kr := 0.0; var L := ""; var kl := 0.0
+	if not off:
+		if r != "" and it.get("t","") != "bow":
+			if r.left(6) in ["w_gsw_","w_gax_"]: R = "gs"; kr = 1.0 if mv else 0.0
+			elif r.begins_with("w_spear") or r == "u_thorn": R = "sp"; kr = 1.0 if mv or l.begins_with("w_shield") else 0.0
+			elif r.begins_with("w_dual") or r == "u_fang": R = "du"; kr = 1.0 if mv else .0
+			elif it.get("an","") == "chop" or it.get("t","") in ["tool","rod","shovel","throw"]: R = "tool"; kr = 1.0 if mv else .55
+			else: R = "ax" if "axe" in r or "mace" in r else "sw"; kr = 1.0 if mv else 0.0
+			if on and not car: kr = 0.0
+			if fight_t > 0 and not mv and R != "sp": kr = 0.0
+		if R == "gs": L = "gs"; kl = kr # двуручное и на бегу держат двумя руками
+		elif l.begins_with("w_shield"):
+			L = "sh" if mv else "shw"; kl = 1.0
+			if fight_t > 0 and not mv: L = "shg"
+			if on: # щит прикрывает и во время удара; при блоке и жестах рука занята своим движением
+				if a.left(2) in ["sw","ax","ss","sp","mi","du"] or a in ["chg","throw","cast"]: L = "shg"; kl = 1.0
+				elif not car: kl = 0.0
+		elif l != "" and DB.I[l].t == "light": L = "torch"; kl = 1.0 if not on or a.left(2) in ["sw","ax","mi","ss"] else 0.0
+		elif r.begins_with("w_dual") or r == "u_fang": L = "du"; kl = 1.0 if mv and not on else 0.0
+		elif it.get("t","") == "bow" and not it.has("xb"): L = "bow"; kl = 1.0 if not on and (mv or fight_t <= 0) else 0.0
+	pose.hold("R",R,kr); pose.hold("L",L,kl); _string(r,it,a.begins_with("bow") and a != "bow_rel" and on)
+var arr: Node3D; var strg: MeshInstance3D
+func _string(id: String, it: Dictionary, dr: bool) -> void: # натянутая тетива идёт к правой руке, на ней лежит стрела
+	if not dr or it.has("xb"):
+		if strg and strg.visible: strg.visible = false; arr.visible = false
+		return
+	if strg == null:
+		strg = MeshInstance3D.new(); strg.mesh = ImmediateMesh.new(); var m := StandardMaterial3D.new(); m.albedo_color = Color("d8cfb4"); m.cull_mode = BaseMaterial3D.CULL_DISABLED; strg.material_override = m; strg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; strg.top_level = true; add_child(strg)
+		arr = Lib.inst("i_arrow_fly","low"); arr.top_level = true; add_child(arr)
+	var bw: Node3D = null; for c in hand["hand.L"].get_children(): if c.name.begins_with("b"): bw = c
+	if bw == null: return
+	var hr: Vector3 = hand["hand.R"].global_position; var fg := skel.find_bone(_bn("fing.R")); if fg >= 0: hr = skel.global_transform*skel.get_bone_global_pose(fg).origin
+	var bb: AABB = (bw as MeshInstance3D).get_aabb(); var tx: Transform3D = bw.global_transform; var hy := bb.end.y*.965; var up := tx*Vector3(0,hy,bb.position.z*.86); var dn := tx*Vector3(0,-hy,bb.position.z*.86); var gp := tx*Vector3(0,.03,.02)
+	var im: ImmediateMesh = strg.mesh; im.clear_surfaces(); strg.global_transform = Transform3D.IDENTITY; var cd := (get_viewport().get_camera_3d().global_position-gp).normalized() if get_viewport().get_camera_3d() else Vector3.UP
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for q in [[up,hr],[hr,dn]]:
+		var n: Vector3 = (q[1]-q[0]).cross(cd).normalized()*.005; for v in [q[0]-n,q[0]+n,q[1]+n,q[0]-n,q[1]+n,q[1]-n]: im.surface_set_normal(cd); im.surface_add_vertex(v)
+	im.surface_end(); strg.visible = ax.act_t < ax.act_len*.45 or ax.hold; arr.visible = strg.visible
+	var d := (gp-hr).normalized(); if d.length() > .5: arr.global_transform = Transform3D(Basis.looking_at(-d,Vector3.UP if absf(d.y) < .9 else Vector3.RIGHT),hr+d*.36)
 func _blk() -> String: return "block" if String(eqv[1]).begins_with("w_shield") else ("block_2h" if String(eqv[0]).left(6) in ["w_gsw_","w_gax_"] else "block_w")
 func _carry(it: Dictionary, hs: float) -> String: # большое оружие держат двумя руками, копьё стоит у плеча
 	var w: String = eqv[0]
-	if w.left(6) in ["w_gsw_","w_gax_"]: return "car_g"
+	if w.left(6) in ["w_gsw_","w_gax_"]: return "car_g" if hs < .9 else ""
 	if it.has("xb"): return "car_x"
-	if w.begins_with("w_spear"): return "grd_s" if fight_t > 0 and hs < .9 else ("car_s" if hs < .9 else "")
+	if w.begins_with("w_spear"): return "" if String(eqv[1]).begins_with("w_shield") else "grd_s" if fight_t > 0 and hs < .9 else ("car_s" if hs < .9 else "")
 	return ""
 func _flames(on: bool) -> void:
 	if on == (firev != null): return
@@ -724,13 +797,12 @@ func _flames(on: bool) -> void:
 func _foot(right: bool) -> void:
 	if roll_t > 0 or dead_t > 0: return
 	var hs := Vector2(vel.x,vel.z).length(); if hs < .5: return
-	var y: float = game.world.h(position.x,position.z); var b: int = game.world.biome(position.x,position.z); var s: String = ["step_water","step_grass","step_grass","step_dirt","step_stone","step_snow","step_stone","step_stone"][b]; var fl: bool = game.floors.has(Vector2i(floori(position.x/2),floori(position.z/2)))
-	if fl: s = "step_wood"
-	elif y < .02: s = "step_water"
-	elif y < 1.0 and b == 1: s = "step_dirt"
+	var f0 := Vector3(sin(yaw),0,cos(yaw)); var b: int = game.world.biome(position.x,position.z); var fl: bool = game.floors.has(Vector2i(floori(position.x/2),floori(position.z/2)))
+	var fp := position+Vector3(f0.z,0,-f0.x)*(-.11 if right else .11); var s: String = game.land.surf(fp.x,fp.z); var y: float = game.world.h(fp.x,fp.z)
 	Snd.play(s, position, (-7 if hs > 5 else -11)-(15 if pstate & 32 else 0), .1, 22 if not pstate & 32 else 9)
-	var f := Vector3(sin(yaw),0,cos(yaw)); var fp := position+Vector3(f.z,0,-f.x)*(-.11 if right else .11)
 	if s == "step_water": game.fx.ring(Vector3(position.x,0,position.z), .8, Color(.6,.8,.9,.5), .6)
+	elif s == "step_puddle": game.fx.ring(Vector3(fp.x,y+.01,fp.z), .75, Color(.7,.82,.9,.5), .55); game.fx.burst(Vector3(fp.x,y+.06,fp.z), Color(.72,.82,.9,.8), 9 if hs > 4 else 5, .028, 2.6 if hs > 4 else 1.6, .4, 11)
+	elif s == "step_wet": game.fx.burst(Vector3(fp.x,y+.12,fp.z), Color(.75,.85,.88,.75), 5 if hs > 4 else 3, .018, 1.7, .32, 9)
 	else:
 		if not fl and (b in [3,4,5,6] or y < 1.0): game.fx.print_(fp, yaw, .5 if b == 5 else .32)
 		if s == "step_snow" or hs > 5 and randf() < .5: game.fx.smoke(position+Vector3(0,.1,0), Color(.9,.94,1) if s == "step_snow" else Color(.5,.44,.36), .22, 3)

@@ -15,7 +15,7 @@ var full := false
 var nat := {}
 signal foot(right: bool)
 const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sitc","sleep","stun","death","death2","death3"]
-const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s"]
+const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","ss1","ss2","ss3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s"]
 const WHOLE := ["roll","gather","cheer","em_bow","em_dance","em_laugh"]
 const HOLD := ["block","bow_hold","chg","xb_hold","block_w","block_2h","fish","car_g","car_s","car_x","grd_s"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
@@ -35,8 +35,20 @@ func _norm(n: String) -> String:
 		while a.track_get_key_count(t) > 0: a.track_remove_key(t,0)
 		for q in K: a.track_insert_key(t,minf(q[0],1.0),q[1],q[2])
 	a.length = 1.0; a.loop_mode = Animation.LOOP_LINEAR; ap.get_animation_library("").add_animation(k,a); return k
+# дорожка «куда смотрит корпус»: копия поворота таза, которую ноги не перебивают
+func _aim(sk: Skeleton3D) -> void:
+	if sk.find_bone("aimh") < 0: var i := sk.get_bone_count(); sk.add_bone("aimh"); sk.set_bone_rest(i,Transform3D(sk.get_bone_rest(sk.find_bone("hips")).basis,Vector3.ZERO)); sk.reset_bone_pose(i)
+	for n in ap.get_animation_list():
+		var a: Animation = ap.get_animation(n); var src := -1; var has := false
+		for t in a.get_track_count():
+			if a.track_get_type(t) != Animation.TYPE_ROTATION_3D: continue
+			var sp := String(a.track_get_path(t)); if sp.ends_with(":hips"): src = t
+			elif sp.ends_with(":aimh"): has = true
+		if has or src < 0: continue
+		a.copy_track(src,a); var q := a.get_track_count()-1; a.track_set_path(q,NodePath(String(a.track_get_path(src)).replace(":hips",":aimh")))
 func setup(p: AnimationPlayer, mdl: Node3D) -> void:
-	ap = p; ap.stop(); if _nat.is_empty(): _nat = JSON.parse_string(FileAccess.get_file_as_string("res://data/anims.json"))
+	ap = p; ap.stop(); if String(mdl.get_meta("nm","")).begins_with("hero_"): _aim(mdl.find_children("*","Skeleton3D",true,false)[0])
+	if _nat.is_empty(): _nat = JSON.parse_string(FileAccess.get_file_as_string("res://data/anims.json"))
 	nat = _nat.get(mdl.get_meta("nm","hero_m"),_nat.player); var t := AnimationNodeBlendTree.new()
 	for q in [["B0",BASE],["B1",BASE],["A0",ACT],["A1",ACT]]:
 		var lc: bool = q[0][0] == "B"; var tr := AnimationNodeTransition.new(); tr.xfade_time = .18 if lc else 0.0; tr.allow_transition_to_self = not lc; var names: Array = q[1].filter(func(n): return ap.has_animation(n) and not (lc and (n in LOCO or n in SIDE)))
