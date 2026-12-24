@@ -216,7 +216,7 @@ class Rig:
         ob.parent=s.o;m=ob.modifiers.new('a','ARMATURE');m.object=s.o;return ob
     def anim(s,name,length,fn,keys=None,fps=30):
         """fn(t 0..1)->{bone:(rx,ry,rz) | bone:(rx,ry,rz,x,y,z)} повороты в осях модели"""
-        act=bpy.data.actions.new(name);act.use_fake_user=True;s.o.animation_data.action=act;n=max(2,int(length*fps/2))
+        act=bpy.data.actions.new(name);act.use_fake_user=True;s.o.animation_data.action=act;n=max(2,int(round(length*fps/2)));length=n*2/fps
         ts=keys if keys else [i/n for i in range(n+1)]
         for t in ts:
             P=fn(t);fr=1+t*length*fps

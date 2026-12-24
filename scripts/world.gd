@@ -196,6 +196,8 @@ func _make_static(i: int, n: Node3D) -> void:
 		if s[0] == "s_lamp": l.position.z = 1.0; l.set_script(load("res://scripts/flick.gd"))
 		if s[0] == "b_campfire": var fr := Lib.inst("fx_fire"); m.add_child(fr); fr.set_script(load("res://scripts/flick.gd"))
 	if s[0] == "rope_exit": var sp := SpotLight3D.new(); sp.position.y = 9; sp.rotation_degrees.x = -90; sp.spot_range = 13; sp.spot_angle = 24; sp.light_energy = 9.0*(1.05-(game.night() if game else 0.0)); sp.light_color = Color("dfe8ff"); sp.light_volumetric_fog_energy = 9; m.add_child(sp)
+	if s[0] == "b_garden": var gl := SpotLight3D.new(); gl.position.y = 9.5; gl.rotation_degrees = Vector3(-86,30,0); gl.spot_range = 14; gl.spot_angle = 30; gl.light_energy = 16.0; gl.light_color = Color("fff0cc"); gl.light_volumetric_fog_energy = 10; m.add_child(gl); var gf := OmniLight3D.new(); gf.position.y = 1.5; gf.omni_range = 11; gf.light_energy = 1.3; gf.light_color = Color("ffe6b8"); m.add_child(gf)
+	if s[4] == "gift" and s[5] == "t_box" and game: game._loopsnd(m,"musicbox")
 	if s[0] == "beacon" and game and game.S.flags.has("beac"+s[5]): _beacon(m)
 	if s[4] in ["scroll","tape4"] or s[0] in ["i_tape","i_note","i_photo"]: var g := OmniLight3D.new(); g.light_color = Color("ffe2a0"); g.light_energy = 1.2; g.omni_range = 2.2; g.position.y = .6; m.add_child(g)
 

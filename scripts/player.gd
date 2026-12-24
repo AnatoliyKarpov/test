@@ -61,6 +61,7 @@ var idle_t := 0.0
 var pant: AudioStreamPlayer
 var boat := 0
 var bv := 0.0
+var pas := false
 var byaw := 0.0
 var blean := 0.0
 var bsend := 0.0
@@ -83,16 +84,20 @@ func sip() -> void:
 # ---- лодка ----
 func enter_boat(id: int) -> void:
 	var b: Dictionary = game.S.builds[id]
-	for k in game.players: if k != pid and game.players[k].boat == id: game.ui.toast("Место гребца занято."); return
+	var dr: int = int(b.get("drv",0)); pas = dr != 0 and dr != pid and game.players.has(dr) and game.players[dr].pstate & 128 and game.players[dr].position.distance_to(Vector3(b.x,.4,b.z)) < 3.0
+	if pas: game.ui.toast("Ты пассажир. Гребёт %s." % game.players[dr].info.name)
 	boat = id; byaw = b.r*PI/4; bv = 0; vel = Vector3.ZERO; sit = false; draw = 0; block = false; position = Vector3(b.x,.22,b.z); Snd.play("splash",position,-4); if eqv[0].begins_with("w_bow"): pass
 func leave_boat() -> void:
 	var bp := Vector3.ZERO; var bd := 99.0
 	for r in [1.6,2.4,3.4,4.6]:
 		for i in 16: var a := i*TAU/16; var p = position+Vector3(sin(a),0,cos(a))*r; var h: float = game.gy(p.x,p.z); var dd: float = r+absf(angle_difference(a,byaw))*.3; if h > -.75 and dd < bd and game.world.slope(p.x,p.z) < 1.0: bd = dd; bp = p
 	if bd > 90: game.ui.toast("Подгреби ближе к берегу."); return
-	Net.ask("boat",[boat,position.x,position.z,byaw/(PI/4)]); boat = 0; position = Vector3(bp.x,game.gy(bp.x,bp.z),bp.z); vel = Vector3.ZERO; Snd.play("step_water",position)
+	if not pas: Net.ask("boat",[boat,position.x,position.z,byaw/(PI/4)])
+	boat = 0; pas = false; position = Vector3(bp.x,game.gy(bp.x,bp.z),bp.z); vel = Vector3.ZERO; Snd.play("step_water",position)
 func _row(d: float, mv: Vector3) -> void:
 	if not game.S.builds.has(boat): boat = 0; return
+	if pas: # сидим впереди, едем вместе с лодкой
+		var pb: Dictionary = game.S.builds[boat]; byaw = lerp_angle(byaw,pb.r*PI/4,minf(1,d*6)); var t := Vector3(pb.x,.44,pb.z)+Vector3(sin(byaw),0,cos(byaw))*.95; position = position.lerp(t,minf(1,d*8)) if position.distance_to(t) < 9 else t; vel = Vector3.ZERO; bv = 0; yaw = byaw if game.life.fst == 0 else yaw; return
 	var f := Vector3(sin(byaw),0,cos(byaw)); var on = mv.length() > .1 and game.life.fst == 0
 	if on:
 		var w := atan2(mv.x,mv.z); var df := angle_difference(byaw,w); byaw += clampf(df,-1,1)*d*(1.1+.12*absf(bv)); blean = lerpf(blean,clampf(-df,-1,1)*.10*bv/7,minf(1,d*3)); bv = move_toward(bv,(7.4 if Input.is_action_pressed("run") and sta > 2 or game.bot else 5.2)*clampf(cos(df)+.25,0,1),d*3.2)
@@ -584,6 +589,7 @@ func _status(d: float) -> void:
 		comfort = game.comfort(position); fx["rest_c"] = 5.0; set_meta("rt", get_meta("rt",0.0)+d)
 		if get_meta("rt") > 9: if not fx.has("rested"): game.ui.toast("Ты отдохнул. Уют: %d" % comfort, "skill"); 
 		if get_meta("rt") > 9: fx["rested"] = maxf(fx.get("rested",0.0), 360.0+comfort*90)
+		if get_meta("rt") > 2.5 and get_meta("rt")-d <= 2.5 and eqv[5] == "t_box": Snd.play("musicbox",position,-4,0)
 		if get_meta("rt") > 2.5 and flask < flask_max(): flask_fill()
 		if eqv[5] == "t_box": hp += rg*d
 	else: set_meta("rt", 0.0)

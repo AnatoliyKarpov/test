@@ -72,18 +72,21 @@ func tick(d: float, snap := false) -> void:
 	var amb := {1:Color("9fc0ea"),2:Color("88b0b4"),3:Color("93a077"),4:Color("b2958a"),5:Color("b4d2f6"),6:Color("7fbce4"),7:Color("3a4a5a"),0:Color("a4c6ea")}[bio] as Color; bio_col = bio_col.lerp(amb, k)
 	var gnd := {1:Color("6f6a3c"),2:Color("3f4a2c"),3:Color("45462a"),4:Color("54423a"),5:Color("a9bccd"),6:Color("3f7f98"),7:Color("1c2226"),0:Color("8a8260")}[bio] as Color; gcol = gcol.lerp(gnd, k)
 	var grey := bio_col.lerp(Color(.62,.66,.70), smoothstep(.4,1.0,cloud)*.6); var top := grey.lerp(Color("1d3064"), n).lerp(Color("5a6fb0"), low*.45); var hor := grey.lerp(Color.WHITE,.25).lerp(Color("2c4680"), n).lerp(c, low*.55); var bot := gcol.lerp(Color("121c30"), n)
-	var se := lerpf(.92+.22*cloud, .85, n)*(1-.35*hush)+flash*1.6; skt -= d
+	if bio == 5 and n > .5 and cloud < .5: # северное сияние ходит по снегу
+		var au := .5+.5*sin(g.S.t*.21); var a2 := (n-.5)*2*(.55+.45*sin(g.S.t*.13+1.0)); moon.light_color = Color("86a6ee").lerp(Color("5cf0b0").lerp(Color("a07cf0"),au),a2*.75); top = top.lerp(Color("2a8a6a").lerp(Color("5a3a9a"),au),a2*.5)
+	else: moon.light_color = Color("86a6ee")
+	var se := lerpf(.92+.22*cloud, .85, n)*(1-.35*hush)*(1+1.5*n*(1-n))+flash*1.6; skt -= d
 	if snap or skt < 0:
 		skt = .25; var q0 := [top,hor,bot,se]
 		if skc.is_empty() or snap or absf(skc[3]-se) > .02 or absf(skc[0].r-top.r)+absf(skc[0].b-top.b)+absf(skc[1].r-hor.r)+absf(skc[1].b-hor.b)+absf(skc[2].g-bot.g) > .012: skc = q0; sky.sky_top_color = top; sky.sky_horizon_color = hor; sky.ground_horizon_color = hor.lerp(bot,.6); sky.ground_bottom_color = bot; sky.energy_multiplier = 1.0
 	E.ambient_light_energy = se; E.background_energy_multiplier = 1.0
-	if bio == 7: sun.visible = false; moon.visible = false; bolt.visible = false; E.ambient_light_energy = 1.5
+	if bio == 7: sun.visible = false; moon.visible = false; bolt.visible = false; E.ambient_light_energy = 2.1
 	cavel.visible = bio == 7; cavel.position = p+Vector3(0,3.4,1.0)
-	expo = lerpf(expo, ({1:.86,2:1.10,3:1.05,4:.80,5:.74,6:.95,0:.95,7:1.25}[bio])*lerpf(1.0,1.45,n), k); E.tonemap_exposure = expo
+	expo = lerpf(expo, ({1:.86,2:1.10,3:.74,4:.80,5:.74,6:.95,0:.95,7:1.25}[bio])*lerpf(1.0,1.45,n), k); E.tonemap_exposure = expo
 	var fc := hor.lerp(top,.35); E.fog_light_color = fc; fogv = lerpf(fogv, {"clear":.0009,"cloud":.0018,"rain":.0036,"storm":.0045,"fog":.0085}[w]*(1.5 if bio == 6 else 1.0)+(.0022 if bio == 3 else 0.0)+(.002 if bio == 4 else 0.0)+hush*.014, k); E.fog_density = fogv; E.fog_height = p.y-.2; E.fog_height_density = .02+.05*(1.0 if bio == 3 else 0.0)+.03*n
 	E.volumetric_fog_density = .0035+fogv*.8+low*.008+(.004 if bio == 2 else 0.0); E.volumetric_fog_albedo = fc.lerp(Color.WHITE,.45)
 	# цветокоррекция: тёплые света, холодные тени; у каждого края свой тон
-	var tw: Vector3 = [Vector3(1,1,1),Vector3(1.05,.99,.94),Vector3(1.0,1.03,.93),Vector3(1.03,1.03,.86),Vector3(1.03,.98,.95),Vector3(1.01,1.01,1.0),Vector3(.95,1.02,1.06),Vector3(1.05,1.0,.92)][bio]; var tc: Vector3 = [Vector3(.95,1,1.06),Vector3(.93,1.0,1.08),Vector3(.88,1.0,1.06),Vector3(.94,1.0,.95),Vector3(.94,.97,1.08),Vector3(.90,.98,1.10),Vector3(.86,.98,1.12),Vector3(.86,.97,1.14)][bio]
+	var tw: Vector3 = [Vector3(1,1,1),Vector3(1.05,.99,.94),Vector3(1.0,1.03,.93),Vector3(1.0,1.0,.88),Vector3(1.03,.98,.95),Vector3(1.01,1.01,1.0),Vector3(.95,1.02,1.06),Vector3(1.05,1.0,.92)][bio]; var tc: Vector3 = [Vector3(.95,1,1.06),Vector3(.93,1.0,1.08),Vector3(.88,1.0,1.06),Vector3(.94,1.0,.95),Vector3(.94,.97,1.08),Vector3(.90,.98,1.10),Vector3(.86,.98,1.12),Vector3(.86,.97,1.14)][bio]
 	tw = tw.lerp(Vector3(1.12,1.0,.86),low*.7).lerp(Vector3(.96,1.0,1.06),n*.6); tc = tc.lerp(Vector3(.80,.92,1.20),n*.6); gr_w = gr_w.lerp(tw,k); gr_c = gr_c.lerp(tc,k)
 	_lights(d,p)
 	flash = move_toward(flash, 0, d*3.5)

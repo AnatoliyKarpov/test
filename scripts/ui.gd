@@ -128,7 +128,7 @@ func _process(d: float) -> void:
 	if game == null or game.me == null: return
 	hurt = move_toward(hurt,0,d*1.5); stap = move_toward(stap,0,d*2); hudt += d; statt += d
 	if dirty: dirty = false; for i in 8: hot[i].put(game.me.inv[i]); if wkind in ["inv","box","craft"]: _fill()
-	hud.queue_redraw(); mini.queue_redraw()
+	itms.visible = win == null; mini.visible = win == null; hud.queue_redraw(); mini.queue_redraw()
 	if hudt > 3: hudt = 0; exptex.update(_fog2())
 	if win == null and not game.me.sleeping and game.me.dead_t <= 0: var t: Dictionary = game.interact_target(); prompt.text = "[E]  "+t.t if t else ""
 	else: prompt.text = "Сон… [E] встать" if game.me.sleeping else ""

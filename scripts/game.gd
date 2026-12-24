@@ -755,6 +755,7 @@ func on_client(m: String, a: Array) -> void:
 		"tele": for q in a: fx.tele(q)
 		"proj": for q in a: fx.proj(q)
 		"arrow": fx.proj(a)
+		"strike": life.strike(a[0])
 		"snd": Snd.play(a[0], Vector3(a[1], gy(a[1],a[2]), a[2]), a[3], .05, a[4])
 		"bphase": if mobs.has(a[0]): Snd.sting("st_boss"); cam_shake(me.position, .5); if mobs[a[0]].type == "boss6": Snd.say(["l2","l3"][clampi(a[1]-1,0,1)])
 		"boss":
@@ -854,7 +855,7 @@ func _process(d: float) -> void:
 	for id in bnodes:
 		if S.builds[id].t != "b_boat": continue
 		var bo: Dictionary = S.builds[id]; var bn: Node3D = bnodes[id]; var tt = tms+S.t*1.1+id; var by := Vector3(bo.x,sin(tt)*.06-.02,bo.z)
-		if me.boat == id: bn.position = Vector3(me.position.x,by.y,me.position.z); bn.rotation = Vector3(sin(tt*.9)*.03-me.bv*.010,me.byaw,cos(tt*.7)*.04+me.blean)
+		if me.boat == id and not me.pas: bn.position = Vector3(me.position.x,by.y,me.position.z); bn.rotation = Vector3(sin(tt*.9)*.03-me.bv*.010,me.byaw,cos(tt*.7)*.04+me.blean)
 		else: bn.position = bn.position.lerp(by,minf(1,d*8)); bn.rotation = Vector3(sin(tt*.9)*.03,lerp_angle(bn.rotation.y,bo.r*PI/4,minf(1,d*6)),cos(tt*.7)*.04)
 	# крыши
 	var in_ := roofs.has(Vector2i(floori(me.position.x/2), floori(me.position.z/2)))

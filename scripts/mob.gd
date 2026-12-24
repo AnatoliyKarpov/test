@@ -97,9 +97,14 @@ func _process(d: float) -> void:
 		elif st in ["graze","eat"] and ap.has_animation("graze"): w = "graze"
 		if anim != w and (w in ["idle","sleep","graze"] or anim in ["idle","sleep","graze"] or get_meta("aw",0.0) <= 0): _play(w, 1.0, .22 if w != "sleep" else .7); set_meta("aw",.25)
 		set_meta("aw",get_meta("aw",0.0)-d)
-		if anim in ["walk","trot","run"]: var nt: float = nat.get(anim,hs)*mdl.scale.x; ap.speed_scale = clampf(hs/maxf(.2,nt), .45, 2.4)
+		if anim in ["walk","trot","run"]: var nt: float = nat.get(anim,hs)*mdl.scale.x; ap.speed_scale = clampf(hs/maxf(.2,nt), .45, 1.9)
 		else: ap.speed_scale = 1.0
 	else: ap.speed_scale = 1.0
+	if sp > .3 and not def.has("fly"): # следы зверя
+		set_meta("fs",get_meta("fs",0.0)+sp*d)
+		if get_meta("fs") > (.42+def.r*.9):
+			set_meta("fs",0.0); set_meta("fr",not get_meta("fr",false)); var bi: int = game.world.biome(position.x,position.z)
+			if bi in [3,4,5] and position.distance_to(game.me.position) < 34 and position.y > .1: var side: float = .5*def.r*(1 if get_meta("fr") else -1); game.fx.print_(position+Vector3(cos(yaw),0,-sin(yaw))*side,yaw,.5 if bi == 5 else .28)
 	_eye(d); vt -= d
 	if vt < 0 and st == "sleep": vt = 8
 	if vt < 0:

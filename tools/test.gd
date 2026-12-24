@@ -37,7 +37,10 @@ func run():
 			P.call("b_bed",15.2,699.3,0); P.call("b_chest",18.9,699,0); g.on_host("place",["b_campfire",23,g.gy(23,703),703,0,false],1); g.on_host("place",["b_workbench",24,g.gy(24,698),698,0,false],1); g.on_host("place",["b_torch",21.5,g.gy(21.5,703),703,0,false],1)
 			go(21.5,701.5); g.S.t = 1200*.79; g.env.tick(0,true); await w(1); await fr(4); await shot("u_house")
 			for q in ["i_wood","i_stone","i_fiber"]: g.saw(q)
-			g.ui.open_inv(); await fr(3); await shot("u_inv"); g.ui.tab = 1; g.ui.exp_ids = ["i_wood","i_hide"]; g.ui._fill_tab(); await fr(3); await shot("u_exp"); g.ui.close()
+			g.ui.open_inv(); await fr(3); await shot("u_inv"); for zi in 36: if me.inv[zi] and DB.mdur(me.inv[zi]) > 0: me.inv[zi]["d"] = int(DB.mdur(me.inv[zi])*[.8,.4,.1,0.0][zi%4])
+			for zk in DB.R: g.S.recipes[zk] = 1
+			g.ui.open_station("bench"); g.ui.rsel = "w_shield_wood"; g.ui._fill_tab(); await fr(3); await shot("u_craft"); g.ui.tab = 2; g.ui._fill_tab(); await fr(3); await shot("u_char"); g.ui.tab = 0; g.ui.talk("trader"); await fr(3); await shot("u_talk"); g.ui.close(); g.ui.open_inv(); g.ui.tab = 1; g.ui.exp_ids = ["i_wood","i_hide"]; g.ui._fill_tab(); await fr(3); await shot("u_exp"); g.ui.close()
+			for zi in g.S.builds: if g.S.builds[zi].t == "b_chest": g.S.boxes[str(zi)][0] = {"id":"i_iron","n":9,"q":1}; g.S.boxes[str(zi)][3] = {"id":"w_axe_iron","n":1,"q":3}; g.ui.open_box(str(zi)); await fr(3); await shot("u_box"); g.ui.close()
 			g.ui.open_map(); for y in 128: for x in 128: g.explored.set_pixel(x,y,Color.WHITE)
 			g.ui.exptex.update(g.ui._fog2()); g.ui.mz = .9; await fr(3); await shot("u_map"); g.ui.close(); g.me.use_slot(7) ; g.ui.open_build(); await fr(3); await shot("u_build"); g.ui.close(); g.ui.pause(); await fr(3); await shot("u_pause"); g.ui.close()
 			go(0,650); g.S.t = 1200*.5; g.env.tick(0,true); var i2 = 0
@@ -62,6 +65,8 @@ func run():
 		"new": await newt()
 		"cine": await cine()
 		"mig": await mig()
+		"pops": await pops()
+		"clip": clip()
 		"play": await play()
 		"nethost": await nethost()
 		"netcli": await netcli(int(args[2]))
@@ -171,7 +176,7 @@ func nethost():
 	print("HOST players ",g.players.size()); ok(g.players.size() == 4,"4 игрока"); await w(1.5)
 	var m = g.spawn("bear",Vector3(3,0,706)); m.enr = 30; await w(7)
 	print("HOST bear hp ",m.hp if is_instance_valid(m) else "dead"," builds ",g.S.builds.size()," stage ",g.S.stage," notes ",g.S.notes); ok(g.S.builds.size() >= 3,"стройка клиентов"); ok(g.S.stage >= 2,"сюжет от клиента %d" % g.S.stage); ok(g.S.dead.size() >= 3,"сбор клиентов")
-	g.on_host("altar",["circle1"],1); g.me.position = Vector3(240,0,526); await w(9); var p = []; for k in g.players: p.append(g.players[k].position.round())
+	g.on_host("altar",["circle1"],1); g.me.position = Vector3(240,0,526); await w(15); var p = []; for k in g.players: p.append(g.players[k].position.round())
 	print("HOST boss ",g.boss != null," pos ",p); await w(3); print("ИТОГ host ",errs); get_tree().quit()
 func netcli(i):
 	Net.pname = "Друг%d" % i; Net.trait_ = main.traits[i]; await w(.5+i*.4); Net.join("127.0.0.1"); var t = 0
@@ -184,8 +189,61 @@ func netcli(i):
 	for k in g.mobs: if g.mobs[k].type == "bear": bear = g.mobs[k]
 	ok(bear != null,"клиент видит медведя"); if bear: for n in 3: g.me.deal(bear,20,"slash",0,g.me.position); await w(.3)
 	if bear and is_instance_valid(bear): ok(bear.frac < 1,"урон виден"); ok(bear.position.distance_to(Vector3(3,bear.position.y,706)) > .2,"движется")
-	await w(4); g.me.position = Vector3(240+i,0,530); await w(8); ok(g.boss != null,"босс у клиента"); ok(g.S.builds.size() >= 3,"постройки %d" % g.S.builds.size()); ok(g.S.stage >= 2,"стадия"); print("ИТОГ cli%d " % i,errs," моб ",g.mobs.size()," вещи ",g.me.inv.filter(func(x): return x != null).size(), " fps ",Engine.get_frames_per_second()); g.save_char(); get_tree().quit()
+	await w(4)
+	if i == 1: Net.ask("place",["b_boat",-104.0,0.0,890.0,0.0,false]); await w(.6); for id in g.S.builds: if g.S.builds[id].t == "b_boat": g.me.position = Vector3(-104,0,890); g.me.enter_boat(id); g.bot = true; g.bot_mv = Vector3(-1,0,.3)
+	var bb := 0
+	if i == 2: await w(2.2); g.me.position = Vector3(-108,0,892); await w(.2); for id in g.S.builds: if g.S.builds[id].t == "b_boat": bb = id
+	if i == 2: g.me.enter_boat(bb); await w(2.5); var bq = g.S.builds[bb]; ok(g.me.pas,"пассажир"); ok(g.me.position.distance_to(Vector3(bq.x,.4,bq.z)) < 2.5,"едет вместе"); ok(bq.x < -112,"лодка плывёт у всех %.1f" % bq.x)
+	else: await w(4.9)
+	g.bot = false; g.me.boat = 0; g.me.pas = false; g.me.position = Vector3(240+i,0,530); await w(8); ok(g.boss != null,"босс у клиента"); ok(g.S.builds.size() >= 3,"постройки %d" % g.S.builds.size()); ok(g.S.stage >= 2,"стадия"); print("ИТОГ cli%d " % i,errs," моб ",g.mobs.size()," вещи ",g.me.inv.filter(func(x): return x != null).size(), " fps ",Engine.get_frames_per_second()); g.save_char(); get_tree().quit()
 
+var pq = {}
+func _bones(sk: Skeleton3D, key: String, nm: String, lim: float):
+	var cur = []; for i in sk.get_bone_count(): cur.append(sk.get_bone_pose_rotation(i))
+	if pq.has(key):
+		for i in cur.size():
+			var a = rad_to_deg(cur[i].angle_to(pq[key][0][i])); var pv = pq[key][1][i]
+			if a > lim and a > pv*2.2+12: var k = "%s | %s | %s -> %s" % [key,sk.get_bone_name(i),pq[key][2],nm]; popn[k] = maxf(popn.get(k,0.0),a)
+			pq[key][1][i] = a
+		pq[key][0] = cur; pq[key][2] = nm
+	else: var z = []; z.resize(cur.size()); z.fill(0.0); pq[key] = [cur,z,nm]
+var popn = {}
+func clip(): # углы сустава по кадрам клипа
+	for q in args.slice(2):
+		var a = q.split(":"); var o = Lib.actor(a[0]); add_child(o); var ap = o.get_meta("ap"); if not ap.has_animation(a[1]): continue
+		var an = ap.get_animation(a[1])
+		for t in an.get_track_count():
+			if an.track_get_type(t) != Animation.TYPE_ROTATION_3D: continue
+			var bn = String(an.track_get_path(t).get_subname(0)); var mx = 0.0; var at = 0.0; var N = 60; var pv = an.rotation_track_interpolate(t,0.0)
+			for i in range(1,N+1): var r = an.rotation_track_interpolate(t,an.length*i/N); var g2 = rad_to_deg(r.angle_to(pv)); pv = r; if g2 > mx: mx = g2; at = float(i)/N
+			var sm_ = rad_to_deg(an.rotation_track_interpolate(t,0.0).angle_to(an.rotation_track_interpolate(t,an.length-.0001))); if sm_ > 14: print("ШОВ %s %s %s %.0f°" % [a[0],a[1],bn,sm_])
+			if mx > 34: print("%s %s %s: %.0f° в %.2f (ключей %d)" % [a[0],a[1],bn,mx,at,an.track_get_key_count(t)])
+	get_tree().quit()
+func pops(): # скачки костей между кадрами
+	boot("pops"); Engine.max_fps = 60; g.S.t = 480; g.S.wt = 1e9; g.bot = true; var me = g.me; go(-20,700); for q in ["w_sword_iron","w_shield_iron","w_axe_iron","w_spear_iron","w_bow_core","w_pick_iron"]: me.add(q,1)
+	me.add("w_arrow_iron",90); var T = 0.0; var nx = 0.0; var gd = 0; var wps = ["w_sword_iron","w_axe_iron","w_spear_iron","w_pick_iron","w_bow_core"]; var sl = {}; for i in 32: if me.inv[i]: sl[me.inv[i].id] = i
+	while T < 75:
+		await get_tree().process_frame; var d = get_process_delta_time(); T += d; nx -= d; me.sta = 90; me.hp = 50; g.aim = me.position+Vector3(sin(T),0,cos(T*.7))*4
+		if nx < 0:
+			nx = randf_range(.25,1.1); var r = randi()%10; g.bot_mv = Vector3(randf()-.5,0,randf()-.5).normalized()*[0,0,1,1,1][randi()%5]
+			if r < 4: me.attack()
+			elif r == 4: me.roll(g.bot_mv)
+			elif r == 5 and me.lock <= 0: var it = sl[wps[randi()%5]]; if me.inv[it] and not me.inv[it].get("e",false): me.use_slot(it)
+			elif r == 6: me.take_hit(3,-1,"",me.position+Vector3(1,0,0)); g.god = false; me.take_hit(3,-1,"",me.position+Vector3(1,0,0)); g.god = true
+			elif r == 7: me._act("eat",1.0)
+			elif r == 8: Input.action_press("blk")
+			else: Input.action_release("blk")
+		_bones(me.skel,"player","%s+%s" % [me.ax.base,me.ax.act],38)
+	Input.action_release("blk"); print("игрок: скачков ",popn.size()); var K = popn.keys(); K.sort_custom(func(a,b): return popn[a] > popn[b]); for k in K.slice(0,14): print("  %.0f° %s" % [popn[k],k])
+	popn = {}
+	for t in DB.MOB_IDS:
+		if t.begins_with("e_"): continue
+		go(-20,700); g.bot_mv = Vector3.ZERO; var m = g.spawn(t,me.position+Vector3(4,0,4)); m.enr = 40; T = 0; var sk = m.mdl.find_children("*","Skeleton3D",true,false)[0]
+		while T < 7 and is_instance_valid(m) and not m.dead: await get_tree().process_frame; T += get_process_delta_time(); me.hp = 50; _bones(sk,t,m.anim,42); if T > 5 and not m.has_meta("hz"): m.set_meta("hz",1); m.hurt(5,false,.5)
+		for id in g.mobs.keys(): g.mobs[id].queue_free(); g.mobs.erase(id)
+		g.boss = null
+	print("существа: скачков ",popn.size()); K = popn.keys(); K.sort_custom(func(a,b): return popn[a] > popn[b]); for k in K.slice(0,24): print("  %.0f° %s" % [popn[k],k])
+	get_tree().quit()
 func mig():
 	boot("mig"); g.S.builds[7] = {"t":"b_bed","x":300.0,"y":5.0,"z":330.0,"r":0.0,"hp":200.0}; g.S.builds[8] = {"t":"b_chest","x":60.0,"y":g.world.h(60,680),"z":680.0,"r":0.0,"hp":200.0}
 	var S = JSON.parse_string(JSON.stringify(g.S)); S.erase("wv"); S.erase("corpses"); S.recipes["a_2"] = 1; S.boxes["8"] = [{"id":"a_3","n":1,"q":2},{"id":"i_wood","n":4,"q":1},null]; S.boxes["s358"] = [{"id":"i_stone","n":7,"q":1}]; S.graves = [[33.0,700.0,"Тест"]]; S.dead = {"120":99999.0}
@@ -212,6 +270,11 @@ func cine():
 		if k == "rot": go(-30,690); g.zoom = 12; g.S.corpses = {902:["deer",-32.0,687.0,.6,g.S.t-1200*.65,1],903:["bear",-28.0,688.0,2.6,g.S.t-1200*1.4,1],904:["boar",-30.0,685.0,1.0,g.S.t-200,1]}
 		if k == "boat": var bw = Vector3(-104,0,890); g.zoom = 15; Net.ask("place",["b_boat",bw.x,0.0,bw.z,0.0,false]); await fr(2); for id in g.S.builds: if g.S.builds[id].t == "b_boat": go(bw.x,bw.z); me.enter_boat(id)
 		if k == "boat": me.add("w_rod",1); me.use_slot(0); g.bot_mv = Vector3(-1,0,.4)
+		if k == "move": go(-20,690); g.zoom = 9; for q in ["w_axe_star","w_shield_iron","h_3","b_3","l_3"]: me.add(q,1)
+		if k == "move": for i in 32: if me.inv[i] and DB.I[me.inv[i].id].has("slot"): me.use_slot(i)
+		if k == "move": g.bot_mv = Vector3(1,0,.15); for j in 6: await w(.12); await shot("c_move%d" % j)
+		if k == "ghost": g.S.t = 1200*.95; g.S.stage = 6; go(-72,609); g.zoom = 15; g.life.gha = .9
+		if k == "strike": g.S.t = 1200*.6; g.weather = "storm"; go(-60,300); g.zoom = 20; g.env.tick(0,true); var np = g.world.near_props(me.position,14); for zi in np: if g.world.ptype(zi).begins_with("tree") and g.world.ppos(zi).distance_to(me.position) > 5: g.life.strike(zi); break
 		if k == "whale": go(-900,300); g.zoom = 22; Net.ask("place",["b_boat",-900.0,0.0,300.0,0.0,false]); await fr(2); for id in g.S.builds: if absf(g.S.builds[id].x+900) < 1: me.enter_boat(id)
 		if k == "whale": g.life.whale(); g.life.wt = 9.0; if g.life.wh: g.life.wh.position += Vector3(sin(g.life.wyaw),0,cos(g.life.wyaw))*19
 		if k == "duel": go(-20,690); g.zoom = 11; for q in ["w_sword_star","w_shield_iron","h_5","b_5","l_5"]: me.add(q,1)
@@ -284,7 +347,7 @@ func newt():
 	g.ui.talk("trader"); await fr(2); g.ui.close(); g.ui.talk("fisher"); await fr(2); g.ui.close(); g.ui.radial(true); await fr(2); g.ui.radial(false); me.hp = 10; me.lock = 0; me.sip(); await w(2.2); ok(me.hp > 25 and me.flask == 2,"фляга %.0f" % me.hp)
 	# огни и кит
 	for i in 3: Net.ask("ev",["beacon",str(i)])
-	await fr(2); me.position = Vector3(-950,0,-300); await fr(2); g.life.whale(); ok(g.life.wh != null,"кит"); await w(32); ok(g.S.flags.has("whale"),"кит уплыл"); g.life.sky_shadow(); await w(2); print("ИТОГ новое ",errs); get_tree().quit()
+	await fr(2); me.position = Vector3(-950,0,-300); await fr(2); g.life.whale(); ok(g.life.wh != null,"кит"); await w(32); ok(g.S.flags.has("whale"),"кит уплыл"); g.life.sky_shadow(); await w(2); g.weather = "storm"; go(-60,300); g.life.st_t = 0; await w(14); g.S.hush = 1e9; g.S.t = 1200*8.95; g.S.stage = 6; go(-72,612); await w(6); ok(g.life.gh.size() == 4,"призраки"); go(-72,600); await w(5); ok(g.life.gh.size() == 0,"призраки ушли"); print("ИТОГ новое ",errs); get_tree().quit()
 func soak():
 	Engine.max_fps = 240; boot("soak"); g.zones.map(func(z): z.next = 0.0); g.tscale = 3.0; Engine.time_scale = 3.0; g.god = false; g.bot = true; var me = g.me; g.S.stage = 6; g.S.flags["gate"] = 1
 	for q in ["w_sword_star","w_shield_iron","b_5","h_5","l_5","t_cape","w_bow_star","w_reson","i_battery"]: me.add(q,1 if q != "i_battery" else 20)

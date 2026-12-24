@@ -329,7 +329,7 @@ print('убрано',gone,'добавлено',len(add));NP0=len(pts);pts=np.con
 for q in S:q[1]=float(q[1]);q[2]=float(q[2])
 def col(c):return np.array([int(c[i:i+2],16) for i in(1,3,5)],float)/255
 n1=fbm(60,4,51);n2=fbm(170,3,52)
-pal=[('#4c7030','#768a3e'),('#34522a','#4b6a33'),('#4b5534','#5d5a3a'),('#4a4342','#5c4f49'),('#dfe7ec','#c9d6de'),('#5f7f92','#8fb0c2')]
+pal=[('#4c7030','#768a3e'),('#34522a','#4b6a33'),('#39422a','#4a4a30'),('#4a4342','#5c4f49'),('#dfe7ec','#c9d6de'),('#5f7f92','#8fb0c2')]
 mix=np.clip(.5+n1*.55,0,1)[...,None];rgb=sum(W[j][...,None]*(col(a)*(1-mix)+col(b)*mix) for j,(a,b) in enumerate(pal))
 def lay(rgb,c,m):m=np.clip(m,0,1)[...,None];return rgb*(1-m)+col(c)*m
 rgb=lay(rgb,'#5a534b',cave);rgb=lay(rgb,'#7fa6b8',cave*((zz<-790)&(xx>906)));rgb=lay(rgb,'#4f3f2c',(W[1])*np.clip(n2*1.3-.1,0,.55));rgb=lay(rgb,'#2f6f6a',W[3]*np.clip(n1*2-1.1,0,.8))

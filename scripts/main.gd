@@ -47,7 +47,16 @@ func to_menu(m: String) -> void:
 func _backdrop() -> void:
 	stage3 = Node3D.new(); add_child(stage3); w = World.new(); stage3.add_child(w); w.setup_visual(); cam = Camera3D.new(); cam.fov = 36; stage3.add_child(cam); cam.make_current(); var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-24,62,0); s.light_color = Color("ff9a62"); s.light_energy = 2.4; s.shadow_enabled = true; s.directional_shadow_max_distance = 90; stage3.add_child(s)
 	var we := WorldEnvironment.new(); var E := Environment.new(); var sm := ProceduralSkyMaterial.new(); sm.sky_top_color = Color("5a74b4"); sm.sky_horizon_color = Color("e0a888"); sm.ground_horizon_color = Color("8a7a68"); sm.ground_bottom_color = Color("4a4630"); var sk := Sky.new(); sk.sky_material = sm; E.sky = sk; E.background_mode = Environment.BG_SKY; E.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; E.ambient_light_energy = .85; E.tonemap_mode = Environment.TONE_MAPPER_ACES; E.tonemap_white = 6.0; E.volumetric_fog_enabled = true; E.volumetric_fog_density = .005; E.volumetric_fog_anisotropy = .5; E.volumetric_fog_ambient_inject = .1; s.light_volumetric_fog_energy = 2.5; s.light_angular_distance = .5; E.fog_enabled = true; E.fog_light_color = Color("8f93a8"); E.fog_density = .0035; E.glow_enabled = true; E.ssao_enabled = true; E.adjustment_enabled = true; E.adjustment_saturation = 1.15; we.environment = E; stage3.add_child(we); RenderingServer.global_shader_parameter_set("gwet",0.0); RenderingServer.global_shader_parameter_set("gwind",.45)
+var aut := [0.0,0,0.0]
+func _autoq(d: float) -> void: # слабой видеокарте качество убавляется само, один раз на ступень
+	if game == null or get_tree().paused or not DisplayServer.window_is_focused() or DisplayServer.get_name() == "headless" or OS.get_cmdline_user_args().size(): aut = [0.0,0,0.0]; return
+	aut[2] += d; if aut[2] < 7.0: return
+	aut[0] += d; aut[1] += 1
+	if aut[0] > 9.0:
+		var f: float = aut[1]/aut[0]; aut = [0.0,0,4.0]
+		if f < 29 and gq > 0: gfx(gq-1); game.ui.toast("Кадров мало, графика убавлена: %s. Вернуть можно в Esc." % ["Низкая","Средняя","Высокая","Ультра"][gq])
 func _process(d: float) -> void:
+	_autoq(d)
 	if stage3: t += d; var c := Vector3(-70+sin(t*.03)*16,0,604+cos(t*.025)*9); c.y = w.h(c.x,c.z); RenderingServer.global_shader_parameter_set("ppos",c+Vector3(0,0,6)); cam.look_at_from_position(c+Vector3(5,15,21),c+Vector3(5,1,0)); w.update_view(c)
 func _clear() -> VBoxContainer:
 	if cl: cl.queue_free()

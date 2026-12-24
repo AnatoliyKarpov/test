@@ -211,6 +211,34 @@ func _rod(d: float) -> void:
 	for i in 11: var k := i/10.0; im.surface_add_vertex(a.lerp(bob.position,k)-Vector3(0,sin(k*PI)*.45,0))
 	im.surface_end()
 
+# молния бьёт в дерево
+var st_t := 40.0
+func _storm(d: float) -> void:
+	if not Net.is_host() or game.weather != "storm": return
+	st_t -= d; if st_t > 0: return
+	st_t = randf_range(35,90); var pl: Player = game.players[game.players.keys().pick_random()]; var L := []
+	for i in game.world.near_props(pl.position,26): if game.world.ptype(i).begins_with("tree") and game.world.ppos(i).distance_to(pl.position) > 9 and game._bnear(game.world.ppos(i),9).is_empty(): L.append(i)
+	if L.size(): Net.all("strike",[L.pick_random()])
+func strike(i: int) -> void:
+	var p: Vector3 = game.world.ppos(i); game.env.flash = 1.3; Snd.play("thunder",p,6,.05,200); Snd.play("break_wood",p,2); game.cam_shake(p,.5); game.fx.burst(p+Vector3(0,3,0),Color("ffd9a0"),40,.05,9,.9,9,true); game.fx.smoke(p+Vector3(0,2,0),Color(.25,.24,.24),2.4,18)
+	var b := MeshInstance3D.new(); var im := ImmediateMesh.new(); b.mesh = im; var m := StandardMaterial3D.new(); m.shading_mode = 0; m.albedo_color = Color(5,6,9); b.material_override = m; add_child(b); im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP); var q := p+Vector3(randf_range(-3,3),16,randf_range(-3,3))
+	for k in 13: var t := k/12.0; var c := q.lerp(p,t)+Vector3(randf_range(-.6,.6),0,randf_range(-.6,.6))*(1-t); im.surface_add_vertex(c+Vector3(.07*(1.2-t),0,0)); im.surface_add_vertex(c-Vector3(.07*(1.2-t),0,0))
+	im.surface_end(); var tw := create_tween(); tw.tween_interval(.09); tw.tween_property(b,"visible",false,0); tw.tween_interval(.05); tw.tween_property(b,"visible",true,0); tw.tween_interval(.08); tw.tween_callback(b.queue_free)
+	var f := Node3D.new(); add_child(f); f.position = p+Vector3(0,1.1,0); var fr := Lib.inst("fx_fire"); fr.set_script(load("res://scripts/flick.gd")); var h := Node3D.new(); h.scale = Vector3.ONE*1.7; h.add_child(fr); f.add_child(h); game._light(f,"ff8a3a",4.0,13,1.2); game._loopsnd(f,"fire"); game._sparks(f)
+	get_tree().create_timer(14).timeout.connect(func(): if is_instance_valid(f): f.queue_free())
+	if Net.is_host(): get_tree().create_timer(9).timeout.connect(func(): if not game.S.dead.has(i): game.S.dead[i] = game.S.t+Game.DAY*4; Net.all("pdie",[i,p.x-1,p.z]); game._drop("i_coal",3,p))
+# те, кто жил в деревне: ночью у огня, пока не подойдёшь
+var gh := []
+var gha := 0.0
+func _ghosts(d: float) -> void:
+	var c := Vector3(-72,0,599); var me: Player = game.me; var dist := Vector2(me.position.x-c.x,me.position.z-c.z).length(); var on: bool = game.night() > .75 and dist < 45 and dist > 8.5 and not game.hush_on and game.S.stage >= 5
+	gha = move_toward(gha,1.0 if on else 0.0,d*(.25 if on else .8))
+	if gha <= 0.0:
+		for q in gh: q.queue_free()
+		gh.clear(); return
+	if gh.is_empty():
+		for i in 4: var p := Player.new(); add_child(p); p.setup(game,-30-i,{"name":"","col":Color(.5,.6,.7),"trait":"cook"}); p.set_process(false); p.label.visible = false; p.set_eq(["","","","","",""]); var a := i*1.35+.4; p.position = c+Vector3(cos(a)*2.3,0,sin(a)*2.3); p.position.y = game.gy(p.position.x,p.position.z); p.yaw = atan2(-cos(a),-sin(a)); p.mdl.rotation.y = p.yaw; p.pstate = 4; gh.append(p)
+	for q in gh: q._animate(d); for mi in q.mdl.find_children("*","GeometryInstance3D",true,false): mi.transparency = 1.0-.45*gha
 # ---------- охота на глазах у игрока ----------
 func _hunts(d: float) -> void:
 	if not Net.is_host(): return
@@ -224,4 +252,4 @@ func _hunts(d: float) -> void:
 		return
 func _process(d: float) -> void:
 	if game == null or game.me == null: return
-	_npc_tick(d); _corpses(d); _flock(d); _small(d); _voices(d); _wonders(d); _rod(d); _hunts(d)
+	_npc_tick(d); _corpses(d); _flock(d); _small(d); _voices(d); _wonders(d); _rod(d); _hunts(d); _storm(d); _ghosts(d)

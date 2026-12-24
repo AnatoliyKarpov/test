@@ -34,6 +34,10 @@ common/physics_ticks_per_second=60
 [audio]
 
 
+[threading]
+worker_pool/max_threads=12
+worker_pool/low_priority_thread_ratio=0.5
+
 [shader_globals]
 ppos={"type":"vec3","value":Vector3(0,0,0)}
 gwind={"type":"float","value":0.4}

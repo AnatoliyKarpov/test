@@ -18,41 +18,71 @@ const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk
 const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
 static var _nat := {}
+const LOCO := ["walk","jog","run","sprint"]
+const SIDE := ["sneak","walk_b","walk_l","walk_r"]
+var pos := 0.0           # точка на шкале шага
+var since := 1.0
+var ak := 0             # две дорожки действий: новое вырастает из старого
+var axb := 0.0
+# шаг приведён к единому циклу: все походки идут в одной фазе и плавно переливаются
+func _norm(n: String) -> String:
+	var k := "n_"+n; if ap.has_animation(k): return k
+	var a: Animation = ap.get_animation(n).duplicate(true); var L := a.length
+	for t in a.get_track_count():
+		var K := []; for q in a.track_get_key_count(t): K.append([a.track_get_key_time(t,q)/L,a.track_get_key_value(t,q),a.track_get_key_transition(t,q)])
+		while a.track_get_key_count(t) > 0: a.track_remove_key(t,0)
+		for q in K: a.track_insert_key(t,minf(q[0],1.0),q[1],q[2])
+	a.length = 1.0; a.loop_mode = Animation.LOOP_LINEAR; ap.get_animation_library("").add_animation(k,a); return k
 func setup(p: AnimationPlayer, mdl: Node3D) -> void:
 	ap = p; ap.stop(); if _nat.is_empty(): _nat = JSON.parse_string(FileAccess.get_file_as_string("res://data/anims.json"))
 	nat = _nat.player; var t := AnimationNodeBlendTree.new()
-	for q in [["B0",BASE],["B1",BASE],["AC",ACT]]:
-		var tr := AnimationNodeTransition.new(); tr.xfade_time = .2 if q[0] != "AC" else .07; var names: Array = q[1].filter(func(n): return ap.has_animation(n))
+	for q in [["B0",BASE],["B1",BASE],["A0",ACT],["A1",ACT]]:
+		var lc: bool = q[0][0] == "B"; var tr := AnimationNodeTransition.new(); tr.xfade_time = .18 if lc else 0.0; tr.allow_transition_to_self = not lc; var names: Array = q[1].filter(func(n): return ap.has_animation(n) and not (lc and (n in LOCO or n in SIDE)))
+		if lc: names.append("loco"); names.append_array(SIDE)
 		tr.input_count = 0
 		for i in names.size():
-			tr.add_input(names[i]); tr.set_input_reset(i, q[0] == "AC"); var a := AnimationNodeAnimation.new(); a.animation = names[i]; t.add_node(q[0]+"_"+names[i], a)
-			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (q[0] != "AC" and names[i] != "death") or names[i] in ["block","bow_hold"] else Animation.LOOP_NONE
+			tr.add_input(names[i]); tr.set_input_reset(i, not lc)
+			if lc and names[i] == "loco":
+				var bs := AnimationNodeBlendSpace1D.new(); bs.min_space = 0; bs.max_space = 11; bs.sync = true; for n in LOCO: var an := AnimationNodeAnimation.new(); an.animation = _norm(n); bs.add_blend_point(an,nat[n])
+				t.add_node(q[0]+"_loco_",bs); var ts := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_loco",ts); t.connect_node(q[0]+"_loco",0,q[0]+"_loco_"); continue
+			if lc and names[i] in SIDE: var a2 := AnimationNodeAnimation.new(); a2.animation = _norm(names[i]); t.add_node(q[0]+"_"+names[i]+"_",a2); var t2 := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_"+names[i],t2); t.connect_node(q[0]+"_"+names[i],0,q[0]+"_"+names[i]+"_"); continue
+			var a := AnimationNodeAnimation.new(); a.animation = names[i]; t.add_node(q[0]+"_"+names[i], a)
+			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (lc and names[i] != "death") or names[i] in ["block","bow_hold"] else Animation.LOOP_NONE
 		t.add_node(q[0], tr); for i in names.size(): t.connect_node(q[0], i, q[0]+"_"+names[i])
-	for n in ["S0","S1","SA"]: t.add_node(n, AnimationNodeTimeScale.new())
-	t.add_node("SK", AnimationNodeTimeSeek.new()); t.connect_node("S0",0,"B0"); t.connect_node("S1",0,"B1"); t.connect_node("SK",0,"AC"); t.connect_node("SA",0,"SK")
+	for k in 2: t.add_node("SA%d" % k, AnimationNodeTimeScale.new()); t.connect_node("SA%d" % k,0,"A%d" % k)
+	t.add_node("AX", AnimationNodeBlend2.new()); t.connect_node("AX",0,"SA0"); t.connect_node("AX",1,"SA1")
 	var lg := AnimationNodeBlend2.new(); lg.filter_enabled = true; var sk: Skeleton3D = mdl.find_children("*","Skeleton3D",true,false)[0]; var root: Node = ap.get_node(ap.root_node); var sp := String(root.get_path_to(sk))
 	for b in LOW:
 		var bn: String = b if sk.find_bone(b) >= 0 else b.replace(".","_"); lg.set_filter_path(NodePath(sp+":"+bn), true)
-	t.add_node("LG", lg); t.connect_node("LG",0,"SA"); t.connect_node("LG",1,"S1"); var mx := AnimationNodeBlend2.new(); t.add_node("MX", mx); t.connect_node("MX",0,"S0"); t.connect_node("MX",1,"LG"); t.connect_node("output",0,"MX")
+	t.add_node("LG", lg); t.connect_node("LG",0,"AX"); t.connect_node("LG",1,"B1"); var mx := AnimationNodeBlend2.new(); t.add_node("MX", mx); t.connect_node("MX",0,"B0"); t.connect_node("MX",1,"LG"); t.connect_node("output",0,"MX")
 	tree = AnimationTree.new(); tree.tree_root = t; ap.get_parent().add_child(tree); tree.anim_player = tree.get_path_to(ap); tree.active = true; go("idle", 1.0)
-func go(n: String, sp := 1.0) -> void:
-	bsp = sp; tree["parameters/S0/scale"] = sp; tree["parameters/S1/scale"] = sp
-	if n == base: return
-	var locomotive := n in ["walk","jog","run","sprint","sneak","walk_b","walk_l","walk_r"] and base in ["walk","jog","run","sprint","sneak","walk_b","walk_l","walk_r"]
-	base = n; if not locomotive: phase = 0.0
-	tree["parameters/B0/transition_request"] = n; tree["parameters/B1/transition_request"] = n
+func go(n: String, _sp := 1.0) -> void:
+	var a := "loco" if n in LOCO else n; var b := "loco" if base in LOCO else base
+	if a == b: base = n; return
+	if since < .19 and n != "death" and base != "death": return # не рвём незаконченный переход
+	var lc := (a == "loco" or a in SIDE) and (b == "loco" or b in SIDE); base = n; since = 0.0
+	if not lc: phase = 0.0; if a == "loco": pos = 0.0
+	tree["parameters/B0/transition_request"] = a; tree["parameters/B1/transition_request"] = a
 func len_of(n: String) -> float: return ap.get_animation(n).length if ap.has_animation(n) else 1.0
 func play(n: String, dur: float, whole := false) -> void:
 	if not ap.has_animation(n): return
 	act = n; act_len = dur; act_t = dur; hold = n in ["block","bow_hold"]; full = whole
-	tree["parameters/AC/transition_request"] = n; tree["parameters/SK/seek_request"] = 0.0; tree["parameters/SA/scale"] = len_of(n)/dur if not hold else 1.0
+	ak = 1-ak; tree["parameters/A%d/transition_request" % ak] = n; tree["parameters/SA%d/scale" % ak] = len_of(n)/dur if not hold else 1.0
+	if amt <= .02: axb = float(ak)
 func stop() -> void: act_t = 0; hold = false; act = ""
 func tick(d: float, speed: float) -> void:
 	if not hold: act_t = maxf(0, act_t-d)
+	axb = move_toward(axb,float(ak),d*10.0); tree["parameters/AX/blend_amount"] = smoothstep(0,1,axb); since += d; pos = lerpf(pos,speed,minf(1,d*9)); var fr := 1.0
+	if base in LOCO: # длина цикла в метрах между соседними походками
+		var i := 0; while i < 2 and pos > nat[LOCO[i+1]]: i += 1
+		var u := clampf((pos-nat[LOCO[i]])/(nat[LOCO[i+1]]-nat[LOCO[i]]),0,1); var st := lerpf(nat[LOCO[i]]*len_of(LOCO[i]),nat[LOCO[i+1]]*len_of(LOCO[i+1]),u); fr = clampf(speed/st,.45,2.4)
+		for q in ["B0","B1"]: tree["parameters/%s_loco_/blend_position" % q] = pos; tree["parameters/%s_loco/scale" % q] = fr
+	elif base in SIDE: fr = clampf(speed/maxf(.1,nat.get(base,1.0)*len_of(base)),.0,2.6); if base == "sneak" and speed < .3: fr = 0.0
+	if base in SIDE: for q in SIDE: tree["parameters/B0_%s/scale" % q] = fr; tree["parameters/B1_%s/scale" % q] = fr
 	var on := (hold or act_t > .10) and act != ""
 	amt = move_toward(amt, 1.0 if on else 0.0, d*(16.0 if on else 6.5)); leg = move_toward(leg, 1.0 if speed > .9 and not full else 0.0, d*7)
 	if act_t <= 0 and not hold and amt <= 0: act = ""
 	tree["parameters/MX/blend_amount"] = smoothstep(0,1,amt); tree["parameters/LG/blend_amount"] = leg
-	if base in ["walk","jog","run","sprint","sneak","walk_b","walk_l","walk_r"]:
-		var o := phase; phase += d*bsp/len_of(base)
+	if base in LOCO or base in SIDE:
+		var o := phase; phase += d*fr
 		if floori(phase*2) != floori(o*2): foot.emit(floori(phase*2)%2 == 1)
