@@ -13,7 +13,7 @@ static func arr(pre: String, n: int, suf: String) -> Texture2DArray:
 	var t := Texture2DArray.new(); t.create_from_images(im); return t
 static func textures() -> void:
 	if _tex.size(): return
-	for q in [["mtA","m",17,"a"],["mtN","m",17,"n"],["grA","g",10,"a"],["grN","g",10,"n"]]: _tex[q[0]] = arr(q[1],q[2],q[3]); RenderingServer.global_shader_parameter_set(q[0],_tex[q[0]])
+	for q in [["mtA","m",20,"a"],["mtN","m",20,"n"],["grA","g",10,"a"],["grN","g",10,"n"]]: _tex[q[0]] = arr(q[1],q[2],q[3]); RenderingServer.global_shader_parameter_set(q[0],_tex[q[0]])
 static func gmat() -> StandardMaterial3D:
 	if glow == null:
 		glow = StandardMaterial3D.new(); glow.vertex_color_use_as_albedo = true; glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow.albedo_color = Color(1.9,1.9,1.9)
@@ -47,11 +47,13 @@ static func inst(n: String, k := "*") -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh(n, k); return m
 static func actor(n: String) -> Node3D:
 	if not _s.has(n): _s[n] = load("res://models/" + n + ".glb")
-	var o: Node3D = _s[n].instantiate(); var vm := ShaderMaterial.new(); var sk := ResourceLoader.exists("res://models/" + n + "_a.webp"); vm.shader = load("res://shaders/vct.gdshader" if sk else "res://shaders/vc.gdshader")
+	var o: Node3D = _s[n].instantiate(); var vm := ShaderMaterial.new(); var sk := ResourceLoader.exists("res://models/" + n + "_a.webp") and n != "player"; var fm: ShaderMaterial = null
+	if n == "player": fm = ShaderMaterial.new(); fm.shader = load("res://shaders/skin.gdshader"); fm.set_shader_parameter("ta", load("res://models/player_a.webp")); fm.set_shader_parameter("tn", load("res://models/player_n.webp")); fm.set_shader_parameter("tr", load("res://models/player_r.webp")); o.set_meta("skin", fm)
+	vm.shader = load("res://shaders/vct.gdshader" if sk else "res://shaders/vc.gdshader")
 	if sk: vm.set_shader_parameter("ta", load("res://models/" + n + "_a.webp")); vm.set_shader_parameter("tn", load("res://models/" + n + "_n.webp")); vm.set_shader_parameter("tr", load("res://models/" + n + "_r.webp"))
 	for mi in o.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else vm)
+			mi.set_surface_override_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else (fm if fm and mi.mesh.surface_get_material(i).resource_name == "skin" else vm))
 	o.set_meta("mat", vm)
 	var ap: AnimationPlayer = o.find_child("AnimationPlayer", true, false); o.set_meta("ap", ap)
 	for a in ["idle","walk","trot","run","sneak","sit","graze","sleep","fly","glide"]:
@@ -61,3 +63,9 @@ static func icon(id: String) -> Texture2D:
 	var m: String = DB.I[id].m if DB.I.has(id) else (DB.B[id].m if DB.B.has(id) else id)
 	if not _i.has(m): var p := "res://icons/" + m + ".png"; _i[m] = load(p) if ResourceLoader.exists(p) else null
 	return _i[m]
+
+static func wings(o: Node, open: bool) -> void: # птица: сложенное крыло на земле, раскрытое в воздухе
+	if not o.has_meta("wg"): o.set_meta("wg",[o.find_child("fold",true,false),o.find_child("spread",true,false)])
+	var w: Array = o.get_meta("wg"); if w[0] and w[1]: w[0].visible = not open; w[1].visible = open
+static func death_of(o: Node, k: int) -> String: # поз смерти несколько, у каждого зверя своя
+	var ap: AnimationPlayer = o.get_meta("ap"); var a: String = ["death","death2","death3"][posmod(k*7+k/3,3)]; return a if ap.has_animation(a) else "death"

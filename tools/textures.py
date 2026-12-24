@@ -56,10 +56,24 @@ def planks():
 def rusty():return photo('Metal063',N,.9,gain=1.6)
 def metal():
     p=photo('Metal055A',N,.3,gain=1.5);sc=noise(N,40,(.05,1),111,1.);p['h']=n01(sc);p['n']=p['n']+nrm(sc,.35);p['c']=p['c']*.6+.25+.05*n01(sc)[...,None];p['r']=np.clip(.32+.22*n01(noise(N,5,seed=112))+.1*n01(sc),0,1);return p
+def mail():  # кольчуга: ряды колец внахлёст
+    y,x=np.mgrid[0:N,0:N];k=16;p=N/k;h=np.zeros((N,N))
+    for row in range(-1,2*k+2):
+        for sgn in(0,):
+            cy=row*p/2;ox=(row%2)*p/2;dx=((x-ox+p/2)%p)-p/2;dy=((y-cy+N/2)%N)-N/2;r=np.hypot(dx,dy*1.05);t=np.clip(1-np.abs(r-p*.36)/(p*.13),0,1);z=np.sqrt(np.clip(1-(1-t)**2,0,1))*(.62+.38*np.clip(.5+(dy*(1 if row%2 else -1)+dx*.4)/p,0,1));m=np.abs(dy)<p*.6;h=np.where(m,np.maximum(h,z),h)
+    return pack(.16+.5*h+noise(N,6,seed=171)*.02,.34+.4*(1-h),h,3.2)
+def linen():  # тонкое сукно: саржа и ворс
+    y,x=np.mgrid[0:N,0:N];w=noise(N,5,seed=181)*.6;d=np.sin((x+y*.5+w)/N*6.2832*48);e=np.sin((y+w)/N*6.2832*96);h=d*.5+e*.28+noise(N,120,seed=182)*.35;return pack(.45+.05*n01(h)+noise(N,4,seed=183)*.003,.93,h,.75)
+def scalemail():  # чешуя внахлёст
+    y,x=np.mgrid[0:N,0:N];k=8;p=N/k;rh=p*.62;R_=round(N/rh/2)*2;rh=N/R_;h=np.zeros((N,N));c=np.zeros((N,N));q=np.random.default_rng(4).random(4096)
+    for row in range(R_+1,-3,-1):
+        ox=(row%2)*p/2;u=((x-ox)%p)/p-.5;ci=np.floor((x-ox)/p).astype(int)%k;v=(y-row*rh)/rh;ed=1.75*np.sqrt(np.clip(1-(u*1.9)**2,0,1))**.7;m=(v>=-.1)&(v<=ed)&(np.abs(u)<.49);b=np.clip((ed-v)/.16,0,1);z=.35+.4*np.clip(v/1.7,0,1)+.18*(1-(u*2)**2);z=z*(.55+.45*b)-.12*np.exp(-(((u)**2+((v-.25)*.6)**2)/.004));h=np.where(m,z,h);c=np.where(m,q[(row%R_)*k+ci],c)
+    h=h[::-1];c=c[::-1]
+    return pack(.3+.3*n01(h)+.12*(c-.5),.3+.25*(1-n01(h)),h,5.5)
 def concrete():return photo('Concrete048',N,.5,gain=1.4)
 def stone():return photo('Rock058',N,.18,gain=1.3)
 def mossy():return photo('Rock063',N,.75,gain=1.2)
-M=[plain,planks,bark,stone,mossy,metal,leather,cloth,fur,skin,leaf,ice,concrete,bone,chitin,moss,rusty]
+M=[plain,planks,bark,stone,mossy,metal,leather,cloth,fur,skin,leaf,ice,concrete,bone,chitin,moss,rusty,mail,linen,scalemail]
 G=1024
 def g_grass():return photo('Grass004',G,.8,gain=1.2)
 def g_moss():return photo('Ground037',G,.8,gain=1.3)
@@ -92,14 +106,17 @@ def g_mud():
 def g_ice():
     a,b,i=voro(G,6,251);cr=np.exp(-((b-a)/.018)**2);a2,b2,_=voro(G,17,252);c2=np.exp(-((b2-a2)/.03)**2);cl=n01(noise(G,3,seed=253));h=-cr*.6-c2*.15+cl*.2;return pack(np.stack([.36+.3*cr+.12*c2+.12*cl,.42+.28*cr+.12*c2+.12*cl,.48+.25*cr+.1*c2+.1*cl],-1),.1+.35*cl+.3*cr,h,3.)
 T=[g_grass,g_moss,g_forest,g_dirt,g_sand,g_rock,g_snow,g_ash,g_mud,g_ice]
-def build(L,name,n):
+def build(L,name,n,only=None):
     A=[];B=[]
     for f in L:
         p=f();c=p['c'];mu=c.mean((0,1)).mean();c=np.clip(c/mu*.5,0,1);a=np.dstack([c,np.clip(p['r'],.03,1)]);nn=np.clip(p['n']*.5+.5,0,1);A.append(a);B.append(np.dstack([nn,p['h']]))
     A=np.concatenate(A);B=np.concatenate(B);k=len(L)
     for i in range(k):
+        if only and i not in only:continue
         a=(A[i*n:(i+1)*n]*255).astype('u1');b=(B[i*n:(i+1)*n]*255).astype('u1')
         from PIL import Image
         Image.fromarray(a,'RGBA').save(f'{O}{name}{i:02d}_a.dat',format='WEBP',quality=(84 if n==512 else 74),method=5,exact=True);Image.fromarray(b).save(f'{O}{name}{i:02d}_n.dat',format='WEBP',quality=(88 if n==512 else 72),method=5)
     s=cv2.resize(A[...,:3],(256,256*k));sn=cv2.resize(np.clip(B,0,1),(256,256*k));w=np.concatenate([np.concatenate([s[i*256:(i+1)*256],sn[i*256:(i+1)*256]],0) for i in range(k)],1);cv2.imwrite(f'/tmp/s/{name}.png',(cv2.resize(w,None,fx=.42,fy=.42,interpolation=cv2.INTER_AREA)[...,::-1]*255).astype('u1'))
-if __name__=='__main__':build(M,'m',N);build(T,'g',G)
+if __name__=='__main__':
+    if sys.argv[1:]:build(M,'m',N,[int(q) for q in sys.argv[1:]])
+    else:build(M,'m',N);build(T,'g',G)

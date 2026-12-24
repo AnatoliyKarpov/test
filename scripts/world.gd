@@ -68,8 +68,11 @@ func climb(o: Vector3, n: Vector3) -> Vector3:
 	var v := Vector2(n.x-o.x,n.z-o.z); var l := v.length(); if l < .0001: return n
 	for k in 2:
 		var u := v/l; var px_ := o.x+u.x*(l+.35); var pz := o.z+u.y*(l+.35); var up := (h(px_,pz)-h(o.x,o.z))/(l+.35)
-		if up < STEEP: return Vector3(o.x+v.x,n.y,o.z+v.y)
-		var g := Vector2(h(px_+.6,pz)-h(px_-.6,pz),h(px_,pz+.6)-h(px_,pz-.6)); if g.length() < .001: return o
+		var g := Vector2(h(px_+.6,pz)-h(px_-.6,pz),h(px_,pz+.6)-h(px_,pz-.6)); var G := g.length()/1.2
+		if up < STEEP and (G < STEEP or up < .12): # на отвес нельзя и боком: вдоль стены можно, но она сталкивает вниз
+			if G >= STEEP: g = g.normalized()*l*.35; return Vector3(o.x+v.x-g.x,n.y,o.z+v.y-g.y)
+			return Vector3(o.x+v.x,n.y,o.z+v.y)
+		if G < .001: return o
 		g = g.normalized(); v -= g*maxf(0,v.dot(g)); v *= .85; l = v.length(); if l < .0001: return o
 	return o
 func biome(x: float, z: float) -> int:

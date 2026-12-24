@@ -15,7 +15,8 @@ var full := false
 var nat := {}
 signal foot(right: bool)
 const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sleep","stun","death"]
-const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load"]
+const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap"]
+const WHOLE := ["roll","gather","cheer","em_bow","em_dance","em_laugh"]
 const HOLD := ["block","bow_hold","chg","xb_hold"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
 static var _nat := {}

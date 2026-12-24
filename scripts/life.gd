@@ -74,18 +74,18 @@ func _corpses(d: float) -> void:
 		var c: Array = C[id]; var a := corpse_age(c); var st := 0 if a < .3 else (1 if a < .9 else 2); var dist := Vector2(c[1]-me.position.x,c[2]-me.position.z).length()
 		if Net.is_host() and a > 2.1: Net.all("corpse-",[id]); continue
 		var n: Node3D = cnodes.get(id); if n and (dist > 75 or n.get_meta("st") != st): n.queue_free(); cnodes.erase(id); n = null
-		if n == null and dist < 65 and game.S.t-c[4] > 1.15: n = _cnode(c,st); cnodes[id] = n
+		if n == null and dist < 65 and game.S.t-c[4] > 1.15: n = _cnode(c,st,int(c[6]) if c.size() > 6 else int(id)); cnodes[id] = n
 		if n and st < 2 and n.has_meta("mat"): n.get_meta("mat").set_shader_parameter("rot",clampf(a/.9,0,1)); n.position.y = game.gy(c[1],c[2])-.16*clampf((a-.3)/.6,0,1)
 	for id in cnodes.keys(): if not C.has(id): cnodes[id].queue_free(); cnodes.erase(id)
-func _cnode(c: Array, st: int) -> Node3D:
+func _cnode(c: Array, st: int, cid := 0) -> Node3D:
 	var D: Dictionary = DB.M[c[0]]; var s: float = D.get("scl",1.0); var n: Node3D; var hold := Node3D.new(); add_child(hold)
 	if st == 2: n = Lib.inst("ribs","low"); n.scale = Vector3.ONE*maxf(.35,D.r*1.45); n.rotation.x = 0
 	else:
-		n = Lib.actor(D.get("mdl",c[0])); var ap: AnimationPlayer = n.get_meta("ap"); ap.play("death"); ap.seek(ap.current_animation_length-.01,true); ap.pause(); n.scale = Vector3.ONE*s
+		n = Lib.actor(D.get("mdl",c[0])); var ap: AnimationPlayer = n.get_meta("ap"); ap.play(Lib.death_of(n,cid)); ap.seek(ap.current_animation_length-.01,true); ap.pause(); Lib.wings(n,false); n.scale = Vector3.ONE*s
 		if st == 1:
 			var g := GPUParticles3D.new(); g.amount = 14; g.lifetime = 2.2; var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .5; m.gravity = Vector3.ZERO; m.initial_velocity_min = .4; m.initial_velocity_max = 1.1; m.spread = 180; m.turbulence_enabled = true; m.turbulence_noise_strength = 3.0; m.turbulence_noise_scale = 1.4; m.color = Color(.05,.05,.05); g.process_material = m; var b := BoxMesh.new(); b.size = Vector3(.025,.02,.03); var k := StandardMaterial3D.new(); k.albedo_color = Color(.06,.06,.05); b.material = k; g.draw_pass_1 = b; g.position.y = .6; hold.add_child(g); game._loopsnd(hold,"flies"); hold.get_child(hold.get_child_count()-1).volume_db = -12
 	hold.add_child(n); if n.has_meta("mat"): hold.set_meta("mat",n.get_meta("mat"))
-	n = hold; n.position = Vector3(c[1],game.gy(c[1],c[2]),c[2]); n.rotation.y = c[3]; n.set_meta("st",st); return n
+	n = hold; n.position = Vector3(c[1],game.gy(c[1],c[2]),c[2]); n.quaternion = Mob.slope_q(game,n.position,c[3],D.r); n.set_meta("st",st); return n
 func corpse_near(p: Vector3, r: float) -> int:
 	var C: Dictionary = game.S.get("corpses",{}); var b := 0; var bd := r
 	for id in C: var c: Array = C[id]; var dd := Vector2(c[1]-p.x,c[2]-p.z).length(); if dd < bd and c[5] > 0 and game.S.t-c[4] > 1.3: bd = dd; b = id
@@ -276,7 +276,7 @@ func _hunts(d: float) -> void:
 		var p: Vector3 = game.players[pid].position; var bio: int = game.world.biome(p.x,p.z); if not bio in [1,2,5]: continue
 		var a := randf()*TAU; var o := p+Vector3(cos(a),0,sin(a))*30; if game.gy(o.x,o.z) < .6 or game._bnear(o,20).size() > 2 or game.world.slope(o.x,o.z) > .7: huntt = 12; return
 		var pr = game.spawn("deer",o); var u: Vector3 = (p-o).normalized().rotated(Vector3.UP,.75); pr.panic = 12.0; pr.goal = o+u*60; pr.home = pr.goal; pr.yaw = atan2(u.x,u.z)
-		for i in randi_range(2,3): var w = game.spawn("wolf" if bio != 5 else "wolf2",o-u*(7+i*2.4)+Vector3(u.z,0,-u.x)*(i-1)*2.6); w.prey = pr; w.st = "hunt"; w.stt = 16.0; w.home = pr.goal; w.yaw = pr.yaw; if i == 0: Net.all("snd",["howl",w.position.x,w.position.z,-4,80])
+		for i in randi_range(2,3): var w = game.spawn("wolf" if bio != 5 else "wolf2",o-u*(7+i*2.4)+Vector3(u.z,0,-u.x)*(i-1)*2.6); w.prey = pr; w.st = "hunt"; w.stt = 16.0; w.set_meta("hp",1); w.set_meta("hl",randf_range(10,18)); w.home = pr.goal; w.yaw = pr.yaw; if i == 0: Net.all("snd",["howl",w.position.x,w.position.z,-4,80])
 		return
 func _process(d: float) -> void:
 	if game == null or game.me == null: return

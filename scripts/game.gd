@@ -91,6 +91,7 @@ func start(data: Dictionary, char_data) -> void:
 	for k in S.dead: dd[int(k)] = S.dead[k]
 	S.dead = dd; var bb := {}
 	for k in S.builds: bb[int(k)] = S.builds[k]
+	if not S.has("hp2"): S["hp2"] = 1; for k in bb: if bb[k].has("hp"): bb[k].hp *= 2.0 # старый лагерь тоже стал крепче
 	S.builds = bb; weather = S.weather; var cc := {}
 	for k in S.get("corpses",{}): cc[int(k)] = S.corpses[k]
 	S["corpses"] = cc; _up_world(); var fr := fresh(); var g2 := {}
@@ -345,7 +346,7 @@ func repair(i: int, quiet := false) -> bool:
 	if not can_pay(c) and not quiet: ui.toast("Не хватает материалов.")
 	if not can_pay(c): return false
 	pay(c); s.erase("d"); ui.dirty = true
-	if not quiet: Snd.play("repair", me.position); me._act("build",.9); me.xp("craft",1.5)
+	if not quiet: Snd.play("repair", me.position); me._act("build",.9); me.xp("craft",1.5); ui.toast("%s: как новое" % DB.nm(s.id),"skill")
 	return true
 func repair_all() -> void:
 	var n := 0
@@ -414,6 +415,7 @@ func interact_target() -> Dictionary:
 		if building and q.hp < DB.B[q.t].hp*.97: t = "Починить (%d%%)" % int(100.0*q.hp/DB.B[q.t].hp)
 		if t != "" and d < bd: bd = d; b = {"k":"b","i":id,"t":t}
 	for i in world.near_props(p, 2.1): var t := world.ptype(i); if DB.TAKE.has(t): var d := Vector2(world.px[i*2]-p.x, world.px[i*2+1]-p.z).length(); if d < bd: bd = d; b = {"k":"p","i":i,"t":DB.TAKE_N[t]}
+	if b.is_empty() and ui.soc: var fr2: int = ui.soc.friend(); if fr2 > 0: return {"k":"pl","i":fr2,"t":"Передать вещь: "+players[fr2].info.name}
 	return b
 func _sname(q: Array) -> String:
 	match q[4]:
@@ -450,6 +452,7 @@ func interact() -> void:
 	var b := interact_target()
 	if b.is_empty(): return
 	if b.k == "n": ui.talk(b.i); return
+	if b.k == "pl": ui.soc.gift(b.i); return
 	if b.k == "c": var cp: Array = S.corpses[b.i]; me.yaw = atan2(cp[1]-me.position.x,cp[2]-me.position.z); me._act("gather",.8); Snd.play("hit_flesh",me.position,-4); Net.ask("butcher",[b.i]); return
 	if b.k == "p":
 		me._act("gather", .42); me.yaw = atan2(world.px[b.i*2]-me.position.x, world.px[b.i*2+1]-me.position.z); Net.ask("take", [b.i]); Snd.play("step_grass", me.position); return
@@ -640,7 +643,12 @@ func on_host(m: String, a: Array, from: int) -> void:
 			var b: Dictionary = S.builds.get(a[0], {}); if b.is_empty(): return
 			if S.t-b.get("g",-DAY) < DAY*.8: Net.to(from, "toast", ["Ещё не готово. Загляни через день."]); return
 			b["g"] = S.t; for d in DB.roll([["i_herb",3,5,1.0],["i_berry",5,8,1.0],["i_mushroom",2,4,.8]] if b.t == "b_garden" else [["i_coal",6,10,1.0],["i_copper_ore",4,8,.7],["i_tin_ore",3,6,.7],["i_iron_ore",6,10,1.0],["i_star_ore",3,6,.6]]): _drop(d[0], d[1], Vector3(b.x,0,b.z))
-		"chat": Net.all("chat", [players[from].info.name, a[0]])
+		"chat": Net.all("chat", [players[from].info.name, a[0], from])
+		"mark": Net.all("mark",[from,clampi(a[0],0,3),a[1],a[2],String(a[3]).left(40)])
+		"phr": Net.all("phr",[from,clampi(a[0],0,Social.SAY.size()-1)])
+		"hand":
+			if players.has(a[0]) and DB.I.has(a[1]): Net.to(a[0],"give",[a[1],a[2],a[3]]); Net.all("handed",[from,a[0],a[1],a[2]])
+			else: Net.to(from,"give",[a[1],a[2],a[3]])
 		"ping": Net.all("ping", [a[0], a[1], players[from].info.name, players[from].info.col])
 		"altar":
 			var o: Array = OFF[a[0]]; if boss: return
@@ -657,7 +665,7 @@ func prey_die(mb: Mob) -> void:
 func _corpse(mb: Mob, loot: int) -> void:
 	if not mb.type in Life.CORP or gy(mb.position.x,mb.position.z) < -.3: return
 	if S.corpses.size() > 24: Net.all("corpse-",[S.corpses.keys()[0]])
-	S.nid += 1; Net.all("corpse+",[int(S.nid),mb.type,mb.position.x,mb.position.z,mb.yaw,S.t,loot])
+	S.nid += 1; Net.all("corpse+",[int(S.nid),mb.type,mb.position.x,mb.position.z,mb.yaw,S.t,loot,mb.id])
 func gone(mb: Mob) -> void: # ушёл из мира без добычи
 	if mb.zone >= 0: zones[mb.zone].ids.erase(mb.id); if zones[mb.zone].ids.is_empty(): zones[mb.zone].next = S.t+DAY*.6
 	mobs.erase(mb.id); mb.queue_free()
@@ -801,7 +809,7 @@ func on_pstate(id: int, a: Array) -> void:
 	var p: Player = players[id]; p.tpos = Vector3(a[0], gy(a[0],a[1]), a[1]); p.yaw = a[2]; p.hp = a[5]
 	if p.position.distance_to(p.tpos) > 8: p.position = p.tpos
 	p.pstate = int(a[6]); if p.pstate & 128: p.tpos.y = .44
-	if a[3] >= 0: p.ax.play(Player.ANIMS[a[3]], a[4], Player.ANIMS[a[3]] in ["roll","gather","cheer"]); p.fight_t = 6.0
+	if a[3] >= 0: p.ax.play(Player.ANIMS[a[3]], a[4], Player.ANIMS[a[3]] in Animx.WHOLE); if not Player.ANIMS[a[3]].begins_with("em_") and not Player.ANIMS[a[3]] in ["cheer","gather"]: p.fight_t = 6.0
 	if a[3] >= 0 and (Player.ANIMS[a[3]].begins_with("sw") or Player.ANIMS[a[3]].begins_with("ax")): p.trail.start(a[4]*.2, a[4]*.62, Color(1,.95,.85))
 	p.fight_t = maxf(0, p.fight_t-.05)
 func on_mobs(b: PackedFloat32Array) -> void:
@@ -810,7 +818,7 @@ func on_mobs(b: PackedFloat32Array) -> void:
 		if not mobs.has(id): var m = Mob.new(); add_child(m); m.setup(self, id, t, Vector3(b[i+2], gy(b[i+2],b[i+3]), b[i+3])); mobs[id] = m
 		var q: Mob = mobs[id]
 		if q.dead: continue
-		q.tpos = Vector3(b[i+2], q.position.y, b[i+3]); q.tyaw = b[i+4]; q.frac = b[i+5]; q.seen = 0; q.st = ["","graze","sleep","chase","fly"][int(b[i+6])%10]; if q.st == "fly" and q.alt == 0: q.alt = q.def.get("alt_h",0.0); q.aware = int(b[i+6]/10)/10.0
+		q.tpos = Vector3(b[i+2], q.position.y, b[i+3]); q.tyaw = b[i+4]; q.frac = b[i+5]; q.seen = 0; q.st = ["","graze","sleep","chase","fly","stalk"][int(b[i+6])%10]; if q.st == "fly" and q.alt == 0: q.alt = q.def.get("alt_h",0.0); q.aware = int(b[i+6]/10)/10.0
 func on_client(m: String, a: Array) -> void:
 	match m:
 		"pjoin": if a[0] != multiplayer.get_unique_id(): add_player(a[0], a[1]); Snd.play("quest", null, -8)
@@ -826,7 +834,7 @@ func on_client(m: String, a: Array) -> void:
 				if a[1] == me.pid: me.stats.kills += 1; me.xp("bow" if a.size() > 2 and a[2] == "bow" else "melee", 2)
 				if mb == boss: boss = null
 		"manim": if mobs.has(a[0]) and not Net.is_host(): mobs[a[0]].do_anim(a[1], a[2])
-		"corpse+": S.corpses[a[0]] = a.slice(1)
+		"corpse+": S.corpses[a[0]] = a.slice(1); if DB.M[a[1]].r > .28: fire.trample({"t":"corpse","x":a[2],"z":a[3]})
 		"corpse-": S.corpses.erase(a[0])
 		"corpse0": if S.corpses.has(a[0]): S.corpses[a[0]][5] = 0
 		"elite": Snd.sting("st_win"); ui.banner(DB.story.elites[a[0]][0].to_upper()+" ПОВЕРЖЕН" if a[0] != "e_weaver" and a[0] != "e_mother" else DB.story.elites[a[0]][0].to_upper()+" ПОВЕРЖЕНА","Во фляге стало больше места"); me.flask_fill()
@@ -893,7 +901,10 @@ func on_client(m: String, a: Array) -> void:
 			elif S.stage > 0: Snd.play("hush_out")
 		"power": _power(a)
 		"bombfx": var n := Lib.inst("i_bomb"); add_child(n); n.position = Vector3(a[0], gy(a[0],a[1])+1.3, a[1]); var e := Vector3(a[2], gy(a[2],a[3])+.2, a[3]); var tw := create_tween(); var o := n.position; tw.tween_method(func(t): n.position = o.lerp(e,t)+Vector3(0,sin(t*PI)*2.4,0); n.rotation.x = t*9, 0.0, 1.0, .6); tw.tween_callback(func(): n.queue_free(); Snd.play("boom", e, 0, .1, 70); Snd.play("reson", e); fx.ring(e, 4.4, Color("6ff0e0"), .45); fx.burst(e, Color("6ff0e0"), 30, .1, 9, .6, 8, true); fx.smoke(e, Color(.7,.9,.9), 1.8, 10); cam_shake(e, .5))
-		"chat": ui.chat_line(a[0], a[1])
+		"chat": ui.chat_line(a[0], a[1]); if a.size() > 2 and players.has(a[2]): ui.soc.bubble(players[a[2]],String(a[1]).left(60),Color("fff2d8"))
+		"mark": ui.soc.on_mark(a[0],a[1],a[2],a[3],a[4])
+		"phr": ui.soc.on_say(a[0],a[1])
+		"handed": var pf = players.get(a[0]); var pt = players.get(a[1]); if pf and pt and me in [pf,pt]: ui.toast(("%s даёт тебе: %s ×%d" % [pf.info.name,DB.nm(a[2]),a[3]]) if pt == me else ("Отдано: %s ×%d" % [DB.nm(a[2]),a[3]]),"skill"); Snd.play("pickup",pt.position,-6)
 		"ping": pings.append([a[0], a[1], a[2], a[3], 25.0]); Snd.play("think"); fx.ring(Vector3(a[0], gy(a[0],a[1]), a[1]), 2.5, a[3], 1.2)
 		"toast": ui.toast(a[0])
 		"ending": ui.ending(a[0])
@@ -979,7 +990,7 @@ func _process(d: float) -> void:
 			for pid in multiplayer.get_peers():
 				if not players.has(pid): continue
 				var pp: Vector3 = players[pid].position; var b := PackedFloat32Array()
-				for id in mobs: var m: Mob = mobs[id]; if not m.dead and m.position.distance_to(pp) < 62: b.append_array([id, DB.MOB_IDS.find(m.type), m.position.x, m.position.z, m.yaw, m.frac, {"graze":1.0,"eat":1.0,"sleep":2.0,"chase":3.0,"fly":4.0}.get(m.st,0.0)+10*int(m.aware*10)])
+				for id in mobs: var m: Mob = mobs[id]; if not m.dead and m.position.distance_to(pp) < 62: b.append_array([id, DB.MOB_IDS.find(m.type), m.position.x, m.position.z, m.yaw, m.frac, {"graze":1.0,"eat":1.0,"sleep":2.0,"chase":3.0,"fly":4.0,"stalk":5.0}.get(m.st,0.0)+10*int(m.aware*10)])
 				for q in range(0, maxi(1,b.size()), 175): if b.size(): Net.ms.rpc_id(pid, b.slice(q, q+175))
 			if randf() < .02: Net.all("time", [S.t])
 		if tsave > 60: tsave = 0; save()

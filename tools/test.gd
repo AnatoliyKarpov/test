@@ -63,6 +63,24 @@ func run():
 		"v12": await v12()
 		"hud": await hud()
 		"live": await live()
+		"v13": await v13()
+		"line": await line()
+		"wild":
+			Main.G.merge(Main.PRE[2],true); boot("wild"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(70,565); var me = g.me; await fr(3); wipe(); g.ui.hud.visible = false
+			var W = g.world; for q in [["wolf",-4.5,-2.0,.9,"run",.3],["wolf",-6.6,.6,1.2,"run",.7],["deer",.6,-3.2,1.1,"run",.1],["wolf",3.4,2.4,-2.2,"stalk",.4],["fox",-3.2,3.6,2.0,"idle",.3],["b_grouse",4.6,-.4,-1.0,"idle",.1],["b_duck",2.2,4.6,2.6,"graze",.4],["hare",-1.2,5.0,1.2,"run",.4],["bear",7.5,3.6,-1.5,"idle",.2],["b_raven",-6.0,4.6,.5,"fly",.2]]:
+				var o = Lib.actor(DB.M[q[0]].get("mdl",q[0])); g.add_child(o); o.scale = Vector3.ONE*DB.M[q[0]].get("scl",1.0); var x = me.position.x+q[1]; var z = me.position.z+q[2]; o.position = Vector3(x,g.gy(x,z)+(2.2 if q[4] == "fly" else 0.0),z); o.rotation.y = q[3]; Lib.wings(o,q[4] == "fly"); var ap = o.get_meta("ap"); ap.play(q[4]); ap.seek(ap.get_animation(q[4]).length*q[5],true); ap.pause()
+			g.env.tick(0,true); await fr(6); await shot("n_wild"); for c in g.get_children(): if c.has_meta("ap"): var ap = c.get_meta("ap"); var k = c.get_index(); var a = Lib.death_of(c,k); ap.play(a); ap.seek(ap.get_animation(a).length-.01,true); ap.pause(); Lib.wings(c,false)
+			await fr(3); await shot("n_dead"); go(-70,604); g.S.t = 1200*.36; g.env.tick(0,true); await fr(6); await shot("n_vil"); get_tree().quit()
+		"soc":
+			Main.G.merge(Main.PRE[1],true); boot("soc"); g.S.t = 1200*.45; g.S.wt = 1e9; g.S.plan = []; go(2,803); var me = g.me; for q in [["w_bow_wood",1],["w_arrow_flint",20],["b_3",1],["h_3",1],["l_3",1],["w_axe_iron",1],["w_shield_iron",1]]: me.add(q[0],q[1])
+			for i in 32: if me.inv[i] and me.inv[i].id in ["w_bow_wood","b_3","h_3","l_3"]: me.use_slot(i)
+			g.env.tick(0,true); await fr(4); g.ui.soc.set_meta("rt",true); g.ui.soc.open(); g.ui.soc.op = 1; g.pings.append([-6.0,800.0,"Железная руда",Color("ffd86a"),9.0,2,1,"Друг"]); g.pings.append([60.0,790.0,"Волк",Color("ff6a4a"),9.0,1,1,"Друг"]); g.ui.soc.bubble(me,"За мной!",Color("fff2d8")); await fr(3); await shot("s_wheel"); g.ui.soc.pick = -1; g.ui.soc.on = false
+			await fr(2); await shot("s_ping"); g.ui.open_inv(); await fr(5); await shot("s_inv"); g.ui.close()
+			for i in 36: if me.inv[i] and DB.mdur(me.inv[i]) > 0: me.inv[i]["d"] = int(DB.mdur(me.inv[i])*[.8,.4,.1,0.0][i%4])
+			var kk = ""; for z in DB.I: if DB.I[z].t == "kit": kk = z
+			me.inv[20] = {"id":kk,"n":3,"q":1}; g.ui.soc.fix(20); await fr(4); await shot("s_fix"); g.ui.soc.gift(1); await fr(4); await shot("s_gift"); get_tree().quit()
+		"doll": await doll()
+		"wolves": await wolves()
 		"zoo": await zoo()
 		"pose": await pose()
 		"input": await inp()
@@ -184,7 +202,7 @@ func nethost():
 	var gp = Vector3(0,0,700); for q in 900: var c = Vector3(randf_range(-30,30),0,randf_range(680,730)); if g.world.grass_at(c.x,c.z) > .6: gp = c; break
 	g.env.rain = 0; g.env.wet = 0; g.fire.ignite(gp,5); Net.ask("place",["b_gate",6.0,g.gy(6,712),712.0,0.0,false]); Net.ask("place",["b_trap",9.0,g.gy(9,712),712.0,0.0,false]); await w(.5); var gi = 0; var ti = 0; for id in g.S.builds: gi = id if g.S.builds[id].t == "b_gate" else gi; ti = id if g.S.builds[id].t == "b_trap" else ti
 	Net.ask("door",[gi]); Net.all("bset",[ti,"sp",true]); for tp in ["bandit","bandit_b","bandit_l","b_part","b_eagle","fox","seal","frog"]: g.spawn(tp,Vector3(randf_range(-6,6),0,694))
-	await w(5); print("HOST огонь ",g.fire.cells.size()+g.S.burnt.size()," разобрано ",g.S.gone.size()); ok(g.S.gone.size() >= 1,"разбор от клиента")
+	await w(5); print("HOST огонь ",g.fire.cells.size()+g.S.burnt.size()," разобрано ",g.S.gone.size()); ok(g.S.gone.size() >= 1,"разбор от клиента"); ok(g.me.count("i_pearl") == 3,"вещь из рук в руки: %d" % g.me.count("i_pearl")); print("HOST жемчуг ",g.me.count("i_pearl"))
 	g.on_host("altar",["circle1"],1); g.me.position = Vector3(240,0,526); await w(20); var p = []; for k in g.players: p.append(g.players[k].position.round())
 	print("HOST boss ",g.boss != null," pos ",p); await w(3); print("ИТОГ host ",errs); get_tree().quit()
 func netcli(i):
@@ -192,6 +210,8 @@ func netcli(i):
 	while main.game == null and t < 100: await w(.1); t += 1
 	g = main.game; ok(g != null,"вход"); if g == null: get_tree().quit(); return
 	g.god = true; g.ui.over.color.a = 0; await w(1.5); g.me.position = Vector3(i*1.5,0,703); ok(g.players.size() >= 2,"видит других"); await w(1.5)
+	if i == 1: Net.ask("mark",[1,3.0,706.0,"Медведь"]); Net.ask("phr",[0]); Net.ask("hand",[1,"i_pearl",3,1])
+	if i == 2: Net.ask("chat",["проверка"]); g.me.emote("em_dance",2.0)
 	if i == 1: Net.ask("ev",["radio",""]); g.me.add("i_wood",3); g.me.add("i_stone",2); g.craft("w_axe_stone")
 	Net.ask("place",["b_campfire",i*4,g.gy(i*4,695),695,0,false]); var pr = g.world.near_props(g.me.position,14); if pr.size() > i: for q in pr: if DB.TAKE.has(g.world.ptype(q)) and not g.S.dead.has(q): Net.ask("take",[q]); break
 	await w(1.5); var bear = null
@@ -292,10 +312,10 @@ func cine():
 		if k == "duel": var m = g.spawn("bear",me.position+Vector3(3.2,0,.6)); m.enr = 30
 		g.aim = me.position+Vector3(3,0,1.4); me.yaw = .9; if k == "sneak": me.yaw = PI
 		g.env.tick(0,true); g.cam_snap(); await fr(6); if k == "atk" or k == "duel": me.lock = 0; me.attack()
-		if k == "rad": g.ui.set_meta("rt",true); g.ui.radial(true); g.ui.set_meta("rc",g.ui.root.get_local_mouse_position()+Vector2(-60,40))
+		if k == "rad": g.ui.soc.set_meta("rt",true); g.ui.soc.open()
 		if k == "atk" or k == "duel": for j in 4: await w(.09); await shot("c_%s%d" % [k,j])
 		else: await fr(14); await shot("c_"+k)
-		if k == "rad": g.ui.set_meta("rt",false); g.ui.radial(false)
+		if k == "rad": g.ui.soc.pick = -1; g.ui.soc.on = false
 		Input.action_release("sneak")
 		me.pstate = 0; g.bot_mv = Vector3.ZERO; if me.boat: me.boat = 0
 		for id in g.mobs.keys(): g.mobs[id].queue_free(); g.mobs.erase(id)
@@ -355,7 +375,7 @@ func newt():
 	ok(wv >= 1,"волки на охоте %d" % wv); await w(17); print("после охоты туш: ",g.S.corpses.size())
 	# путник
 	for f in [.3,.5,.9]: g.S.t = 1200*(1+f); var r = g.life.trader_at(g.S.t); go(r[0].x+2,r[0].z); await w(.5); ok(g.life.npc_near(me.position) == "trader","путник в %.1f" % f)
-	g.ui.talk("trader"); await fr(2); g.ui.close(); g.ui.talk("fisher"); await fr(2); g.ui.close(); g.ui.radial(true); await fr(2); g.ui.radial(false); me.hp = 10; me.lock = 0; me.sip(); await w(2.2); ok(me.hp > 25 and me.flask == 2,"фляга %.0f" % me.hp)
+	g.ui.talk("trader"); await fr(2); g.ui.close(); g.ui.talk("fisher"); await fr(2); g.ui.close();  me.hp = 10; me.lock = 0; me.sip(); await w(2.2); ok(me.hp > 25 and me.flask == 2,"фляга %.0f" % me.hp)
 	# огни и кит
 	for i in 3: Net.ask("ev",["beacon",str(i)])
 	await fr(2); me.position = Vector3(-950,0,-300); await fr(2); g.life.whale(); ok(g.life.wh != null,"кит"); await w(32); ok(g.S.flags.has("whale"),"кит уплыл"); g.life.sky_shadow(); await w(2); g.weather = "storm"; go(-60,300); g.life.st_t = 0; await w(14); g.S.hush = 1e9; g.S.t = 1200*8.95; g.S.stage = 6; go(-72,612); await w(6); ok(g.life.gh.size() == 4,"призраки"); go(-72,600); await w(5); ok(g.life.gh.size() == 0,"призраки ушли"); print("ИТОГ новое ",errs); get_tree().quit()
@@ -431,7 +451,7 @@ func pose(): # позы игрока спереди, сбоку и с игров
 	Main.G.merge(Main.PRE[1],true); boot("pose"); g.S.t = 1200*.45; g.S.wt = 1e9; g.S.plan = []; g.ui.hud.visible = false; go(20,690); g.env.tick(0,true); var L = args.slice(2); var vp = SubViewport.new(); vp.size = Vector2i(230*L.size(),760); vp.own_world_3d = true; vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp)
 	var en = WorldEnvironment.new(); var E = Environment.new(); E.background_mode = 1; E.background_color = Color(.32,.34,.36); E.ambient_light_source = 2; E.ambient_light_color = Color.WHITE; E.ambient_light_energy = .55; en.environment = E; vp.add_child(en); var dl = DirectionalLight3D.new(); dl.rotation_degrees = Vector3(-50,30,0); dl.light_energy = 1.5; dl.shadow_enabled = true; vp.add_child(dl); var cm = Camera3D.new(); cm.projection = 1; cm.size = 7.6*760/760.0; vp.add_child(cm); cm.look_at_from_position(Vector3(L.size()*1.15-1.15,3.05,20),Vector3(L.size()*1.15-1.15,3.05,0)); cm.size = 7.6
 	for i in L.size():
-		var q = L[i].split("+"); var an = q[0].split("@"); var e = ["","","h_3","b_3","l_3",""]; for z in q.slice(1): e[{"r":0,"l":1}[DB.I[z].get("slot","r")]] = z
+		var q = L[i].split("+"); var an = q[0].split("@"); var e = ["","","","","",""] if i%2 == 0 else ["","","h_3","b_3","l_3",""]; for z in q.slice(1): e[{"r":0,"l":1}[DB.I[z].get("slot","r")]] = z
 		for v in 3:
 			var p = Player.new(); vp.add_child(p); p.setup(g,-50-i*3-v,{"name":"","col":Color("c8553d"),"trait":"wood"}); p.set_process(false); p.label.visible = false; p.set_eq(e); p.position = Vector3(i*2.3,[5.05,2.6,.1][v],0); var ap = p.mdl.get_meta("ap"); p.ax.tree.active = false; ap.play(an[0]); ap.seek(ap.get_animation(an[0]).length*float(an[1]),true); ap.pause()
 			p.mdl.rotation = [Vector3(0,.35,0),Vector3(0,PI*.5,0),Vector3(.86,.5,0)][v]
@@ -444,7 +464,7 @@ func zoo(): # зверь@движение@доля@рост кадра
 	var en = WorldEnvironment.new(); var E = Environment.new(); E.background_mode = 1; E.background_color = Color(.36,.42,.36); E.ambient_light_source = 2; E.ambient_light_color = Color.WHITE; E.ambient_light_energy = .6; en.environment = E; vp.add_child(en); var dl = DirectionalLight3D.new(); dl.rotation_degrees = Vector3(-50,30,0); dl.light_energy = 1.4; vp.add_child(dl); var cm = Camera3D.new(); cm.projection = 1; cm.size = 5.0; vp.add_child(cm); cm.look_at_from_position(Vector3(L.size()*1.15-1.15,2.5,20),Vector3(L.size()*1.15-1.15,2.5,0))
 	for i in L.size():
 		var q = L[i].split("@"); for v in 2:
-			var o = Lib.actor(q[0]); vp.add_child(o); var ap = o.get_meta("ap"); ap.play(q[1]); ap.seek(ap.get_animation(q[1]).length*float(q[2]),true); ap.pause(); o.scale = Vector3.ONE*1.9/float(q[3]); o.position = Vector3(i*2.3,[2.9,.9][v],0); o.rotation = [Vector3(.1,PI*.42,0),Vector3(.9,.6,0)][v]
+			var o = Lib.actor(q[0]); vp.add_child(o); Lib.wings(o,q[1] in ["fly","glide"]); var ap = o.get_meta("ap"); ap.play(q[1]); ap.seek(ap.get_animation(q[1]).length*float(q[2]),true); ap.pause(); o.scale = Vector3.ONE*1.9/float(q[3]); o.position = Vector3(i*2.3,[2.9,.9][v],0); o.rotation = [Vector3(.1,PI*.42,0),Vector3(.9,.6,0)][v]
 	await fr(6); await RenderingServer.frame_post_draw; vp.get_texture().get_image().save_png("/tmp/s/zoo.png"); get_tree().quit()
 
 func wipe(): for id in g.mobs.keys(): g.mobs[id].queue_free(); g.mobs.erase(id)
@@ -571,3 +591,88 @@ func live():
 		g.cam_snap(); g.env.tick(0,true); if k == "sneak": Input.action_press("block")
 		await fr(8 if k != "swing" else 2); g.cam_snap(); await fr(3 if k != "swing" else 1); await shot("w_p%d" % (A.find(k)+1)); if k == "sneak": Input.action_release("block")
 	get_tree().quit()
+
+func doll(): # крупно: набор брони @ поворот @ высота камеры @ рост кадра @ клип @ доля
+	Main.G.merge(Main.PRE[1],true); boot("doll"); g.S.wt = 1e9; g.S.plan = []; g.ui.hud.visible = false; go(20,690); g.env.tick(0,true); var L = args.slice(2); var i = 0; for c in 4: await fr(1)
+	var vp = SubViewport.new(); vp.size = Vector2i(500,860); vp.own_world_3d = true; vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp); get_viewport().disable_3d = true
+	var en = WorldEnvironment.new(); var E = Environment.new(); E.background_mode = 1; E.background_color = Color(.13,.14,.16); E.ambient_light_source = 2; E.ambient_light_color = Color(.75,.82,1); E.ambient_light_energy = .55; E.tonemap_mode = Environment.TONE_MAPPER_ACES; E.tonemap_exposure = 1.05; E.tonemap_white = 6.0; var sk = Sky.new(); sk.sky_material = ProceduralSkyMaterial.new(); E.sky = sk; E.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; en.environment = E; vp.add_child(en)
+	for q in [[Vector3(-32,38,0),2.1,Color(1,.95,.88)],[Vector3(-15,-120,0),1.1,Color(.65,.8,1)],[Vector3(-10,-50,0),.35,Color(1,.95,.9)]]: var dl = DirectionalLight3D.new(); dl.rotation_degrees = q[0]; dl.light_energy = q[1]; dl.light_color = q[2]; dl.shadow_enabled = q[1] > 1.5; vp.add_child(dl)
+	var cm = Camera3D.new(); cm.projection = 1; vp.add_child(cm); var IM = Image.create(500*L.size(),860,false,Image.FORMAT_RGB8)
+	for q in L:
+		var a = q.split("@"); var k = a[0].split("+"); var n = k[0]; var e = ["","","","","",""]; if int(n) > 0: e[2] = "h_"+n; e[3] = "b_"+n; e[4] = "l_"+n
+		for z in k.slice(1): e[{"r":0,"l":1,"t":5}[DB.I[z].get("slot","r")]] = z
+		var p = Player.new(); vp.add_child(p); p.setup(g,-90-i,{"name":"","col":Color("c8553d"),"trait":"wood"}); p.set_process(false); p.label.visible = false; p.set_eq(e); var ap = p.mdl.get_meta("ap"); p.ax.tree.active = false; ap.play(a[4] if a.size() > 4 else "idle"); ap.seek(ap.current_animation_length*float(a[5] if a.size() > 5 else ".1"),true); ap.pause(); p.mdl.rotation = Vector3(0,deg_to_rad(float(a[1])),0)
+		cm.size = float(a[3]); cm.look_at_from_position(Vector3(0,float(a[2])+.4,9),Vector3(0,float(a[2]),0)); await fr(14); await RenderingServer.frame_post_draw; var im = vp.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); IM.blit_rect(im,Rect2i(0,0,500,860),Vector2i(500*i,0)); i += 1; p.queue_free(); await fr(1)
+	IM.save_png("/tmp/s/doll.png"); get_tree().quit()
+
+func wolves(): # охота стаи и бой со стаей, по времени
+	Engine.max_fps = 0; Main.G.merge(Main.PRE[0],true); boot("wolves"); var me = g.me; g.S.t = 1200*.4; g.S.wt = 1e9; g.S.plan = []; var W = g.world; go(20,600); await fr(3); wipe()
+	var o = Vector3(70,0,560); var res = {"kill":0,"lost":0}
+	for k in 6:
+		wipe(); g.S.corpses = {}; me.position = o+Vector3(0,0,45); me.hp = me.max_hp(); var dr = g.spawn("deer",o); dr.home = o; var L = []
+		for i in 3: var w = g.spawn("wolf",o+Vector3(-22-i*2,0,8*(i-1))); w.home = w.position; w.hunger = -1.0; L.append(w); print("спавн ",w.st," a",w.aware," e",w.enr," p",w.panic," j",w.job)
+		var seen = {}; var t = 0.0; var last = ""; var tp = 0.0
+		while t < 70:
+			await get_tree().process_frame; t += get_process_delta_time(); var q = ",".join(L.map(func(w): return w.st if is_instance_valid(w) else "-")); for w in L: if is_instance_valid(w): seen[w.st] = 1
+			if is_instance_valid(me): me.hp = me.max_hp()
+			if k < 2 and t > tp: tp += 3; print("  ",snappedf(t,.1)," олень ",snappedf(dr.position.distance_to(L[0].position),.1) if is_instance_valid(dr) else -1," | ",L.map(func(w): return [w.st,snappedf(w.aware,.01),snappedf(w.hunger,1),int(w.position.distance_to(me.position)),w.prey != null]))
+			if not is_instance_valid(dr) or dr.dead: res.kill += 1; print("охота ",k,": взяли за ",snappedf(t,.1),"с"); break
+			if t > 6 and L.all(func(w): return is_instance_valid(w) and w.prey == null) : res.lost += 1; print("охота ",k,": ушла, ",snappedf(t,.1),"с"); break
+		var e = 0; var t2 = 0.0
+		while t2 < 14: await get_tree().process_frame; t2 += get_process_delta_time(); e = maxi(e,L.filter(func(w): return is_instance_valid(w) and w.st == "eat").size())
+		print("   состояния: ",seen.keys()," едят разом: ",e)
+	print("итог охоты ",res)
+	g.god = false
+	for cs in [1,2,4]:
+		wipe(); go(70,560); me.hp = me.max_hp(); var L = []; for i in cs: var w = g.spawn("wolf",me.position+Vector3(12,0,i*2)); w.aware = 1.0; w.enr = 4; L.append(w)
+		var t = 0.0; var dm = 0.0; var ch = 0; var pa = {}; var ds = []; while t < 30:
+			await get_tree().process_frame; t += get_process_delta_time(); var h = me.hp; if h < me.max_hp(): dm += me.max_hp()-h; ch += 1; me.hp = me.max_hp(); me.hit_t = -1
+			for w in L: if is_instance_valid(w): ds.append(w.position.distance_to(me.position))
+		print("бой с ",cs,": укусов ",ch," урон ",int(dm)," средняя дистанция ",snappedf(ds.reduce(func(a,b): return a+b,0.0)/maxf(1,ds.size()),.1)," ушли ",L.filter(func(w): return not is_instance_valid(w) or w.get_meta("rt",0.0) > 0).size())
+	get_tree().quit()
+
+
+func v13(): # всё новое из 1.3
+	Engine.max_fps = 0; Main.G.merge(Main.PRE[0],true); boot("v13"); var me = g.me; g.S.t = 1200*.4; g.S.wt = 1e9; g.S.plan = []; var W = g.world; go(0,790); await fr(4); wipe()
+	# птицы быстрее героя
+	for k in DB.M: if DB.M[k].get("ai","") == "bird": ok(DB.M[k].run > 8.2,"%s летит %.1f" % [k,DB.M[k].run])
+	# прочность
+	ok(DB.mdur({"id":"w_axe_iron","n":1}) == roundi(DB.I.w_axe_iron.dur*1.15),"прочность топора %d вместо %d" % [DB.mdur({"id":"w_axe_iron","n":1}),DB.I.w_axe_iron.dur]); ok(DB.B.b_wall.hp >= 400,"стена %d" % DB.B.b_wall.hp)
+	# скалы: ищем отвесные места и пробуем пройти наискось и боком
+	var tried = 0; var climbed = 0; var worst = 0.0; var R = RandomNumberGenerator.new(); R.seed = 4
+	for i in 60000:
+		if tried >= 400: break
+		var x = R.randf_range(-900,900); var z = R.randf_range(-900,820); var gx = (W.h(x+.6,z)-W.h(x-.6,z))/1.2; var gz = (W.h(x,z+.6)-W.h(x,z-.6))/1.2; var G = Vector2(gx,gz).length()
+		if G < 1.5 or W.h(x,z) < .5: continue
+		tried += 1; var up = Vector2(gx,gz).normalized()
+		for a in [0.0,.9,1.2,1.4,-.9,-1.2,-1.4]:
+			var p = Vector3(x,0,z); var u = up.rotated(a); var h0 = W.h(x,z); var top = h0
+			for s_ in 90: var nx = p+Vector3(u.x,0,u.y)*.1; p = W.climb(p,nx); top = maxf(top,W.h(p.x,p.z))
+			var gm = 0.0; if top-h0 > 3.0: climbed += 1; worst = maxf(worst,top-h0)
+	ok(climbed < tried*7*.03,"отвесов %d, взобраться удалось в %d из %d попыток, выше всего на %.1f м" % [tried,climbed,tried*7,worst])
+	# починка по выбору
+	me.inv[10] = {"id":"w_axe_iron","n":1,"q":1,"d":5}; me.inv[11] = {"id":"w_sword_iron","n":1,"q":1,"d":3}; var kit = ""; for k in DB.I: if DB.I[k].t == "kit": kit = k
+	me.inv[12] = {"id":kit,"n":2,"q":1}; g.ui.soc.fix(12); await fr(2); ok(g.ui.wkind == "fix","окно починки открыто"); me.kit_fix(12,10); ok(me.inv[10].d > 40 and me.inv[11].d == 3 and me.inv[12].n == 1,"починен выбранный топор: %d, меч остался %d" % [me.inv[10].d,me.inv[11].d]); g.ui.close()
+	# колесо, метки, жесты
+	g.ui.soc.set_meta("rt",true); g.ui.soc.open(); await fr(2); ok(g.ui.soc.on,"колесо открылось"); g.ui.soc.pick = 1; g.ui.soc.shut(); await fr(2); ok(g.pings.size() == 1 and g.pings[0][5] == 1,"метка «Опасно» стоит"); g.spawn("wolf",me.position+Vector3(6,0,0)); g.aim = me.position+Vector3(6,0,0); await fr(1); ok(g.ui.soc.look(me.position+Vector3(6,0,0))[0] == 1,"метка узнаёт волка"); wipe()
+	for i in Social.SAY.size(): me.sit = false; me.lock = 0; g.ui.soc.say(i); await fr(2); ok(Social.SAY[i][1] == "sit" and me.sit or me.ax.act == Social.SAY[i][1],"фраза «%s»" % Social.SAY[i][0])
+	me.sit = false
+	# смерти зверей разные
+	var dn = {}; for i in 12: var m = Lib.actor("wolf"); dn[Lib.death_of(m,i)] = 1; m.free()
+	ok(dn.size() == 3,"поз смерти у волка: %d" % dn.size()); var b = g.spawn("b_duck",me.position+Vector3(0,0,-34)); await fr(3); ok(b.mdl.get_meta("wg")[0].visible and not b.mdl.get_meta("wg")[1].visible,"утка на земле: крылья сложены"); b.flush(me.position); await fr(30); ok(b.mdl.get_meta("wg")[1].visible,"в воздухе раскрыты")
+	print("готово"); get_tree().quit()
+
+func line(): # все в ряд с героем в настоящем размере
+	Main.G.merge(Main.PRE[1],true); boot("line"); g.S.wt = 1e9; g.S.plan = []; g.ui.hud.visible = false; go(20,690); g.env.tick(0,true); await fr(2)
+	var vp = SubViewport.new(); vp.size = Vector2i(2400,900); vp.own_world_3d = true; vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp); get_viewport().disable_3d = true
+	var en = WorldEnvironment.new(); var E = Environment.new(); E.background_mode = 1; E.background_color = Color(.36,.42,.36); E.ambient_light_source = 2; E.ambient_light_color = Color.WHITE; E.ambient_light_energy = .6; en.environment = E; vp.add_child(en); var dl = DirectionalLight3D.new(); dl.rotation_degrees = Vector3(-50,30,0); dl.light_energy = 1.4; vp.add_child(dl)
+	var cm = Camera3D.new(); cm.projection = 1; cm.size = 9.0; vp.add_child(cm); cm.position = Vector3(12,4.0,20)
+	var rows = [["PL","deer","wolf","wolf2","bear","boar","fox","hare","seal","frog","PL","husk","drowned","hazmat"],["PL","b_part","b_ptar","b_grouse","b_duck","b_gull","b_raven","b_owl","b_eagle","wood","spider","toad","brute","echo"]]
+	for r in 2:
+		var x = .6
+		for t in rows[r]:
+			var o; var w = 1.0
+			if t == "PL": o = Player.new(); vp.add_child(o); o.setup(g,-70-int(x*10)-r,{"name":"","col":Color("c8553d"),"trait":"wood"}); o.set_process(false); o.label.visible = false; w = .9
+			else: o = Lib.actor(DB.M[t].get("mdl",t)); vp.add_child(o); o.scale = Vector3.ONE*DB.M[t].get("scl",1.0); o.get_meta("ap").play("idle"); Lib.wings(o,false); w = clampf(DB.M[t].r*3.6,.6,3.0)
+			x += w*.5; o.position = Vector3(x,4.9-r*4.3,0); o.rotation.y = 1.25 if t != "PL" else .4; x += w*.5+.35
+	await fr(6); await RenderingServer.frame_post_draw; vp.get_texture().get_image().save_png("/tmp/s/line.png"); get_tree().quit()

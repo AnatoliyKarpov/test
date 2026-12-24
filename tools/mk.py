@@ -5,7 +5,7 @@ from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','models')
 rng=np.random.default_rng(7)
-MT_=dict(plain=0,planks=1,bark=2,stone=3,mossy=4,metal=5,leather=6,cloth=7,fur=8,skin=9,leaf=10,ice=11,concrete=12,bone=13,chitin=14,moss=15,rusty=16,polish=17,gem=18,gloss=19)
+MT_=dict(plain=0,planks=1,bark=2,stone=3,mossy=4,metal=5,leather=6,cloth=7,fur=8,skin=9,leaf=10,ice=11,concrete=12,bone=13,chitin=14,moss=15,rusty=16,polish=17,gem=18,gloss=19,mail=20,linen=21,scale=22)
 def mid(m):
     # 'fur' течёт вниз, 'fur>' вдоль тела (y), 'planks-' вдоль x
     if not isinstance(m,str):return m
@@ -130,7 +130,7 @@ def leaves(cen,rad,n,size,c1,c2,seed=0,droop=0.):
 def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
     V=np.concatenate([p.v for p in parts]);C=np.concatenate([p.c for p in parts]);F=[];S=[];G=[];o=0;N=[];anyn=any(p.n is not None for p in parts)
     for p in parts:
-        F+=[tuple(i+o for i in f) for f in p.f];S+=[p.smooth]*len(p.f);G+=[1 if p.glow else 0]*len(p.f);o+=len(p.v)
+        F+=[tuple(i+o for i in f) for f in p.f];S+=[p.smooth]*len(p.f);G+=[1 if p.glow else 2 if hasattr(p,'uvl') else 0]*len(p.f);o+=len(p.v)
     me=bpy.data.meshes.new(name);me.from_pydata(V.tolist(),[],F);me.update()
     me.polygons.foreach_set('use_smooth',S);me.polygons.foreach_set('material_index',G)
     if ao:
@@ -155,7 +155,14 @@ def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
     fm=np.repeat(np.array([MI[li[a]] for a in ls]),lt)
     # glTF переворачивает V, поэтому заранее 1-v. Оси как в Godot: x, z=-y, y=z
     u0.data.foreach_set('uv',np.c_[V[li,0],1+V[li,1]].ravel());u1.data.foreach_set('uv',np.c_[V[li,2],1-fm].ravel())
-    for n_,e in(('vc',0),('glow',1)):
+    if any(hasattr(p,'uvl') for p in parts):   # кожа с настоящей развёрткой
+        U_=np.zeros(len(me.loops)*2);u0.data.foreach_get('uv',U_);U_=U_.reshape(-1,2);l0=0
+        for p in parts:
+            nl=sum(len(f) for f in p.f)
+            if hasattr(p,'uvl'):U_[l0:l0+nl]=p.uvl
+            l0+=nl
+        u0.data.foreach_set('uv',U_.ravel())
+    for n_,e in(('vc',0),('glow',1))+((('skin',2),) if any(hasattr(p,'uvl') for p in parts) else ()):
         m=bpy.data.materials.get(n_)
         if not m:
             m=bpy.data.materials.new(n_)

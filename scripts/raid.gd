@@ -173,7 +173,7 @@ func on_node(id: int, n: Node3D) -> void: # вид ловушки по её со
 	if b.t == "b_trap": n.mesh = Lib.mesh("b_trap" if not b.get("sp",false) else "b_trap2")
 	if b.t == "b_snare":
 		var o = n.get_node_or_null("got"); if o: o.name = "x"; o.queue_free()
-		if b.get("got","") != "": var a := Lib.actor("hare" if b.got == "hare" else b.got); a.name = "got"; var ap: AnimationPlayer = a.get_meta("ap"); ap.play("death"); ap.seek(ap.current_animation_length-.01,true); ap.pause(); a.position = Vector3(.1,.02,.15); n.add_child(a)
+		if b.get("got","") != "": var a := Lib.actor("hare" if b.got == "hare" else b.got); a.name = "got"; var ap: AnimationPlayer = a.get_meta("ap"); Lib.wings(a,false); ap.play("death"); ap.seek(ap.current_animation_length-.01,true); ap.pause(); a.position = Vector3(.1,.02,.15); n.add_child(a)
 # ---------- старые постройки: разобрать ----------
 func pull(p: Vector3) -> void: # молотом, аккуратно
 	var i := _near_st(p,2.2); if i < 0: game.ui.toast("Здесь нечего разбирать."); return

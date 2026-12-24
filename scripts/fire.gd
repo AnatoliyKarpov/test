@@ -62,8 +62,10 @@ func _repaint() -> void:
 	for k in game.S.burnt: var q: PackedStringArray = k.split(","); _paint(Vector2i(int(q[0]),int(q[1])),clampf((game.S.burnt[k]-game.S.t)/(Game.DAY*1.6),0,1))
 	for k in cells: _paint(k,clampf(cells[k][1]/3.0,0,1))
 	for id in game.S.builds: trample(game.S.builds[id])
+	for id in game.S.get("corpses",{}): var c: Array = game.S.corpses[id]; if DB.M[c[0]].r > .28: trample({"t":"corpse","x":c[1],"z":c[2]}) # туша приминает траву
+	for q in game.world.statics: if q[0] == "r_tent": trample({"t":"r_tent","x":q[1],"z":q[2]})
 	dirt = true
-const TR := {"b_logtrap":1.0,"b_trap":1.0,"b_campfire":1.0,"b_bed":1.0,"b_chest":.8,"b_workbench":1.0,"b_forge":1.0,"b_table":.9,"b_rug":1.0,"b_cauldron":1.0,"b_garden":1.0}
+const TR := {"corpse":.75,"r_tent":1.0,"b_logtrap":1.0,"b_trap":1.0,"b_campfire":1.0,"b_bed":1.0,"b_chest":.8,"b_workbench":1.0,"b_forge":1.0,"b_table":.9,"b_rug":1.0,"b_cauldron":1.0,"b_garden":1.0}
 func trample(b: Dictionary) -> void: # под постройкой трава вытоптана
 	if not TR.has(b.t): return
 	var k := Vector2i(roundi((b.x+1024)/2-.5),roundi((b.z+1024)/2-.5))

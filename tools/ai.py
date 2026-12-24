@@ -94,11 +94,56 @@ def boxw(names,W,V,rules):
         if b not in names:names.append(b);W=np.c_[W,np.zeros(len(W))]
         W[m]=0;W[m,names.index(b)]=1
     return names,W
+# ---------------- шерсть: пучки берут цвет из текстуры под собой ----------------
+def pelt(V,T,TL,uv,N,W,H,sc,y0,z0,n=1500,L=.06,w=.012,sel=None,len_=None,seed=1,curl=.16,jit=.18):
+    q=np.random.default_rng(seed);P=V[T];nn=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]);ar=np.linalg.norm(nn,axis=1);cen=P.mean(1);src=np.c_[cen[:,0]/sc,cen[:,1]/sc+y0,cen[:,2]/sc+z0];k=np.array([sel(*p) for p in src],float);k=ar*k;i=q.choice(len(T),n,p=k/k.sum());v=[];f=[];u=[];nr=[];ww=[]
+    for j in i:
+        no=nn[j]/ar[j];x,y,z=src[j];fl=np.array([0,1.,-.35 if z>0 else -1.2]);fl=fl-no*(fl@no);fl/=np.linalg.norm(fl)+1e-9;fl=fl+q.normal(size=3)*jit;fl/=np.linalg.norm(fl);s=np.cross(no,fl);s/=np.linalg.norm(s)+1e-9;l=L*H*q.uniform(.6,1.25)*(len_(x,y,z) if len_ else 1);wd=w*H*q.uniform(.7,1.3);o=len(v);c=cen[j];tx=uv[TL[j]].mean(0)
+        for t in(0,.45):
+            p=c-no*wd*.4+fl*l*t+no*l*(curl*2*t*(1-t*.6));g=wd*(1-t*.35);v+=[p-s*g,p+no*g*.6,p+s*g]
+        v.append(c+fl*l+no*l*curl*.7);f+=[(o,o+1,o+4),(o,o+4,o+3),(o+1,o+2,o+5),(o+1,o+5,o+4),(o+3,o+4,o+6),(o+4,o+5,o+6)];u+=[tx]*7;nr+=[no]*7;ww+=[W[T[j,0]]]*7
+    a,b=len(V),len(uv);f=np.array(f);print('шерсть',len(f));return np.r_[V,np.array(v)],np.r_[T,f+a],np.r_[TL,f+b],np.r_[uv,np.array(u)],np.r_[N[:len(uv)],np.array(nr)],np.r_[W,np.array(ww)]
+def repaint(name,V,T,TL,uv,fn):
+    D_=os.path.join(OUT,'..','models');A=cv2.imread(f'{D_}/{name}_a.webp').astype(np.float32)[...,::-1]/255;S_=A.shape[0];pos=np.zeros((S_,S_,3),np.float32);hit=np.zeros((S_,S_),np.uint8);U=uv[TL]*S_;U[...,1]=S_-U[...,1];C=V[T].mean(1)
+    for p,c in zip(np.round(U*16).astype(np.int32),C):cv2.fillConvexPoly(pos,p,tuple(float(x) for x in c),lineType=8,shift=4);cv2.fillConvexPoly(hit,p,255,lineType=8,shift=4)
+    d,lb=cv2.distanceTransformWithLabels(255-hit,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);ix=np.nonzero(hit);m=np.zeros(lb.max()+1,int);m[lb[ix]]=np.arange(len(ix[0]));pos=pos[ix][m[lb]]
+    pos=cv2.GaussianBlur(pos,(0,0),1.5);A=fn(A,pos[...,0],pos[...,1],pos[...,2]);cv2.imwrite(f'{D_}/{name}_a.webp',(np.clip(A,0,1)[...,::-1]*255).astype(np.uint8),[cv2.IMWRITE_WEBP_QUALITY,90])
+sstep=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+def fox_warp(V):
+    V=V.copy();x,y,z=V[:,0].copy(),V[:,1].copy(),V[:,2].copy()
+    # ноги тоньше
+    k=sstep(-.02,-.14,z)*(y<.40);cx=np.sign(x)*.095;V[:,0]=x+(cx*.86+(x-cx)*.70-x)*k
+    for yc,m in((-.13,y<.08),(.33,(y>=.08))):V[:,1]=np.where(m,V[:,1]+(yc+(y-yc)*.80-y)*k*(z<-.12),V[:,1])
+    # корпус стройнее
+    k=sstep(-.10,-.02,z)*sstep(-.30,-.2,y)*sstep(.42,.36,y);V[:,0]*=1-.14*k
+    # узкая морда, большие уши
+    k=sstep(-.375,-.43,y);V[:,0]*=1-.24*k;V[:,2]+=(.185-z)*.22*k
+    e=sstep(.25,.30,z)*(y<-.2);V[:,2]+=(z-.25)*.62*e;V[:,0]+=np.sign(x)*(abs(x)-.09)*.35*e
+    h=sstep(-.27,-.33,y)*sstep(.12,.16,z);V[:,0]*=1+.10*h*(1-k)
+    # хвост трубой
+    t=sstep(.385,.425,y)*np.where(z<.04,sstep(.062,.045,np.abs(x)),1.);ax=np.interp(z,[-.27,-.1,.03,.13],[.48,.46,.44,.39]);g=np.interp(z,[-.30,-.24,-.12,.02,.12],[1.2,1.9,2.2,1.6,1.05]);V[:,0]=np.where(t>0,V[:,0]*(1+(g-1)*t),V[:,0]);yy=ax+(y-ax)*(1+(g-1)*t)
+    drop=np.clip(.13-z,0,.45);V[:,1]=np.where(t>0,yy+drop*.62*t,V[:,1]);V[:,2]=np.where(t>0,z+drop*.40*t,V[:,2]);return V
+def fox_paint(A,x,y,z):
+    g=A.mean(2,keepdims=True);g=g/max(1e-3,float(np.median(g)));g=np.clip(g,.25,2.2)**.75;c=lambda h:np.array([int(h[i:i+2],16)/255 for i in(1,3,5)],np.float32);mix=lambda a,b,k:a*(1-k[...,None])+b*k[...,None]
+    o=np.ones_like(A)*c('#b4561f');o=mix(o,c('#7d3512'),.55*sstep(.07,.13,z)*(y>-.25));w=c('#e2d6c4')
+    o=mix(o,w,np.clip(sstep(-.02,-.07,z)*(abs(x)<.075)*(y<.36)*(y>-.3),0,1));o=mix(o,w,sstep(.21,.17,z)*(y<-.30));o=mix(o,w,sstep(.12,.06,z)*(y<-.2)*(abs(x)<.07))
+    o=mix(o,c('#1d1512'),sstep(-.14,-.21,z)*((y<.40)|(np.abs(x)>.055)));o=mix(o,c('#1d1512'),sstep(.31,.345,z)*(y<-.2));o=mix(o,c('#f2ece2'),sstep(-.08,-.14,z)*(y>.40)*(np.abs(x)<.055));o=mix(o,c('#141010'),sstep(-.485,-.495,y)*(z>.15));e=np.exp(-(((np.abs(x)-.047)/.013)**2+((y+.425)/.02)**2+((z-.232)/.011)**2));o=mix(o,c('#160f0a'),np.clip(e*1.3,0,1));return o*g
+nohead=lambda x,y,z:y>-.27 and z>-.10
+MANE=lambda x,y,z:1+.7*(max(0,min(1,(-.02-y)/.12)) if z>.0 else 0)+.5*(y>.41)
 # ---------------- звери ----------------
-def quad(name,src,H,lm,kind,turn=False,ears=.09,big=False,rules=(),gain=1.25,sat=1.,eyes=(),ecol='#ffd45a',er=.012,tint=None):
+def quad(name,src,H,lm,kind,turn=False,ears=.09,big=False,rules=(),gain=1.25,sat=1.,eyes=(),ecol='#ffd45a',er=.012,tint=None,warp=None,paint=None,fur=None):
     bpy.ops.wm.read_factory_settings(use_empty=True);o,V,T,TL,uv,N,im=ailook.load(SRC+f'{src}_model_glb.glb');tex(name,im,big,gain,sat)
     if turn:
         Q=np.array([[0,-1,0],[1,0,0],[0,0,1]]);V=V@Q.T;N=N@Q.T
+    if paint:repaint(name,V,T,TL,uv,paint)
+    if warp:
+        mx=lambda p,x=0.:(lambda q:(float(q[1]),float(q[2])))(warp(np.array([[x,p[0],p[1]]],float))[0]);V=warp(V);lm=dict(lm);X0=lm['x']
+        for k_ in('sp','nk','hd','jw'):lm[k_]=[mx(p) for p in lm[k_]]
+        lm['tl']=[mx(p) for p in lm['tl']];lm['er']=[mx(p,ears) for p in lm['er']]
+        for k_ in('fsh','fel','fwr','fpw','hip','kn','hk','hpw'):lm[k_]=mx(lm[k_],X0)
+        n_=np.cross(V[T[:,1]]-V[T[:,0]],V[T[:,2]]-V[T[:,0]]);N_=np.zeros_like(V)
+        for k_ in range(3):np.add.at(N_,T[:,k_],n_)
+        N_/=np.linalg.norm(N_,axis=1)[:,None]+1e-12;vl=np.zeros(len(N),int);vl[TL.reshape(-1)]=T.reshape(-1);N=N_[vl]
     z0=V[:,2].min();sc=H/(lm['top']-z0);y0=(lm['fsh'][0]+lm['hip'][0])/2
     f=lambda p,x=0:tuple(np.array([x,p[0]-y0,p[1]-z0])*sc)
     V=(V-[0,y0,z0])*sc;bpy.ops.wm.read_factory_settings(use_empty=True);b=lm;B={'root':(None,(0,0,0),(0,0,.2))}
@@ -109,7 +154,8 @@ def quad(name,src,H,lm,kind,turn=False,ears=.09,big=False,rules=(),gain=1.25,sat
         B['ear'+s]=('head',f(b['er'][0],x*ears+hx[0]),f(b['er'][1],x*ears*1.1+hx[0]))
         X=x*b['x'];ch(['f'+s+'U','f'+s+'L','f'+s+'F'],[b['fsh'],b['fel'],b['fwr'],b['fpw']],'chest',[X*.9,X,X,X]);X=x*b.get('xb',b['x']);ch(['b'+s+'U','b'+s+'L','b'+s+'F'],[b['hip'],b['kn'],b['hk'],b['hpw']],'body',[X*.9,X,X,X])
     ch(['tail1','tail2','tail3'],b['tl'],'body');B=refine(V,B,H);L=abs(B['fLU'][1][1]-B['bLU'][1][1])/.84
-    names,W=(heat if src in(303,305) else geo)(V,T,B,.012*max(H,.6),('jaw',) if b.get('nojaw',True) else ());g=lambda q:(lambda p:q(p[0]/sc,p[1]/sc+y0,p[2]/sc+z0));names,W=boxw(names,W,V,[(g(q),n) for q,n in rules])
+    names,W=(heat if src in(303,305) and not warp else geo)(V,T,B,.012*max(H,.6),('jaw',) if b.get('nojaw',True) else ());g=lambda q:(lambda p:q(p[0]/sc,p[1]/sc+y0,p[2]/sc+z0));names,W=boxw(names,W,V,[(g(q),n) for q,n in rules])
+    if fur:V,T,TL,uv,N,W=pelt(V,T,TL,uv,N,W,H,sc,y0,z0,**fur)
     build(name,V,T,TL,uv,N,B,names,W,lambda R,B:qanims(R,B,L,H,kind),[f(e[1:],e[0]) for e in eyes],ecol,er*sc);print('OK',name,len(T))
 # ---------------- люди ----------------
 MM_=dict(Hips='hips',Spine02='spine',Spine01='chest',Spine='chest',neck='neck',Head='head',head_end='head',headfront='head',LeftShoulder='clav.L',LeftArm='armU.L',LeftForeArm='armL.L',LeftHand='hand.L',RightShoulder='clav.R',RightArm='armU.R',RightForeArm='armL.R',RightHand='hand.R',LeftUpLeg='legU.L',LeftLeg='legL.L',LeftFoot='foot.L',LeftToeBase='toe.L',RightUpLeg='legU.R',RightLeg='legL.R',RightFoot='foot.R',RightToeBase='toe.R')
@@ -175,12 +221,13 @@ JB.update({'clav.*':(.05,.03,.3),'armU.*':(.2,.04,.27),'armL.*':(.28,.04,.07),'h
 JD=dict(hips=(0,0,0),spine=(0,0,.06),chest=(0,.01,.17),neck=(0,0,.32),head=(0,-.02,.37),top=(0,-.03,.5))
 JD.update({'clav.*':(.03,.0,.31),'armU.*':(.125,.0,.29),'armL.*':(.185,.0,.17),'hand.*':(.27,-.07,.085),'fing.*':(.31,-.1,.05),'tip.*':(.34,-.12,.0),'legU.*':(.055,0,-.03),'legL.*':(.13,-.01,-.22),'foot.*':(.195,.02,-.44),'toe.*':(.215,-.06,-.485),'toee.*':(.23,-.1,-.49)})
 ALL=dict(
- wolf=lambda:quad('wolf',305,.8,LMK['wolf'],'dog',True,.1,gain=1.05),
- wolf2=lambda:quad('wolf2',305,.98,LMK['wolf'],'dog',True,.1,gain=1.8,sat=.4,eyes=[(-.047,-.425,.232),(.047,-.425,.232)],ecol='#6fd8ff',er=.009),
+ wolf=lambda:quad('wolf',305,.8,LMK['wolf'],'dog',True,.1,gain=1.05,fur=dict(n=5200,L=.075,w=.0075,sel=nohead,len_=MANE)),
+ wolf2=lambda:quad('wolf2',305,.98,LMK['wolf'],'dog',True,.1,gain=1.8,sat=.4,eyes=[(-.047,-.425,.232),(.047,-.425,.232)],ecol='#6fd8ff',er=.009,fur=dict(n=5200,L=.09,w=.009,sel=nohead,len_=MANE)),
+ fox=lambda:quad('fox',305,.40,LMK['wolf'],'dog',True,.1,gain=1.05,warp=fox_warp,paint=fox_paint,fur=dict(n=4200,L=.085,w=.009,sel=nohead,len_=lambda x,y,z:MANE(x,y,z)+.9*(y>.43))),
  boss1=lambda:quad('boss1',303,2.45,LMK['boss1'],'elk',True,.06,True,[(lambda x,y,z:(z>.17 and y<.12) or(y<-.33 and z>.0),'head')],gain=1.05),
- bear=lambda:quad('bear',306,1.05,LMK['bear'],'bear',ears=.12,gain=1.2),
- boar=lambda:quad('boar',307,.68,LMK['boar'],'boar',ears=.1,gain=1.25),
- deer=lambda:quad('deer',308,1.05,LMK['deer'],'deer',ears=.05,rules=[(lambda x,y,z:z>.27 and y<0,'head')],gain=1.05),
+ bear=lambda:quad('bear',306,1.12,LMK['bear'],'bear',ears=.12,gain=1.2,fur=dict(n=5000,L=.075,w=.0085,sel=lambda x,y,z:y>-.27 and z>-.2,len_=lambda x,y,z:1+.5*(z<0))),
+ boar=lambda:quad('boar',307,.68,LMK['boar'],'boar',ears=.1,gain=1.25,fur=dict(n=3600,L=.10,w=.0065,sel=lambda x,y,z:y>-.24 and z>-.06,len_=lambda x,y,z:.7+1.1*(z>.17))),
+ deer=lambda:quad('deer',308,1.38,LMK['deer'],'deer',ears=.05,rules=[(lambda x,y,z:z>.27 and y<0,'head')],gain=1.05),
  husk=lambda:biped('husk',304,1.8,'zombie',gain=.95),
  boss3=lambda:biped('boss3',301,4.2,'brute',arm=24,leg=.8,big=True,gain=1.0),
  boss5=lambda:biped('boss5',302,5.2,'brute',arm=20,leg=.75,big=True,gain=.95),

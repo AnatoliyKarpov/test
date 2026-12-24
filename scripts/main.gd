@@ -85,7 +85,7 @@ func _clear() -> VBoxContainer:
 	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 110; v.offset_right = 560; v.offset_top = 24; v.offset_bottom = -24; v.add_theme_constant_override("separation",8); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v); v.add_child(Th.lab("ТИШЬ",88,Color("f3e3c3"),true)); v.add_child(Th.lab("Остров слушает. Не молчи.",22,Color("b9ae99"))); v.add_child(HSeparator.new()); return v
 func _page_main() -> void:
 	var v := _clear()
-	if not Snd.ok: var no := Th.lab("Не найден файл sound.pck. Скачай второй архив и распакуй его рядом с Tish.exe, иначе звука не будет.",18,Color("ff9a7a")); no.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(no)
+	if not Snd.ok: var no := Th.lab("Не найден файл sound.pck. Скачай второй архив и распакуй его рядом с Tish.exe: в нём звук и модели, без него играть нельзя.",18,Color("ff9a7a")); no.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(no)
 	if msg != "": var m := Th.lab(msg,19,Color("ff9a7a")); m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(m)
 	var h := HBoxContainer.new(); v.add_child(h); var n := LineEdit.new(); n.text = Net.pname; n.max_length = 16; n.custom_minimum_size.x = 210; n.text_changed.connect(func(x): Net.pname = x.strip_edges() if x.strip_edges() != "" else "Гость"; save_cfg()); h.add_child(Th.lab("Имя  ",18)); h.add_child(n)
 	var cb := HBoxContainer.new(); v.add_child(cb); cb.add_child(Th.lab("Цвет  ",18))

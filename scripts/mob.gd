@@ -66,6 +66,7 @@ func _human() -> void:
 	elif type == "bandit_b": e[0] = G.b
 	else: e[0] = G.r[rn.randi()%4]; e[1] = G.l if rn.randf() < .45 and not DB.I[e[0]].has("two") else ("w_torch" if game.night() > .5 and not DB.I[e[0]].has("two") else "")
 	pl.set_eq(e); mdl = pl.mdl; mat = mdl.get_meta("mat"); pl.lamp.shadow_enabled = false
+var spd := 0.0
 const AN := ["idle","walk","run","graze"]
 
 func setup(g, i: int, t: String, p: Vector3) -> void:
@@ -85,13 +86,14 @@ func setup(g, i: int, t: String, p: Vector3) -> void:
 	mat.set_shader_parameter("rim_amt", .5 if type in ["echo","brute2","boss6"] else .25)
 func _play(a: String, sp := 1.0, bl := .15) -> void:
 	if hum_: anim = a; return
-	if ap.has_animation(a): anim = a; ap.play(a, bl, sp)
+	if ap.has_animation(a): anim = a; ap.play(a, bl, sp); if def.ai == "bird": Lib.wings(mdl,a in ["fly","glide"])
 func do_anim(a: String, dur: float) -> void:
 	if hum_:
 		var an: String = DB.I[pl.eqv[0]].get("an","swing") if pl.eqv[0] != "" else "swing"; var axe: bool = "axe" in pl.eqv[0] or "mace" in pl.eqv[0] or "club" in pl.eqv[0]; var k: String = {"attack1":{"stab":"sp1","heavy":"ga1","great":"gs1","dual":"du1"}.get(an,["ax1","ax2"][randi()%2] if axe else ["sw1","sw2"][randi()%2]),"slam":"ga1" if an in ["heavy","great"] else "ax3","cast":"bow","hurt":"hurt"}.get(a,"")
 		if a == "death": pl.pstate = 16; pl.ax.stop()
 		elif k != "": pl.ax.play(k,dur,true); if a in ["attack1","slam"]: pl.trail.start(dur*.22,dur*.7,Color(1,.9,.8))
 		anim = a; set_meta("al",dur); return
+	if a == "death": a = Lib.death_of(mdl,id); if def.ai == "bird": Lib.wings(mdl,false)
 	if ap.has_animation(a): anim = a; ap.play(a, .08, ap.get_animation(a).length/dur); set_meta("al", dur)
 func flash() -> void: var tw := create_tween(); tw.tween_method(func(v): mat.set_shader_parameter("flash", v), .9, 0.0, .18)
 func hurt(d: float, crit: bool, f: float, df := 0) -> void:
@@ -109,6 +111,7 @@ func _bar() -> void:
 func kill() -> void:
 	dead = true; frac = 0; if bar: bar.visible = false
 	if eye: eye.visible = false
+	if not hum_ and def.ai != "bird" and not def.has("fly") and not def.has("boss"): var gs := create_tween(); gs.tween_property(mdl,"quaternion",slope_q(game,position,yaw,def.r),.55)
 	set_meta("al", 99.0); do_anim("death", 1.0 if not def.has("boss") else 2.6)
 	if def.ai == "bird": var tb := create_tween(); tb.tween_property(self,"position:y",game.gy(position.x,position.z)+.05,maxf(.1,fly*.16)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); tb.tween_interval(1.4); tb.tween_callback(queue_free); return
 	if type in Life.CORP: get_tree().create_timer(1.3).timeout.connect(queue_free); return
@@ -126,7 +129,7 @@ func _process(d: float) -> void:
 	if Net.is_host(): ai(d)
 	else: position = position.lerp(tpos, minf(1,d*9)) if position.distance_to(tpos) < 12 else tpos; yaw = lerp_angle(yaw, tyaw, minf(1,d*10)); seen += d
 	if def.ai == "bird": fly = move_toward(fly,alt if st == "fly" else 0.0,d*(3.6 if st == "fly" else 2.6))
-	position.y = lerpf(position.y, maxf(game.gy(position.x,position.z), -.7 if not def.has("water") and def.ai != "bird" else .0)+fly, minf(1,d*12)); if not hum_: mdl.rotation.y = yaw
+	position.y = lerpf(position.y, maxf(game.gy(position.x,position.z), -.7 if not def.has("water") and def.ai != "bird" else .0)+fly, minf(1,d*12)); if not hum_: mdl.rotation.y = yaw; if def.ai != "bird" and not def.has("fly"): _lean(d)
 	var sp := Vector2(position.x-o.x, position.z-o.z).length()/maxf(d,.001); vel = vel.lerp((position-o)/maxf(d,.001), minf(1,d*8))
 	if hum_:
 		pl.vel = vel; pl.yaw = yaw; pl.fight_t = 1.0 if st in ["chase","wind"] else 0.0; pl.pstate = 4 if st == "graze" else (8 if st == "sleep" else 0); pl._animate(d); if get_meta("al",0.0) <= 0: anim = pl.anim
@@ -136,12 +139,13 @@ func _process(d: float) -> void:
 		ap.speed_scale = clampf(fs/maxf(.2,nat.get("walk",.5)),.5,2.2) if bw == "walk" else 1.0; mdl.rotation.z = lerpf(mdl.rotation.z,clampf(-angle_difference(get_meta("py",yaw),yaw)/maxf(d,.001)*.22,-.6,.6) if st == "fly" else 0.0,minf(1,d*4)); set_meta("py",yaw)
 	elif get_meta("al",0.0) <= 0:
 		var hs := Vector2(vel.x,vel.z).length(); var w := "idle"; var tr: bool = ap.has_animation("trot"); var wl: float = maxf(def.walk*1.35,1.5); var md: float = lerpf(def.walk,def.run,.62)
-		if hs > .22: w = "walk" if hs < wl else ("trot" if tr and hs < md else "run")
+		if st == "stalk" and hs > .15 and hs < 3.0 and ap.has_animation("stalk"): w = "stalk"
+		elif hs > .22: w = "walk" if hs < wl else ("trot" if tr and hs < md else "run")
 		elif st == "sleep" and ap.has_animation("sleep"): w = "sleep"
 		elif st in ["graze","eat"] and ap.has_animation("graze"): w = "graze"
 		if anim != w and (w in ["idle","sleep","graze"] or anim in ["idle","sleep","graze"] or get_meta("aw",0.0) <= 0): _play(w, 1.0, .22 if w != "sleep" else .7); set_meta("aw",.25)
 		set_meta("aw",get_meta("aw",0.0)-d)
-		if anim in ["walk","trot","run"]: var nt: float = nat.get(anim,hs)*mdl.scale.x; ap.speed_scale = clampf(hs/maxf(.2,nt), .45, 1.9)
+		if anim in ["walk","trot","run","stalk"]: var nt: float = nat.get(anim,hs)*mdl.scale.x; ap.speed_scale = clampf(hs/maxf(.2,nt), .45, 1.9)
 		else: ap.speed_scale = 1.0
 	else: ap.speed_scale = 1.0
 	if sp > .3 and not def.has("fly") and def.ai != "bird": # следы зверя
@@ -157,6 +161,10 @@ func _process(d: float) -> void:
 	if def.has("boss") and sp > .5: set_meta("ft", get_meta("ft",0.0)+sp*d); if get_meta("ft") > 3.4: set_meta("ft",0.0); Snd.play("slam", position, -12, .2, 45); game.cam_shake(position, .1)
 
 # ================= ИИ =================
+func _lean(d: float) -> void: # тело ложится по склону и кренится в повороте
+	var L: float = clampf(def.r*.8,.3,1.4); var f := Vector3(sin(yaw),0,cos(yaw)); var dy: float = game.gy(position.x+f.x*L,position.z+f.z*L)-game.gy(position.x-f.x*L,position.z-f.z*L)
+	var w := angle_difference(get_meta("ly",yaw),yaw)/maxf(d,.001); set_meta("ly",yaw); var k := clampf(Vector2(vel.x,vel.z).length()/7.0,0,1)
+	mdl.rotation.x = lerp_angle(mdl.rotation.x,clampf(-atan2(dy,L*2),-.55,.55),minf(1,d*7)); mdl.rotation.z = lerpf(mdl.rotation.z,clampf(-w*.09*k,-.24,.24),minf(1,d*6))
 func _near() -> Array:
 	var b := 0; var bd := 1e9
 	for k in game.players:
@@ -182,7 +190,9 @@ func ai(d: float) -> void:
 	panic = maxf(0,panic-d); var n := _near(); var t: int = n[0]; var dist: float = n[1]; var P = game.players.get(t); tgt = t
 	if P == null or dist > 95: aware = 0; _calm(d); return
 	if game.fire.near(position,3.2) and st != "chase": var fv: Vector3 = position-game.fire.near_pos(position); fv.y = 0; _move(fv.normalized(),def.run,d); return
-	var bs: bool = def.has("boss"); _look(P, dist, d)
+	var bs: bool = def.has("boss"); var wf: bool = type in Pack.W
+	if wf and Pack.retreat(self,d,P): return
+	_look(P, dist, d)
 	if def.ai == "flee":
 		if aware >= 1 or enr > 0 or panic > 0:
 			if st != "flee": st = "flee"; for k in game.mobs: var m = game.mobs[k]; if m.type == type and not m.dead and m.position.distance_to(position) < 15: m.panic = maxf(m.panic,3.5)
@@ -194,7 +204,10 @@ func ai(d: float) -> void:
 		if aware > .4: st = "look"; yaw = lerp_angle(yaw, atan2(lastp.x-position.x,lastp.z-position.z), d*4); return
 		_calm(d); return
 	if not bs and enr <= 0:
-		if st == "chase" and aware < .3: st = "idle"; aware = 0; goal = home; stt = 5
+		if st == "chase" and aware < .3:
+			st = "idle"; aware = 0; goal = home; stt = 5
+			if wf:
+				set_meta("ct",0.0); if randf() < .4 and Pack.mates(self)[0] == self: Pack.howl(self,-5)
 		elif st != "chase" and aware < 1:
 			if aware > .4: # насторожился: смотрит, потом идёт проверить
 				if st != "look": st = "look"; stt = 0
@@ -214,6 +227,7 @@ func ai(d: float) -> void:
 	# огонь отпугивает Тихих
 	if type == "husk" and game.near_fire(P.position, 4.5) and dist < 9 and enr <= 0: _move(-u.rotated(Vector3.UP,.7), def.walk*1.6, d); return
 	if def.has("boss"): _boss(d, P, u, dist, face, ad); return
+	if wf: Pack.fight(self,d,P,u,dist,face,ad); return
 	var want: float = def.reach*.75+def.r*.4
 	if def.ai == "range":
 		var rg: float = def.rng
@@ -277,9 +291,11 @@ func _eye(d: float) -> void:
 	else: eye.text = "?"; eye.modulate = Color(1,.95-.35*aware,.75-.55*aware,clampf(aware*1.8,.25,1)); eye.scale = Vector3.ONE*(.7+.4*aware)
 # обычная жизнь: сон, стадо, охота
 func _calm(d: float) -> void:
+	if type in Pack.W and Pack.rest(self,d): return
 	if st == "eat": stt -= 0.0; if stt <= 0: st = "idle"; stt = 3; hunger = randf_range(120,260)
 	if st == "eat": return
-	if st == "hunt": _hunt(d); return
+	if st in ["hunt","stalk"]: _hunt(d); return
+	if type in Pack.W and prey != null: _hunt(d); return
 	if type in ["deer","hare","boar","bear","wolf","wolf2"] and (game.night() > .6) == (not type in ["wolf","wolf2"]) and not game.hush_on and enr <= 0 and not (type in ["wolf","wolf2"] and game.night() > .2) and ap.has_animation("sleep"):
 		if position.distance_to(home) > 9: _wander(d); return
 		if st != "sleep": stt = randf_range(1,6) if get_meta("sl",0) == 0 else stt; set_meta("sl",1); if stt <= .1: st = "sleep"
@@ -291,9 +307,11 @@ func _calm(d: float) -> void:
 		if hunger < 0:
 			hunger = 9; var bd := 30.0
 			for k in game.mobs: var m = game.mobs[k]; if m.type in HUNT[type] and m.fly < .3 and not m.dead and m.position.distance_to(position) < bd: bd = m.position.distance_to(position); prey = m; st = "hunt"; stt = 16
-			if st == "hunt" and type != "fox": Net.all("snd",["howl",position.x,position.z,-4,70])
+			if st == "hunt" and type in Pack.W: set_meta("hp",0); set_meta("ht",0.0); set_meta("food",null); for q in Pack.mates(self): q.prey = prey; q.st = "stalk"; q.set_meta("hp",0); q.set_meta("ht",0.0); q.set_meta("food",null)
+	if type in Pack.W and Pack.roam(self,d): return
 	_wander(d)
 func _hunt(d: float) -> void:
+	if type in Pack.W: Pack.hunt(self,d); return
 	if prey == null or not is_instance_valid(prey) or prey.dead or prey.fly > .4 or stt <= 0: st = "idle"; hunger = 40; prey = null; goal = home; return
 	var v: Vector3 = prey.position-position; v.y = 0; var l := v.length(); prey.panic = maxf(prey.panic,2.0); prey.prey = self
 	if l < 1.5:
@@ -313,6 +331,8 @@ func _wander(d: float) -> void:
 	_move(v.normalized(), def.walk if position.distance_to(home) < 20 else def.run*.7, d)
 func _move(u: Vector3, sp: float, d: float) -> void:
 	if held_t > 0: return
+	if not hum_ and not def.has("boss") and not def.has("fly") and def.ai != "bird": # живое тело: разгон, инерция, поворот по дуге
+		spd = move_toward(minf(spd,Vector2(vel.x,vel.z).length()+3.0),sp*(1.0-get_meta("lame",0.0)),d*(9.0+sp)); sp = spd; yaw = lerp_angle(yaw,atan2(u.x,u.z),minf(1,d*(5.5 if sp > 3 else 7.0))); if sp > 2.4: u = (u*.35+Vector3(sin(yaw),0,cos(yaw))*.65).normalized() if absf(angle_difference(yaw,atan2(u.x,u.z))) < 1.9 else Vector3(sin(yaw),0,cos(yaw))
 	if hum_ and game.world.gy_deep(position+u*1.2): u = u.rotated(Vector3.UP,1.2 if id%2 else -1.2)
 	var np: Vector3 = game.world.climb(position,position+u*sp*d) if not def.has("fly") else position+u*sp*d; if st in ["walk"] and np.distance_to(position) < sp*d*.3: st = "idle"
 	var h0: float = game.gy(position.x,position.z); var q: Vector3 = game.world.push(np, def.r*.8); var b: Vector3 = game.push_builds(q, def.r*.8)
@@ -323,7 +343,7 @@ func _move(u: Vector3, sp: float, d: float) -> void:
 	var h1: float = game.gy(b.x,b.z)
 	if h1 < -.95 and h1 < h0 and not def.has("fly"): b = position; goal = home
 	b = game.world.cave_clip(position,b); position.x = b.x; position.z = b.z
-	yaw = lerp_angle(yaw, atan2(u.x,u.z), minf(1,d*7))
+	if hum_ or def.has("boss") or def.has("fly") or def.ai == "bird": yaw = lerp_angle(yaw, atan2(u.x,u.z), minf(1,d*7))
 
 func _boss(d: float, P, u: Vector3, dist: float, face: float, ad: float) -> void:
 	var f := hp/mhp; var np: int = def.pat.size(); var ph := mini(np-1, int((1-f)*np))
@@ -401,3 +421,6 @@ func _bird(d: float) -> void:
 		var v := goal-position; v.y = 0
 		if v.length() < .2 or (def.has("water") != (game.world.h(goal.x,goal.z) < -.05) and not type in ["b_gull"]): st = "idle"; return
 		position += v.normalized()*def.walk*d; yaw = lerp_angle(yaw,atan2(v.x,v.z),minf(1,d*8))
+
+static func slope_q(g, p: Vector3, y: float, r: float) -> Quaternion: # тело лежит на склоне, а не висит над ним
+	var L := clampf(r*.8,.3,1.4); var n := Vector3(g.gy(p.x-L,p.z)-g.gy(p.x+L,p.z),L*2,g.gy(p.x,p.z-L)-g.gy(p.x,p.z+L)).normalized(); return Quaternion(Vector3.UP,n)*Quaternion(Vector3.UP,y)

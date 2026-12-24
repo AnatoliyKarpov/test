@@ -6,6 +6,8 @@ var is_me := false
 var mdl: Node3D
 var ax: Animx
 var skel: Skeleton3D
+var cloth: SpringBoneSimulator3D
+var grip: Grip
 var hand := {}
 var eqv := ["","","","","",""]   # рука, левая, шлем, тело, ноги, оберег
 var anim := "idle"
@@ -127,14 +129,28 @@ const ESLOT := {"ah":32,"ab":33,"al":34,"t":35}
 
 func setup(g, id: int, inf: Dictionary) -> void:
 	game = g; pid = id; info = inf; mdl = Lib.actor("player"); add_child(mdl); ax = Animx.new(); add_child(ax); ax.setup(mdl.get_meta("ap"), mdl); ax.foot.connect(_foot); skel = mdl.find_children("*","Skeleton3D",true,false)[0]
-	var t := ShaderMaterial.new(); t.shader = load("res://shaders/vc.gdshader"); t.set_shader_parameter("tint", info.col); var tn: MeshInstance3D = mdl.find_child("tunic",true,false); tn.set_surface_override_material(0, t)
+	var t := ShaderMaterial.new(); t.shader = load("res://shaders/vc.gdshader"); t.set_shader_parameter("tint", info.col); t.set_shader_parameter("tint_white", 1.0); var tn: MeshInstance3D = mdl.find_child("tunic",true,false); tn.set_surface_override_material(0, t)
 	trail = Trail.new(); trail.p = self; game.add_child.call_deferred(trail)
 	for b in ["hand.R","hand.L","armL.L","chest"]:
 		var a := BoneAttachment3D.new(); var bn: String = b if skel.find_bone(b) >= 0 else b.replace(".","_"); a.bone_name = bn; skel.add_child(a); hand[b] = a
 	label = Label3D.new(); label.text = info.name; label.position.y = 2.25; label.billboard = BaseMaterial3D.BILLBOARD_ENABLED; label.font_size = 36; label.pixel_size = .007; label.outline_size = 9; label.modulate = info.col.lightened(.45); label.no_depth_test = true; add_child(label)
 	lamp = OmniLight3D.new(); lamp.position = Vector3(0,1.9,.5); lamp.visible = false; lamp.shadow_enabled = false; lamp.omni_attenuation = 1.2; lamp.light_volumetric_fog_energy = 1.3; add_child(lamp); lamp.add_to_group("fire")
 	if is_me: label.visible = false; inv.resize(36); pant = AudioStreamPlayer.new(); pant.stream = Snd.st("sfx/breath",true); pant.bus = "Sfx"; pant.volume_db = -60; add_child(pant); var al := AudioListener3D.new(); al.position.y = 1.6; add_child(al); al.make_current()
-	_vis()
+	_cloth(); _vis()
+func _bn(b: String) -> String: return b if skel.find_bone(b) >= 0 else b.replace(".","_")
+func _cloth() -> void: # подол и плащ живут по-настоящему: инерция, вес, ветер, не проходят сквозь ноги
+	var sb := SpringBoneSimulator3D.new(); var C := []; for i in 8: C.append(["sk%da" % i,"sk%db" % i,.9,.42,1.4,.03])
+	for i in 3: C.append(["cp%da" % i,"cp%dd" % i,.55,.30,2.2,.035])
+	if skel.find_bone("cp0d") < 0: sb.free(); return
+	sb.setting_count = C.size()
+	for i in C.size():
+		var c: Array = C[i]; sb.set_root_bone_name(i,c[0]); sb.set_end_bone_name(i,c[1]); sb.set_extend_end_bone(i,true); sb.set_end_bone_length(i,.17 if i < 8 else .27); sb.set_end_bone_direction(i,SkeletonModifier3D.BONE_DIRECTION_FROM_PARENT)
+		sb.set_stiffness(i,c[2]); sb.set_drag(i,c[3]); sb.set_gravity(i,c[4]); sb.set_radius(i,c[5]); sb.set_enable_all_child_collisions(i,true)
+	grip = Grip.new(); skel.add_child(grip); grip.build(skel); skel.add_child(sb); cloth = sb
+	for a in ["L","R"]:
+		for q in [["legU.",.088,.46],["legL.",.066,.44]]: var k := SpringBoneCollisionCapsule3D.new(); sb.add_child(k); k.bone_name = _bn(q[0]+a); k.radius = q[1]; k.height = q[2]; k.position_offset = Vector3(0,.20,0)
+	var hp_ := SpringBoneCollisionCapsule3D.new(); sb.add_child(hp_); hp_.bone_name = "hips"; hp_.radius = .165; hp_.height = .5; hp_.position_offset = Vector3(0,-.03,0)
+	var b := SpringBoneCollisionCapsule3D.new(); sb.add_child(b); b.bone_name = "chest"; b.radius = .125; b.height = .42; b.position_offset = Vector3(0,.05,0)
 func _exit_tree() -> void: if is_instance_valid(trail): trail.queue_free()
 
 func _held(slot: String, id: String, bone: String, b: Basis, off := Vector3.ZERO) -> void:
@@ -142,23 +158,26 @@ func _held(slot: String, id: String, bone: String, b: Basis, off := Vector3.ZERO
 	for c in a.get_children(): if c.name.begins_with(slot): c.name = "x"; c.queue_free()
 	if id == "": return
 	var m := Lib.inst(DB.I[id].m, "low"); m.name = slot; var r := skel.get_bone_global_rest(skel.find_bone(a.bone_name)); a.add_child(m)
-	m.transform = r.affine_inverse()*Transform3D(b, r.origin+off)
+	var pm := Vector3.ZERO; if bone.begins_with("hand"): var sd := bone.right(1); pm = (skel.get_bone_global_rest(skel.find_bone(_bn("fing."+sd))).origin-r.origin)*.80+Vector3(-.026 if sd == "L" else .026,0,.004)
+	m.transform = r.affine_inverse()*Transform3D(b, r.origin+off+pm)
 func _vis() -> void:
 	var fw := Basis(Vector3.RIGHT, deg_to_rad(68)); var r: String = eqv[0]; var l: String = eqv[1]
 	if DB.I.has(r) and DB.I[r].t == "bow" and not DB.I[r].has("xb"): _held("r","","hand.R",fw); _held("b",r,"hand.L",Basis(Vector3.RIGHT,deg_to_rad(90)))
 	else: _held("b","","hand.L",fw); _held("r",r,"hand.R",fw)
 	if r.begins_with("w_dual") or r == "u_fang": _held("m",r,"hand.L",fw)
 	else: _held("m","","hand.L",fw)
-	if l.begins_with("w_shield"): _held("l","","hand.L",fw); _held("s",l,"armL.L",Basis(Vector3.UP,deg_to_rad(65)),Vector3(.1,-.12,.03))
+	if l.begins_with("w_shield"): _held("l","","hand.L",fw); _held("s",l,"armL.L",Basis(Vector3.UP,deg_to_rad(65)),Vector3(.165,-.13,.03))
 	else: _held("s","","armL.L",fw); _held("l",l,"hand.L",Basis(Vector3.RIGHT,deg_to_rad(40)))
 	var V := [0,0,0]
 	for k in 3: V[k] = int(DB.I[eqv[2+k]].vis) if eqv[2+k] != "" else 0
 	for k in 3:
 		for i in range(1,6): var q: Node = mdl.find_child("%s%d" % ["hbl"[k],i],true,false); if q: q.visible = i == V[k]
-	mdl.find_child("hair",true,false).visible = V[0] == 0; mdl.find_child("tunic",true,false).visible = V[1] in [0,1]; var cp: Node = mdl.find_child("cape",true,false); if cp: cp.visible = eqv[5] == "t_cape"
+	mdl.find_child("hair",true,false).visible = V[0] == 0; mdl.find_child("beard",true,false).visible = V[0] != 4; mdl.find_child("wraps",true,false).visible = V[2] == 0; mdl.find_child("tunic",true,false).visible = V[1] in [0,1]; var cp: Node = mdl.find_child("cape",true,false); if cp: cp.visible = eqv[5] == "t_cape"
 	var lum: float = DB.I[l].lum if l != "" and DB.I[l].t == "light" else 0.0
 	lamp.visible = lum > 0; lamp.omni_range = lum; lamp.light_energy = 2.6; lamp.light_color = Color("ffa85a") if l == "w_torch" else Color("e6ffd0"); lamp.shadow_enabled = is_me and lum > 0
-func set_eq(e: Array) -> void: eqv = e; _vis()
+func _grips() -> void:
+	if grip: grip.on = {"R":hand["hand.R"].get_children().any(func(c): return c.name.begins_with("r")),"L":hand["hand.L"].get_children().any(func(c): return String(c.name).left(1) in ["b","m","l"]) or eqv[1].begins_with("w_shield")}
+func set_eq(e: Array) -> void: eqv = e; _vis(); _grips()
 func flash() -> void:
 	var m: ShaderMaterial = mdl.get_meta("mat"); var tw := create_tween(); tw.tween_method(func(v): m.set_shader_parameter("flash", v), .8, 0.0, .25)
 
@@ -286,12 +305,14 @@ func hurt_item(s, n: int) -> void:
 		s.e = false
 		upd_eq(); if DB.I[s.id].slot == "r": draw = 0
 	game.ui.dirty = true
-func use_kit(i: int) -> void:
-	var b = null
-	for s in inv: if s and DB.mdur(s) > 0 and DB.dur(s) < DB.mdur(s) and (s.get("e",false) or DB.dur(s) <= 0): if b == null or float(DB.dur(s))/DB.mdur(s) < float(DB.dur(b))/DB.mdur(b): b = s
-	if b == null: game.ui.toast("Чинить нечего."); return
-	b["d"] = mini(DB.mdur(b), DB.dur(b)+int(DB.mdur(b)*.5)); inv[i].n -= 1; if inv[i].n <= 0: inv[i] = null
-	Snd.play("repair", position); _act("build", .9); game.ui.toast("%s: починено" % DB.nm(b.id), "skill"); game.ui.dirty = true
+func use_kit(i: int) -> void: game.ui.soc.fix(i)
+func kit_fix(k: int, i: int) -> bool: # набор чинит ту вещь, которую выбрали
+	var b = inv[i]; if inv[k] == null or b == null or DB.mdur(b) <= 0 or DB.dur(b) >= DB.mdur(b): return false
+	b["d"] = mini(DB.mdur(b), DB.dur(b)+int(DB.mdur(b)*.5)); inv[k].n -= 1; if inv[k].n <= 0: inv[k] = null
+	Snd.play("repair", position); _act("build", .9); game.ui.toast("%s: починено" % DB.nm(b.id), "skill"); upd_eq(); game.ui.dirty = true; return true
+func emote(a: String, t: float) -> void: # жест не держит на месте: пошёл дальше, и он прервался
+	if lock > 0 or roll_t > 0 or dead_t > 0 or boat != 0: return
+	var w: bool = a in Animx.WHOLE and vel.length() < .6; ax.play(a,t,w); idle_t = 0; fight_t = 0; send(ANIMS.find(a),t)
 func eat(i: int) -> void:
 	var s: Dictionary = inv[i]; var d: Dictionary = DB.I[s.id]
 	for f in foods:
@@ -343,7 +364,7 @@ func xp(k: String, v: float) -> void:
 
 # ================= бой =================
 func _act(a: String, t: float, sp := 0.0) -> void:
-	lock = t; ax.play(a, t*1.15, a in ["roll","gather","cheer"]); idle_t = 0; send(ANIMS.find(a), t*1.15)
+	lock = t; ax.play(a, t*1.15, a in Animx.WHOLE); idle_t = 0; send(ANIMS.find(a), t*1.15)
 func rw_t() -> String: return eqd("r").get("t","")
 func attack() -> void:
 	if lock > 0 or roll_t > 0: 
@@ -625,6 +646,7 @@ func _process(d: float) -> void:
 func _animate(d: float) -> void:
 	var dead := dead_t > 0 or pstate & 16; var hs := Vector2(vel.x,vel.z).length(); var f := Vector3(sin(yaw),0,cos(yaw)); var fwd := vel.dot(f); var side := vel.dot(Vector3(f.z,0,-f.x)); var want := "idle"; var sp := 1.0; var aim_ := (pstate & 3) != 0
 	idle_t += d
+	if ax.full and ax.act_t > 0 and hs > .7 and (ax.act.begins_with("em_") or ax.act == "cheer"): ax.stop()
 	if dead: want = "death"
 	elif pstate & 8: want = "sleep"
 	elif pstate & 4: want = "sit"

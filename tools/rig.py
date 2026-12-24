@@ -234,9 +234,9 @@ def human_anims(R,B,style='man',name=None):
     for nm,s,o in(('pu1','R','L'),('pu2','L','R')):a,b=pn(s,o);hit(nm,.42,a,b,b,W0,st(-.09,-.12,6,.14),.3,.46,.6)
     # щит закрывает корпус: предплечье лежит поперёк груди, плоскость щита смотрит вперёд, герой глядит поверх края
     def guard(P,up=0.,fwd=0.,tilt=-9,yaw=0.):
-        P=add(relax,P);Q=dict(P);R0=fk(B,Q)['clav.L'][0];Q=setw(B,Q,'armU.L',rz(-14+yaw)@rx(-58-up)@ry(-16));W=rz(yaw)@rx(tilt)@ry(98)@rz(-65);Q=setw(B,Q,'armL.L',W);Q=setw(B,Q,'hand.L',W);Q['fing.L']=(0,48,0)
+        P=add(relax,P);Q=dict(P);R0=fk(B,Q)['clav.L'][0];Q=setw(B,Q,'armU.L',rz(-14+yaw)@rx(-66-up)@ry(-16));W=rz(yaw)@rx(tilt)@ry(98)@rz(-65);Q=setw(B,Q,'armL.L',W);Q=setw(B,Q,'hand.L',W);Q['fing.L']=(0,48,0)
         return Q
-    bl={'spine':(9,0,10),'chest':(9,0,16),'neck':(2,0,-10),'head':(-14,0,-16),'clav.L':(0,-4,10),'armU.R':(26,22,0),'armL.R':(-96,0,0),'hand.R':(-6,0,0),'fing.R':(0,-42,0)}
+    bl={'spine':(4,0,10),'chest':(2,0,16),'neck':(-2,0,-10),'head':(-3,0,-16),'clav.L':(0,-4,10),'armU.R':(26,22,0),'armL.R':(-96,0,0),'hand.R':(-6,0,0),'fing.R':(0,-42,0)}
     B0=st(-.115,.01,6,.05,-.04)
     R.anim('block',1.6,lambda t:guard(add(B0,{'hips':(0,0,0,0,0,-.004*k*S(t))},bl,breath(t,.8)),1.2*S(t,.1)))
     bh=lambda t:seq(t,[(0,add(B0,bl)),(.22,add(st(-.15,.10,-1,.05,-.06),bl,{'spine':(-9,0,3),'chest':(-11,0,5),'head':(9,0,0),'armU.R':(8,6,0)}),'o'),(1,add(B0,bl))])
@@ -296,6 +296,22 @@ def human_anims(R,B,style='man',name=None):
     R.anim('roll',.6,rollf,keys=[i/24 for i in range(25)])
     low=legs(.03*k,-.5*k,14,(.18*k,0,0),(-.2*k,.09*k,58));lw=add(low,{'spine':(22,0,0),'chest':(16,0,0),'neck':(-6,0,0),'head':(-10,0,0)})
     K('gather',.75,[(0,{}),(.34,add(lw,{'armU.L':(-50,8,0),'armU.R':(-74,-6,0),'armL.L':(-30,0,0),'armL.R':(-14,0,0),'fing.R':(0,20,0)})),(.52,add(lw,{'spine':(3,0,0),'armU.L':(-54,8,0),'armU.R':(-66,-6,0),'armL.L':(-24,0,0),'armL.R':(-30,0,0),'fing.R':(0,-50,0)})),(.66,add(lw,{'spine':(-6,0,-6),'armU.R':(-30,0,0),'armL.R':(-80,0,0),'fing.R':(0,-50,0)})),(1,{})],.02)
+    # ---------- жесты ----------
+    ev=lambda t,a=.16,b=.2:sm(max(0,min(1,t/a)))*sm(max(0,min(1,(1-t)/b)))
+    LS=legs(0,-.008*k,0,(.03*k,0,0),(-.03*k,0,0))
+    def em(nm,L_,f,a=.16,b=.2):R.anim(nm,L_,lambda t:add(relax,LS,scl(f(t),ev(t,a,b))))
+    em('em_wave',1.7,lambda t:{'chest':(-4,-3,6),'neck':(0,4,-2),'head':(-6,6,-4),'clav.R':(0,14,0),'armU.R':(-152,34,0),'armL.R':(-34,22*S(3*t),0),'hand.R':(0,16*S(3*t,-.08),0),'fing.R':(0,14,0),'armU.L':(4,-6,0)})
+    em('em_point',1.4,lambda t:{'chest':(4,0,16),'spine':(2,0,6),'neck':(0,0,-8),'head':(-4,0,-12),'clav.R':(0,4,8),'armU.R':(-88-3*S(2*t),-4,4),'armL.R':(12,0,0),'hand.R':(4,0,0),'fing.R':(0,-24,0),'armU.L':(10,-8,0)},.14,.24)
+    em('em_bow',1.7,lambda t:{'hips':(6,0,0,0,.05*k,0),'legU.L':(-6,0,0),'legU.R':(-6,0,0),'spine':(20,0,0),'chest':(22,0,0),'neck':(10,0,0),'head':(12,0,0),'armU.R':(-34,-26,20),'armL.R':(-92,0,0),'fing.R':(0,-10,0),'armU.L':(14,-10,0)},.34,.36)
+    em('em_nod',1.,lambda t:{'neck':(5+7*S(2*t,-.2),0,0),'head':(4+13*S(2*t,-.24),0,0),'chest':(2,0,0)})
+    em('em_no',1.2,lambda t:{'neck':(2,0,12*S(2*t)),'head':(3,3,26*S(2*t,-.05)),'chest':(0,0,-4*S(2*t)),'armU.R':(-28,20,0),'armL.R':(-66,20*S(2*t),0),'fing.R':(0,10,0)})
+    em('em_laugh',2.,lambda t:{'hips':(0,0,0,0,0,.010*k*abs(S(5*t))),'spine':(8+3*abs(S(5*t)),0,0),'chest':(4+8*abs(S(5*t,-.03)),0,3*S(t)),'neck':(-12,0,0),'head':(-16+9*abs(S(5*t,-.06)),5*S(t),0),'jaw':(18+8*abs(S(5*t)),0,0),'armU.L':(-30,10,0),'armL.L':(-86,0,0),'armU.R':(-30,-10,0),'armL.R':(-86,0,0),'clav.L':(0,-5*abs(S(5*t)),0),'clav.R':(0,5*abs(S(5*t)),0)})
+    em('em_call',1.5,lambda t:{'chest':(2,0,-10),'neck':(0,0,6),'head':(-6,0,10),'clav.R':(0,10,0),'armU.R':(-62+22*S(2*t),44,0),'armL.R':(-52-46*max(0,S(2*t,-.1)),0,0),'hand.R':(-14-22*S(2*t,-.16),0,0),'fing.R':(0,-14-14*S(2*t,-.2),0),'armU.L':(6,-6,0)})
+    em('em_clap',1.8,lambda t:(lambda c:{'chest':(6,0,0),'head':(-8,0,3*S(t)),'armU.L':(-52,14+14*c,0),'armU.R':(-52,-14-14*c,0),'armL.L':(-62,0,-26*c),'armL.R':(-62,0,26*c),'fing.L':(0,-10,0),'fing.R':(0,10,0)})(.5+.5*S(6*t)))
+    def dnc(t):
+        u=S(4*t);h=abs(S(4*t));q=legs(0,(-.05+.045*h)*k,3,(.03*k,.10*k*max(0,u),18*max(0,u)),(-.03*k,.10*k*max(0,-u),18*max(0,-u)),.045*k*S(4*t,.0));e=ev(t,.08,.1);sp_=360*sm(max(0,min(1,(t-.42)/.2)))
+        return add(relax,scl(q,e),scl({'spine':(4,-7*u,8*u),'chest':(-4,8*u,-12*u),'neck':(0,-6*u,4*u),'head':(-6,7*u,5*S(2*t)),'armU.L':(-40,-74-16*u,0),'armU.R':(-40,74-16*u,0),'armL.L':(-84-22*S(4*t,.1),0,0),'armL.R':(-84+22*S(4*t,.1),0,0),'hand.L':(-16*u,0,0),'hand.R':(16*u,0,0),'fing.L':(0,20,0),'fing.R':(0,-20,0)},e),{'hips':(0,0,-sp_)})
+    R.anim('em_dance',4.8,dnc)
     K('build',.5,[(0,{}),(.34,add(st(-.03),{'chest':(-6,0,-16),'head':(4,0,14),'armU.R':(-120,14,0),'armL.R':(-80,0,0),'hand.R':(-24,0,0),'armU.L':(-54,0,0),'armL.L':(-40,0,0)}),'o'),(.52,add(st(-.08,-.03,6),{'spine':(10,0,4),'chest':(14,0,8),'head':(-10,0,-4),'armU.R':(-70,-2,0),'armL.R':(-22,0,0),'hand.R':(20,0,0),'armU.L':(-56,0,0),'armL.L':(-34,0,0)}),'i'),(1,{})],.015)
     mouth={'armU.R':(-54,-20,0),'armL.R':(-122,0,0),'hand.R':(-10,0,0),'fing.R':(0,-44,0),'neck':(4,0,0)}
     K('eat',1.1,[(0,{}),(.2,add(mouth,{'head':(6,0,0),'jaw':(16,0,0)})),(.34,add(mouth,{'head':(10,0,0),'armU.R':(4,0,0)})),(.5,add(mouth,{'head':(4,0,0),'jaw':(14,0,0)})),(.64,add(mouth,{'head':(10,0,0),'armU.R':(4,0,0)})),(.8,add(mouth,{'head':(5,0,0),'jaw':(8,0,0),'armU.R':(12,0,0),'armL.R':(24,0,0)})),(1,{})]);K('drink',1.2,[(0,{}),(.24,add(mouth,{'head':(-6,0,0)})),(.44,add(mouth,{'head':(-26,0,0),'neck':(-10,0,0),'chest':(-8,0,0),'armU.R':(-22,0,0),'hand.R':(-34,0,0)})),(.72,add(mouth,{'head':(-30,0,0),'neck':(-10,0,0),'chest':(-9,0,0),'armU.R':(-26,0,0),'hand.R':(-40,0,0)})),(1,{})])
@@ -321,6 +337,7 @@ def qbones(L,H,o):
         hp=np.array([X*.9,by*.82,hz*.88]);kn=np.array([X*1.05,by*.82-.13*H*b,hz*.52]);hk=np.array([X,by*.82+.13*H*b,H*.27]);pw=np.array([X,by*.82+.04*H,H*.03]);B['b%sU'%s]=('body',tuple(hp),tuple(kn));B['b%sL'%s]=('b%sU'%s,tuple(kn),tuple(hk));B['b%sF'%s]=('b%sL'%s,tuple(hk),tuple(pw))
     return B
 def qanims(R,B,L,H,kind='dog'):
+    hop=kind=='hop'
     LG={n:Leg(B,n,(n+'U',n+'L'),-1 if n[0]=='f' else 1) for n in('fL','fR','bL','bR')};pc=np.array(B['body'][1])[1:];foot={n:(np.array(B[n+'F'][1])[1:],np.array(B[n+'F'][2])[1:]) for n in LG};heavy=kind in('bear','boar','elk')
     chain=('body','spine','chest')
     def solve(P,T):
@@ -336,7 +353,10 @@ def qanims(R,B,L,H,kind='dog'):
         return q
     tail=lambda t,a,ph=0:{'tail%d'%i:(0,0,a*S(t,ph-.12*i)) for i in(1,2,3)}
     ear=lambda t:{'earL':(0,0,14*max(0,S(3*t))**8*1.),'earR':(0,0,-14*max(0,S(3*t,.35))**8)}
-    R.anim('idle',3.4,lambda t:add(solve({'body':(0,0,.6*S(t),.006*S(t),0,.004*H*S(t)),'spine':(.8*S(t,.05),0,0),'chest':(-.6*S(t,.05),0,0)},{}),{'neck':(2*S(t,.1),0,6*S(t,.3)),'neck2':(0,0,4*S(t,.25)),'head':(2*S(t,.2),2*S(t,.4),6*S(t,.35)),'jaw':(3+3*S(3*t),0,0) if kind=='dog' else (1.5,0,0)},tail(t,9),ear(t)))
+    def idl(t):
+        look=seq(t,[(0,{}),(.10,{}),(.17,{'neck':(-4,0,16),'neck2':(-3,0,12),'head':(-2,5,16),'earL':(0,0,10),'earR':(0,0,-4)},'o'),(.36,{'neck':(-4,0,17),'neck2':(-3,0,12),'head':(-1,5,17)}),(.45,{'neck':(2,0,-4),'head':(4,0,-2)}),(.52,{'neck':(-3,0,-16),'neck2':(-4,0,-10),'head':(-3,-5,-15),'earL':(0,0,4),'earR':(0,0,-12)},'o'),(.68,{'neck':(-3,0,-15),'neck2':(-4,0,-10),'head':(-2,-5,-14)}),(.78,{'neck':(12,0,-2),'neck2':(6,0,0),'head':(10,0,0)}),(.9,{'neck':(13,0,3),'neck2':(6,0,2),'head':(11+2*S(9*t),0,2)}),(1,{})])
+        w=S(t,.05);br=S(4*t);return add(solve({'body':(0,1.1*w,.8*w,.016*H*w,0,.004*H*br-.006*H),'spine':(.7*br,0,-.6*w),'chest':(-.7*br,-.9*w,-.6*w)},{'bL':(-.05*H,.0,0),'bR':(.05*H,0,0),'fR':(.03*H,0,0)}),look,{'neck':(1.4*S(4*t,.1),0,0),'jaw':(3+3*S(9*t),0,0) if kind=='dog' else (1.5,0,0)},{'tail1':(0,0,5*S(2*t)),'tail2':(0,0,9*S(2*t,-.12)),'tail3':(0,0,12*S(2*t,-.24))},ear(t))
+    R.anim('idle',8.5,idl)
     nd=np.array(B['neck'][1])[1:];hh=np.array(B['head'][2])[2];gr=min(78,D(math.asin(min(1,max(.1,(hh-.03*H)/(np.linalg.norm(np.array(B['head'][2])-np.array(B['neck'][1]))+.001)*.98)))))*.62
     R.anim('graze',4.,lambda t:add(solve({'body':(2,0,0,0,-.02,-.02*H),'chest':(5,0,0)},{'fL':(.1*H,0,0),'fR':(-.06*H,0,0)}),{'neck':(gr*.55+2*S(2*t),0,5*S(t)),'neck2':(gr*.35,0,0),'head':(gr*.15+5*S(4*t),0,4*S(t,.2)),'jaw':(5+6*S(6*t),0,0)},tail(2*t,14),ear(t)))
     def gait(T_,Ls,duty,ph,lift,flex,bob,pit,hd,name,drop=.02,tk=30):
@@ -355,7 +375,8 @@ def qanims(R,B,L,H,kind='dog'):
     slow=1.25 if heavy else 1.
     R.anim('walk',1.1*slow,gait(1.1*slow,.62,.64,(0,.5,.75,.25),.09,1.2,.012,.6,4,'walk'));R.anim('trot',.62*slow,gait(.62*slow,.95,.48,(0,.5,.5,0),.16,2.,.03,1.,2,'trot',.03));
     if kind=='hop':R.anim('run',.5,gait(.5,2.6,.36,(0,.06,.45,.5),.5,17,.16,8,-4,'run',.02,40))
-    else:R.anim('run',.5*slow,gait(.5*slow,(2.1 if not heavy else 1.75),.32 if not heavy else .38,(0,.12,.52,.62),.3 if not heavy else .22,10 if not heavy else 7,.07,5,3,'run',.05,44))
+    else:R.anim('run',.5*slow,gait(.5*slow,(2.1 if not heavy else 1.75),.32 if not heavy else .38,(0,.14,.50,.60) if kind!='deer' else (0,.10,.46,.54),.32 if not heavy else .22,14 if kind=='dog' else 11 if not heavy else 7,.085,6,3,'run',.05,48))
+    if kind=='dog':R.anim('stalk',1.7,lambda t,g=gait(1.7,.50,.70,(0,.5,.75,.25),.10,1.4,.006,.5,26,'stalk',.17,26):add(g(t),{'neck2':(-12,0,0),'head':(-14,0,0),'chest':(4,0,0),'earL':(12,0,0),'earR':(12,0,0),'tail1':(10,0,0)}))
     LB={'neck':.4,'neck2':.8,'head':1.2,'jaw':.5,'tail1':1,'tail2':2,'tail3':3,'earL':2,'earR':2}
     def K(nm,L_,ks,lag=.02):R.anim(nm,L_,drag([(a[0],add(solve(a[1],a[2]),a[3]))+tuple(a[4:]) for a in ks],LB,lag))
     Z=({},{},{})
@@ -366,6 +387,14 @@ def qanims(R,B,L,H,kind='dog'):
     K('slam',1.3,[(0,)+Z,(.2,{'body':(3,0,0,0,.05*L,-.14*H)},{},{'neck':(14,0,0)}),(.45,*up,'o'),(.53,*dn,'q'),(.68,*dn,'o'),(1,)+Z]);K('cast',1.2,[(0,)+Z,(.42,{'body':(-3,0,0,0,.03,-.03*H),'chest':(-6,0,0)},{},{'neck':(-34,0,0),'neck2':(-22,0,0),'head':(-26,0,0),'jaw':(30,0,0),'earL':(-34,0,0),'earR':(-34,0,0)}),(.8,{'body':(-3,0,0,0,.03,-.03*H),'chest':(-6,0,0)},{},{'neck':(-32,0,6),'neck2':(-22,0,0),'head':(-28,0,-5),'jaw':(34,0,0),'earL':(-34,0,0),'earR':(-34,0,0)}),(1,)+Z]);K('roar',2.2,[(0,)+Z,(.25,{'body':(2,0,0,0,.05*L,-.1*H)},{},{'neck':(18,0,0),'head':(12,0,0)}),(.4,{'body':(-4,0,0,0,-.05*L,0),'chest':(-8,0,0)},{'fL':(.12*L,0,0)},{'neck':(-26,0,0),'neck2':(-12,0,0),'head':(-14,0,0),'jaw':(48,0,0)},'o'),(.78,{'body':(-4,0,0,0,-.05*L,0),'chest':(-8,0,0)},{'fL':(.12*L,0,0)},{'neck':(-24,0,12),'neck2':(-10,0,0),'head':(-12,0,-8),'jaw':(44,0,0)}),(1,)+Z])
     K('hurt',.4,[(0,)+Z,(.24,{'body':(-2,4,7,.03*H,.07*L,-.07*H),'spine':(0,0,6),'chest':(-4,0,-8)},{'fL':(-.04*L,0,0)},{'neck':(-18,0,16),'neck2':(-8,0,8),'head':(4,14,14),'jaw':(26,0,0),'earL':(-34,0,0),'earR':(-34,0,0)},'o'),(1,)+Z])
     r=abs(B['fLU'][1][0]);side={'body':(0,88,0,.0,0,-(H*.9-r*1.5)),'neck':(8,0,-6),'neck2':(6,0,0),'head':(4,0,-10),'jaw':(16,0,0),'fLU':(-22,0,0),'fRU':(-4,0,0),'bLU':(14,0,0),'bRU':(-2,0,0),'fLL':(24,0,0),'bLL':(-16,0,0),'tail1':(10,0,10)}
-    R.anim('death',1.25,lambda t:seq(t,[(0,solve({},{})),(.16,add(solve({'body':(-4,4,0,0,.05*L,-.05*H)},{}),{'neck':(-24,0,14),'head':(-10,0,0),'jaw':(34,0,0)}),'o'),(.4,add(solve({'body':(2,10,0,0,0,-.38*H),'chest':(8,0,0)},{'fL':(.12*L,0,0),'fR':(-.14*L,0,0)}),{'neck':(18,0,0),'head':(10,0,0)})),(.68,add(side,{'body':(0,-4,0,0,0,.02*H),'neck':(-12,0,0)}),'i'),(.76,add(side,{'body':(0,3,0,0,0,.02*H)}),'o'),(.86,side),(1,side)]))
-    lie={'body':(0,0,0,0,0,-.62*H),'neck':(24,0,10),'neck2':(14,0,16),'head':(-8,0,24),'fLU':(-62,0,0),'fRU':(-56,0,0),'fLL':(98,0,0),'fRL':(94,0,0),'fLF':(-10,0,0),'fRF':(-10,0,0),'bLU':(-52,0,0),'bRU':(-50,0,0),'bLL':(66,0,0),'bRL':(64,0,0),'bLF':(-66,0,0),'bRF':(-64,0,0),'tail1':(10,0,34),'tail2':(0,0,24)}
+    LIE={'body':(0,0,0,0,0,-.62*H),'neck':(24,0,10),'neck2':(14,0,16),'head':(-8,0,24),'fLU':(-62,0,0),'fRU':(-56,0,0),'fLL':(150,0,0),'fRL':(147,0,0),'fLF':(8,0,0),'fRF':(8,0,0),'bLU':(-52,0,0),'bRU':(-50,0,0),'bLL':(66,0,0),'bRL':(64,0,0),'bLF':(-66,0,0),'bRF':(-64,0,0),'tail1':(10,0,34),'tail2':(0,0,24)}
+    def dth(side_,x,T0):
+        m=lambda P:{({'L':'R','R':'L'}[k_[1]]).join([k_[0],k_[2:]]) if k_[0] in'fb' and k_[1] in'LR' and x<0 and len(k_)==3 else k_:(v_[0],v_[1]*x if len(v_)>1 else 0,v_[2]*x if len(v_)>2 else 0)+tuple(v_[3:]) for k_,v_ in P.items()}
+        E_=m(side_);return lambda t:seq(t,[(0,solve({},{})),(.14,add(solve({'body':(-5,5*x,4*x,.04*H*x,.05*L,-.05*H),'chest':(-4,0,-6*x)},{}),{'neck':(-22,0,16*x),'neck2':(-8,0,6*x),'head':(-6,10*x,6*x),'jaw':(34,0,0),'earL':(-26,0,0),'earR':(-26,0,0)}),'o'),(.34,add({k_:v_ for k_,v_ in scl(LIE,.58).items() if k_[0] in 'fb'},{'body':(4,8*x,0,0,0,0),'chest':(6,4*x,0),'fLU':(-8,0,0),'fRU':(6,0,0),'bLU':(5,0,0),'bRU':(-5,0,0),'neck':(16,0,-8*x),'neck2':(8,0,0),'head':(10,0,0),'tail1':(-14,0,8)})),(.58,add(E_,{'body':(0,-7*x,0,0,0,.03*H),'neck':(-16,0,6*x),'neck2':(-10,0,0),'head':(-8,0,0),'tail2':(-20,0,0)}),'i'),(.66,add(E_,{'body':(0,2.5*x,0,0,0,.022*H),'neck':(6,0,0),'fLU':(-7,0,0),'bRU':(8,0,0)}),'o'),(.76,add(E_,{'neck':(2,0,0),'neck2':(1,0,0),'tail2':(3,0,0)})),(.9,E_),(1,E_)])
+    zz=-(H*.9-r*1.5)
+    sA=add(side,{'spine':(5,0,5),'chest':(4,0,6),'neck':(-4,-6,10),'neck2':(4,0,10),'head':(2,-6,6),'fLU':(-14,0,0),'fRU':(20,0,0),'fRL':(-26,0,0),'fLL':(-10,0,0),'bLU':(-22,0,0),'bRU':(16,0,0),'bLL':(26,0,0),'bRL':(-8,0,0),'bLF':(-16,0,0),'tail1':(0,0,-16),'tail2':(8,0,-16),'tail3':(6,0,-14)})
+    sB=add(side,{'body':(0,-3,14),'spine':(-7,0,-7),'chest':(-9,0,-8),'neck':(-22,0,-6),'neck2':(-14,0,-4),'head':(-14,0,8),'fLU':(-34,0,0),'fRU':(-30,0,0),'fLL':(-14,0,0),'fRL':(10,0,0),'bLU':(26,0,0),'bRU':(20,0,0),'bLL':(8,0,0),'tail1':(-12,0,18),'tail2':(0,0,14)})
+    sp=add(LIE,{'body':(1,11,0,0,0,-.02*H),'spine':(0,4,6),'chest':(0,6,6),'neck':(10,8,4),'neck2':(8,14,-6),'head':(4,28,-18),'jaw':(14,0,0),'fRU':(-16,0,0),'fRL':(-143,0,0),'fRF':(-10,0,0),'bRU':(96,0,0),'bRL':(-42,0,0),'bRF':(62,0,0),'tail1':(0,0,-50),'tail2':(0,0,-36)})
+    R.anim('death',1.35,dth(sA,1,0));R.anim('death2',1.25,dth(sB,-1,0));(None if hop else R.anim('death3',1.5,dth(sp,1,0)))
+    lie={'body':(0,0,0,0,0,-.62*H),'neck':(24,0,10),'neck2':(14,0,16),'head':(-8,0,24),'fLU':(-62,0,0),'fRU':(-56,0,0),'fLL':(150,0,0),'fRL':(147,0,0),'fLF':(8,0,0),'fRF':(8,0,0),'bLU':(-52,0,0),'bRU':(-50,0,0),'bLL':(66,0,0),'bRL':(64,0,0),'bLF':(-66,0,0),'bRF':(-64,0,0),'tail1':(10,0,34),'tail2':(0,0,24)}
     R.anim('sleep',4.5,lambda t:add(lie,{'chest':(1.4*S(t),0,0),'spine':(1.*S(t,-.05),0,0)}));R.anim('howl',3.,drag([(0,solve({},{})),(.25,add(solve({'body':(-3,0,0,0,.03,-.04*H),'chest':(-6,0,0)},{}),{'neck':(-34,0,0),'neck2':(-26,0,0),'head':(-34,0,0),'jaw':(20,0,0)})),(.8,add(solve({'body':(-3,0,0,0,.03,-.04*H),'chest':(-7,0,0)},{}),{'neck':(-38,0,5),'neck2':(-28,0,0),'head':(-36,0,0),'jaw':(24,0,0)})),(1,solve({},{}))],LB,.03))

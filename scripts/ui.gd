@@ -69,34 +69,12 @@ func setup() -> void:
 	chatb = VBoxContainer.new(); chatb.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); chatb.grow_vertical = Control.GROW_DIRECTION_BEGIN; chatb.offset_left = 26; chatb.offset_bottom = -170; chatb.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(chatb)
 	chate = LineEdit.new(); chate.custom_minimum_size.x = 380; chate.placeholder_text = "Сообщение…"; chate.visible = false; chate.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT); chate.offset_left = 26; chate.offset_top = -166; chate.offset_bottom = -128; hud.add_child(chate); chate.text_submitted.connect(func(t): chate.visible = false; chate.text = ""; chate.release_focus(); if t.strip_edges() != "": Net.ask("chat",[t.left(160)]))
 	mini = Control.new(); mini.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT); mini.offset_left = -224; mini.offset_top = 20; mini.offset_right = -24; mini.offset_bottom = 220; mini.clip_contents = true; mini.mouse_filter = Control.MOUSE_FILTER_IGNORE; hud.add_child(mini); mini.draw.connect(func(): _draw_map(mini, Rect2(Vector2.ZERO,mini.size), Vector2(game.me.position.x,game.me.position.z), 1.15, false))
+	soc = Social.new(game,self); hud.add_child(soc)
 	over = ColorRect.new(); over.color = Color(0,0,0,0); over.set_anchors_preset(Control.PRESET_FULL_RECT); over.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(over)
 	heldn = Slot.new(52); heldn.set_process(false); heldn.mouse_filter = Control.MOUSE_FILTER_IGNORE; heldn.visible = false; heldn.z_index = 50; root.add_child(heldn); exptex = ImageTexture.create_from_image(_fog2()); quest(false)
-# ---------- круговое меню: держишь G или колёсико, ведёшь мышью, отпускаешь ----------
-var rad: Control
-var radl := []
-var rads := -1
-func radial(on: bool) -> void:
-	if on:
-		if rad or win or game.me.dead_t > 0 or game.building: return
-		radl = []; var seen := {}
-		for i in 32: var s = game.me.inv[i]; if s and (DB.I[s.id].t in ["weapon","bow","missile","potion","food","throw","shield","light","rod","kit"]) and not seen.has(s.id) and (i < 8 or DB.I[s.id].t != "food") and radl.size() < 14: seen[s.id] = 1; radl.append(i)
-		if radl.is_empty(): return
-		rads = -1; rad = Control.new(); rad.set_anchors_preset(Control.PRESET_FULL_RECT); rad.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(rad); rad.draw.connect(_draw_rad); Snd.play("ui_open",null,-8); set_meta("rc",root.get_local_mouse_position()); if multiplayer.get_peers().size() == 0: Engine.time_scale = .3*game.tscale
-	elif rad:
-		var k := rads; rad.queue_free(); rad = null; Engine.time_scale = game.tscale
-		if k >= 0: game.me.use_slot(radl[k]); dirty = true
-func _draw_rad() -> void:
-	if rad == null: return
-	var c: Vector2 = rad.size/2; var m: Vector2 = root.get_local_mouse_position()-get_meta("rc",c); var n := radl.size(); var R := 150.0+n*4; rads = -1
-	if m.length() > 26: rads = posmod(roundi((m.angle()+PI/2)/TAU*n),n)
-	rad.draw_circle(c,R+52,Color(.02,.025,.03,.62)); rad.draw_arc(c,R+52,0,TAU,64,Color(Th.GOLD,.35),2,true); rad.draw_circle(c,R-52,Color(.02,.025,.03,.35)); rad.draw_arc(c,R-52,0,TAU,64,Color(Th.GOLD,.2),1.5,true)
-	for i in n:
-		var a := i*TAU/n-PI/2; var p := c+Vector2.from_angle(a)*R; var s = game.me.inv[radl[i]]; if s == null: continue
-		var z := 34.0 if i != rads else 42.0; var eqd: bool = s.get("e",false); rad.draw_circle(p,z,Color(.24,.2,.14,.95) if i == rads else Color(.1,.098,.095,.92)); rad.draw_arc(p,z,0,TAU,32,Th.GOLD if i == rads or eqd else Color(.4,.35,.28),2.5,true); rad.draw_texture_rect(Lib.icon(s.id),Rect2(p-Vector2(z,z)*.78,Vector2(z,z)*1.56),false)
-		if s.n > 1: rad.draw_string_outline(Th.body,p+Vector2(6,z-4),str(int(s.n)),HORIZONTAL_ALIGNMENT_LEFT,-1,16,5,Color(0,0,0,.9)); rad.draw_string(Th.body,p+Vector2(6,z-4),str(int(s.n)),HORIZONTAL_ALIGNMENT_LEFT,-1,16,Th.TXT)
-		var D: Dictionary = DB.I[s.id]; if D.t == "potion" and game.me.cds.get(D.fx,0.0) > 0: rad.draw_string(Th.body,p+Vector2(-8,6),str(int(game.me.cds[D.fx])),HORIZONTAL_ALIGNMENT_LEFT,-1,20,Th.RED)
-	if rads >= 0 and game.me.inv[radl[rads]]: var s = game.me.inv[radl[rads]]; var D: Dictionary = DB.I[s.id]; rad.draw_string(Th.head,c+Vector2(-90,-6),D.n,HORIZONTAL_ALIGNMENT_CENTER,180,19,Th.GOLD); var t := "Урон %d" % D.dmg if D.has("dmg") else ("Блок %d" % D.blk if D.has("blk") else ("Здоровье +%d" % D.hp if D.has("hp") else "")); rad.draw_string(Th.body,c+Vector2(-90,18),t,HORIZONTAL_ALIGNMENT_CENTER,180,16,Th.TXT)
-	else: rad.draw_string(Th.body,c+Vector2(-90,4),"веди мышью",HORIZONTAL_ALIGNMENT_CENTER,180,16,Th.DIM)
+var soc: Social
+func _key(p: Vector2, t: String, on: bool) -> void: # клавиша над кружком: крупно и с обводкой
+	hud.draw_style_box(Th.box(Color(.07,.065,.06,.92),Color(Th.GOLD,.9 if on else .4),5,0,2),Rect2(p-Vector2(13,13),Vector2(26,26))); hud.draw_string_outline(Th.body,p+Vector2(-13,7),t,HORIZONTAL_ALIGNMENT_CENTER,26,19,6,Color(0,0,0,.95)); hud.draw_string(Th.body,p+Vector2(-13,7),t,HORIZONTAL_ALIGNMENT_CENTER,26,19,Color("fff3d2") if on else Color(.75,.72,.66))
 # ---------- разговор ----------
 var talk_i := 0
 func talk(k: String) -> void:
@@ -153,7 +131,7 @@ var hwait := 0.0
 func hint(c: Control, title: String, body) -> void: c.mouse_filter = Control.MOUSE_FILTER_PASS if c.mouse_filter == Control.MOUSE_FILTER_IGNORE else c.mouse_filter; hreg.append([c,title,body])
 func _hints(d: float) -> void:
 	var m := root.get_global_mouse_position(); var f := []
-	if not drag and rad == null and not get_tree().paused or win != null:
+	if not drag and not soc.on and not get_tree().paused or win != null:
 		if win == null and game.me.fight_t < 4.5: for q in hz: if q[0].has_point(m): f = q
 		for i in range(hreg.size()-1,-1,-1):
 			var q: Array = hreg[i]; if not is_instance_valid(q[0]): hreg.remove_at(i); continue
@@ -172,7 +150,7 @@ func _tippos(z: Vector2) -> Vector2:
 	if p.x+z.x > root.size.x-8: p.x -= z.x+30
 	if p.y+z.y > root.size.y-8: p.y = root.get_local_mouse_position().y-z.y-10
 	return p
-func modal() -> bool: return win != null or rad != null or chate.visible or over.color.a > .9
+func modal() -> bool: return win != null or soc and soc.on or chate.visible or over.color.a > .9
 const SEA := Color("24394a")
 func _fog2() -> Image: # неразведанное: с запасом за краем карты и мягкими краями
 	var o := Image.create(168,168,false,Image.FORMAT_L8); var g := 20
@@ -196,11 +174,7 @@ func _process(d: float) -> void:
 	else: prompt.text = "Сон… [E] встать" if game.me.sleeping else ""
 	if game.me.boat != 0 and win == null: prompt.text = "[E]  Сойти на берег" if game.me.bv < 1.5 and game.life.fst == 0 else ""
 	if game.life.fst == 2: prompt.text = "Клюёт! [ЛКМ]"
-	_drag_tick(); _hints(d)
-	if rad:
-		rad.queue_redraw()
-		if not get_meta("rt",false) and not Input.is_physical_key_pressed(KEY_G) and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE): radial(false)
-	elif Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE) and win == null: radial(true)
+	ban.visible = win == null; _drag_tick(); _hints(d)
 	for i in 8:
 		var q = game.me.inv[i]; var c := 0.0
 		if q and DB.I[q.id].t == "potion" and game.me.cds.has(DB.I[q.id].fx): c = clampf(game.me.cds[DB.I[q.id].fx]/DB.I[q.id].cd,0,1)
@@ -240,9 +214,9 @@ func _draw_hud() -> void:
 	hz.append([Rect2(H.x-224,226,200,22),"Погода",[{"clear":"Ясно.","cloud":"Облака. Перед дождём всегда затягивает.","fog":"Туман: видно плохо и тебе, и врагам.","rain":"Дождь тушит костры под открытым небом и глушит твои шаги.","storm":"Гроза. Молния любит деревья, не стой под ними."}[game.weather]]])
 	if chg_on(me): var cc := root.get_local_mouse_position(); hud.draw_arc(cc,18,-PI/2,-PI/2+TAU*me.chg,32,Color("ffb45a") if me.chg < .95 else Color.WHITE,3.5,true)
 	if Main.G.fps: hud.draw_string_outline(Th.body,Vector2(H.x-120,14),"%d FPS" % Engine.get_frames_per_second(),HORIZONTAL_ALIGNMENT_RIGHT,96,15,4,Color(0,0,0,.8)); hud.draw_string(Th.body,Vector2(H.x-120,14),"%d FPS" % Engine.get_frames_per_second(),HORIZONTAL_ALIGNMENT_RIGHT,96,15,Th.TXT)
-	var fr := Rect2(H.x*.5-320,H.y-76,58,58); hud.draw_style_box(Th.box(Color(.12,.1,.07,.9),Th.GOLD if me.flask > 0 else Color(.3,.27,.23),29,0,2),fr); hud.draw_texture_rect(Lib.icon("w_flask"),fr.grow(-6),false,Color.WHITE if me.flask > 0 else Color(1,1,1,.3)); hud.draw_string(Th.body,fr.position+Vector2(4,14),"F",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Th.DIM); hud.draw_string_outline(Th.body,fr.position+Vector2(0,54),"%d" % me.flask,HORIZONTAL_ALIGNMENT_RIGHT,56,18,5,Color(0,0,0,.9)); hud.draw_string(Th.body,fr.position+Vector2(0,54),"%d" % me.flask,HORIZONTAL_ALIGNMENT_RIGHT,56,18,Th.TXT)
+	var fr := Rect2(H.x*.5-320,H.y-76,58,58); hud.draw_style_box(Th.box(Color(.12,.1,.07,.9),Th.GOLD if me.flask > 0 else Color(.3,.27,.23),29,0,2),fr); hud.draw_texture_rect(Lib.icon("w_flask"),fr.grow(-6),false,Color.WHITE if me.flask > 0 else Color(1,1,1,.3)); _key(fr.position+Vector2(29,-16),"F",me.flask > 0); hud.draw_string_outline(Th.body,fr.position+Vector2(0,54),"%d" % me.flask,HORIZONTAL_ALIGNMENT_RIGHT,56,18,5,Color(0,0,0,.9)); hud.draw_string(Th.body,fr.position+Vector2(0,54),"%d" % me.flask,HORIZONTAL_ALIGNMENT_RIGHT,56,18,Th.TXT)
 	if me.pstate & 32: st_eye(H)
-	if me.power > 0: var r := Rect2(H.x*.5+262,H.y-76,58,58); hud.draw_style_box(Th.box(Color(.12,.1,.07,.9),Th.GOLD if me.power_cd <= 0 else Color(.3,.27,.23),29,0,2),r); hud.draw_texture_rect(Lib.icon("i_tok%d" % me.power),r.grow(-9),false,Color.WHITE if me.power_cd <= 0 else Color(1,1,1,.3)); hud.draw_string(Th.body,r.position+Vector2(4,14),"Q",HORIZONTAL_ALIGNMENT_LEFT,-1,13,Th.DIM); if me.power_cd > 0: hud.draw_string(Th.body,r.position+Vector2(0,36),str(int(me.power_cd)),HORIZONTAL_ALIGNMENT_CENTER,58,17,Th.TXT)
+	if me.power > 0: var r := Rect2(H.x*.5+262,H.y-76,58,58); hud.draw_style_box(Th.box(Color(.12,.1,.07,.9),Th.GOLD if me.power_cd <= 0 else Color(.3,.27,.23),29,0,2),r); hud.draw_texture_rect(Lib.icon("i_tok%d" % me.power),r.grow(-9),false,Color.WHITE if me.power_cd <= 0 else Color(1,1,1,.3)); _key(r.position+Vector2(29,-16),"Q",me.power_cd <= 0); if me.power_cd > 0: hud.draw_string(Th.body,r.position+Vector2(0,36),str(int(me.power_cd)),HORIZONTAL_ALIGNMENT_CENTER,58,17,Th.TXT)
 	if me.draw > 0: var c := root.get_local_mouse_position(); hud.draw_arc(c,16,-PI/2,-PI/2+TAU*clampf(me.draw/.8,0,1),32,Th.GOLD if me.draw < .8 else Color.WHITE,3,true)
 	var f: float = fposmod(game.S.t/1200.0,1.0); var hh := int(f*24); var ct := "День %d   %02d:%02d   %s" % [game.day(),hh,int((f*24-hh)*60),wname()]; hud.draw_string_outline(Th.body,Vector2(H.x-224,242),ct,HORIZONTAL_ALIGNMENT_CENTER,200,15,5,Color(0,0,0,.7)); hud.draw_string(Th.body,Vector2(H.x-224,242),ct,HORIZONTAL_ALIGNMENT_CENTER,200,15,Th.TXT)
 	if game.boss and is_instance_valid(game.boss) and not game.boss.dead:
@@ -339,14 +313,14 @@ func key(e: InputEventKey) -> void:
 		if wkind == "jour": close()
 		elif win == null: journal()
 		return
-	if k == KEY_E and win and wkind in ["inv","box","note","ways","craft","talk"]: close(); return
+	if k == KEY_E and win and wkind in ["inv","box","note","ways","craft","talk","gift","fix"]: close(); return
 	if win and wkind in ["inv","box","craft"] and Slot.over and Slot.over.s:
 		if k >= KEY_1 and k <= KEY_8 and Slot.over.kind != "ex": _move("inv" if Slot.over.kind == "hand" else Slot.over.kind,Slot.over.idx,"inv",k-KEY_1,0); return
 		if k == KEY_X and Slot.over.kind in ["inv","hand"]: _throw(Slot.over.idx,0); return
 	if win: return
 	if k >= KEY_1 and k <= KEY_8: game.me.pick_slot(k-KEY_1)
 	elif k == KEY_F: game.me.sip()
-	elif k == KEY_G: radial(true)
+	elif k == KEY_G: soc.open()
 	elif k == KEY_R and not game.building:
 		var lr: int = game.me.last_r
 		if lr >= 0 and game.me.inv[lr] and DB.I[game.me.inv[lr].id].get("slot","") == "r": game.me.use_slot(lr)
@@ -356,7 +330,7 @@ func key(e: InputEventKey) -> void:
 	elif k == KEY_B: 
 		for i in 32: if game.me.inv[i] and game.me.inv[i].id == "w_hammer": game.me.use_slot(i); break
 	elif k == KEY_T or k == KEY_ENTER: chate.visible = true; chate.grab_focus.call_deferred()
-	elif k == KEY_V: Net.ask("ping",[game.aim.x,game.aim.z])
+	elif k == KEY_V: soc.quick()
 func close() -> void:
 	drag = {}; carry = false; prev = null
 	get_tree().paused = false
@@ -564,7 +538,7 @@ func _dollcol() -> Control:
 	for q in [["ah","h_2",L],["ab","b_2",L],["al","l_2",L],["t","t_amul",Q]]:
 		var s := Slot.new(58); s.tip = tip; s.kind = "inv"; s.idx = Player.ESLOT[q[0]]; s.hint = q[1]; s.set_meta("sl",q[0]); s.cb = _slot_ev; q[2].add_child(s); eqs.append(s)
 	for q in [["r","w_sword_iron"],["l","w_shield_iron"]]: var s := Slot.new(58); s.tip = tip; s.hint = q[1]; s.set_meta("hand",q[0]); s.kind = "hand"; s.set_meta("sl",q[0]); s.cb = _slot_ev; Q.add_child(s); eqs.append(s)
-	M.stretch = true; M.custom_minimum_size = Vector2(190,340); var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; M.add_child(sv); var cm := Camera3D.new(); cm.fov = 26; sv.add_child(cm); cm.look_at_from_position(Vector3(0,1.25,4.9),Vector3(0,.98,0)); var en := WorldEnvironment.new(); var E := Environment.new(); E.background_mode = Environment.BG_CLEAR_COLOR; E.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; E.ambient_light_color = Color("8a9cb8"); E.ambient_light_energy = .7; E.tonemap_mode = Environment.TONE_MAPPER_FILMIC; en.environment = E; sv.add_child(en)
+	M.stretch = true; M.custom_minimum_size = Vector2(190,340); var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; sv.scaling_3d_scale = 1.6; M.add_child(sv); var cm := Camera3D.new(); cm.fov = 25; sv.add_child(cm); cm.look_at_from_position(Vector3(0,1.15,4.9),Vector3(0,.90,0)); var en := WorldEnvironment.new(); var E := Environment.new(); E.background_mode = Environment.BG_CLEAR_COLOR; E.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; E.ambient_light_color = Color("8a9cb8"); E.ambient_light_energy = .7; E.tonemap_mode = Environment.TONE_MAPPER_FILMIC; en.environment = E; sv.add_child(en)
 	for q in [[Vector3(-35,35,0),1.6,Color(1,.92,.8)],[Vector3(-15,-150,0),1.3,Color(.6,.78,1)]]: var l := DirectionalLight3D.new(); l.rotation_degrees = q[0]; l.light_energy = q[1]; l.light_color = q[2]; sv.add_child(l)
 	prev = Player.new(); sv.add_child(prev); prev.setup(game,-1,me.info); prev.set_process(false); prev.label.visible = false; prev.set_eq(me.eqv.duplicate()); prev.mdl.rotation.y = .35; prev.lamp.visible = false
 	M.gui_input.connect(func(e): if e is InputEventMouseMotion and e.button_mask & 1 and is_instance_valid(prev): prev.mdl.rotation.y += e.relative.x*.012)
@@ -624,7 +598,7 @@ func _tab_rec(keep: int) -> void:
 	for c in CATS: var b := Th.btn(c[1],func(): cat = c[0]; _fill_tab(),14); b.toggle_mode = true; b.set_pressed_no_signal(cat == c[0]); ch.add_child(b)
 	var fh := HBoxContainer.new(); body_.add_child(fh); var le := LineEdit.new(); le.placeholder_text = "Найти…"; le.text = find; le.size_flags_horizontal = Control.SIZE_EXPAND_FILL; le.add_theme_font_size_override("font_size",15); fh.add_child(le); le.text_changed.connect(func(t): find = t; _rec_grid.call_deferred(st))
 	var ob := Th.btn("Могу сделать",func(): only = not only; _fill_tab(),15); ob.toggle_mode = true; ob.set_pressed_no_signal(only); fh.add_child(ob)
-	if n.size(): var rb := Th.btn("Починить всё",game.repair_all,15); fh.add_child(rb)
+	if n.size(): var rb := Th.btn("Починить всё",game.repair_all,15); fh.add_child(rb); fh.add_child(Th.btn("Починить…",soc.fix.bind(-1),15))
 	body_.add_child(Th.lab("Рядом: "+(", ".join(n) if n.size() else "ничего, но простое можно сделать и в руках"),14,Th.DIM))
 	var sc := ScrollContainer.new(); sc.name = "RS"; sc.custom_minimum_size = Vector2(500,196); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; body_.add_child(sc); var g := HFlowContainer.new(); g.name = "RG"; g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g.add_theme_constant_override("h_separation",5); g.add_theme_constant_override("v_separation",5); sc.add_child(g); body_.add_child(HSeparator.new()); var d := VBoxContainer.new(); d.name = "RD"; body_.add_child(d); _rec_grid(st); sc.set_deferred("scroll_vertical",keep)
 func _rec_grid(st: Dictionary) -> void:
@@ -719,7 +693,7 @@ func pause() -> void:
 	var v := _win("pause","Пауза",Vector2(480,300)); get_tree().paused = multiplayer.get_peers().is_empty(); v.add_child(Th.btn("Продолжить",close)); settings(v)
 	if Net.is_host() and multiplayer.multiplayer_peer is ENetMultiplayerPeer: v.add_child(Th.lab({"":"Открываю порт на роутере…","ok":"Друзья заходят по адресу:  %s" % Net.ip_ext,"fail":"Роутер не открыл порт. Radmin VPN или проброс UDP 27474."}[Net.up],16,Th.GOLD))
 	if Net.ip_ext != "": v.add_child(Th.btn("Скопировать адрес",func(): DisplayServer.clipboard_set(Net.ip_ext)))
-	v.add_child(Th.lab("WASD ход · Shift бег · Ctrl красться · Пробел кувырок · ЛКМ удар · ПКМ блок\nE действие, верстак, горн · держи ЛКМ: сильный удар · F фляга · G или колёсико: быстрый выбор · R прошлое оружие · Tab вещи и крафт · B молот · M карта · J журнал\nQ отзвук · T чат · V метка · колесо: камера",15,Th.DIM)); v.add_child(Th.btn("Сохранить и выйти в меню",func(): game.save(); game.get_parent().to_menu("")))
+	v.add_child(Th.lab("WASD ход · Shift бег · Ctrl красться · Пробел кувырок · ЛКМ удар · ПКМ блок\nE действие, верстак, горн · держи ЛКМ: сильный удар · F фляга · G или колёсико: метки, фразы, жесты · R прошлое оружие · Tab вещи и крафт · B молот · M карта · J журнал\nQ отзвук · T чат · V метка · колесо: камера",15,Th.DIM)); v.add_child(Th.btn("Сохранить и выйти в меню",func(): game.save(); game.get_parent().to_menu("")))
 const GO := [["scale","Чёткость",[[60,"60%"],[70,"70%"],[80,"80%"],[90,"90%"],[100,"100%"]],"Картинка рисуется мельче и растягивается. Самый верный способ поднять кадры.","Очень тяжёлое"],
 	["shadow","Тени",[[0,"нет"],[1,"простые"],[2,"хорошие"],[3,"чёткие"]],"Тени от солнца, луны и молний.","Тяжёлое"],
 	["soft","Мягкие края теней",[[0,"нет"],[1,"да"]],"Чем дальше тень от предмета, тем она размытее.","Среднее"],

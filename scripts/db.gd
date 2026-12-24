@@ -1,6 +1,6 @@
 extends Node
 # База: предметы, рецепты, постройки, существа, добыча
-const VER := "1.2"
+const VER := "1.3"
 var I := {}
 var R := {}      # рецепты по id
 var B := {}      # постройки
@@ -18,7 +18,7 @@ func rec(id: String, inp: Dictionary, at: String, how: String, hint := "", n := 
 
 func bld(id: String, n: String, cost: Dictionary, how: String, cat: String, d := "", x := {}) -> void:
 	var e := {"id":id,"n":n,"in":cost,"how":how,"cat":cat,"d":d,"hp":200,"snap":"free","rad":0.0,"m":id,"hint":""}
-	e.merge(x, true); B[id] = e
+	e.merge(x, true); e.hp = int(e.hp*2) if e.has("hp") else 0; B[id] = e  # постройки вдвое крепче
 
 func _init() -> void:
 	# ---------- материалы ----------
@@ -273,15 +273,15 @@ func _init() -> void:
 # ---------- существа ----------
 # hp, dmg, скорость, шаг, радиус тела, замах, дальность, кд
 var M := {
-	"boar":{"hp":34,"dmg":9,"run":5.6,"walk":1.3,"r":.5,"wind":.42,"reach":1.9,"cd":1.7,"ai":"charge","drop":[["i_meat",1,2,1.0],["i_hide",1,2,.9],["i_bone",1,1,.35]],"snd":"boar","sense":11},
+	"boar":{"scl":1.18,"hp":34,"dmg":9,"run":5.6,"walk":1.3,"r":.5,"wind":.42,"reach":1.9,"cd":1.7,"ai":"charge","drop":[["i_meat",1,2,1.0],["i_hide",1,2,.9],["i_bone",1,1,.35]],"snd":"boar","sense":11},
 	"deer":{"hp":22,"dmg":0,"run":8.2,"walk":1.2,"r":.45,"ai":"flee","drop":[["i_meat",2,3,1.0],["i_hide",1,2,1.0],["i_bone",1,1,.5]],"snd":"deer","sense":15},
-	"hare":{"hp":4,"dmg":0,"run":9.8,"walk":1.5,"r":.2,"ai":"flee","zig":1,"drop":[["i_meat",1,1,1.0],["i_hide",1,1,.4]],"snd":"","sense":10},
+	"hare":{"scl":1.35,"hp":4,"dmg":0,"run":9.8,"walk":1.5,"r":.2,"ai":"flee","zig":1,"drop":[["i_meat",1,1,1.0],["i_hide",1,1,.4]],"snd":"","sense":10},
 	"wolf":{"hp":52,"dmg":13,"run":7.0,"walk":1.6,"r":.45,"wind":.36,"reach":2.0,"cd":1.5,"ai":"melee","drop":[["i_pelt",1,2,.9],["i_meat",1,1,.7],["i_bone",1,1,.5]],"snd":"growl","sense":17,"call":"howl"},
-	"husk":{"hp":46,"dmg":12,"run":3.9,"walk":1.1,"r":.4,"wind":.5,"reach":2.0,"cd":1.8,"ai":"melee","res":{"pierce":.6,"sonic":2.5,"blunt":1.25},"drop":[["i_resin",1,2,.6],["i_bone",1,2,.7],["i_fiber",1,3,.7]],"snd":"moan","sense":14},
+	"husk":{"scl":0.95,"hp":46,"dmg":12,"run":3.9,"walk":1.1,"r":.4,"wind":.5,"reach":2.0,"cd":1.8,"ai":"melee","res":{"pierce":.6,"sonic":2.5,"blunt":1.25},"drop":[["i_resin",1,2,.6],["i_bone",1,2,.7],["i_fiber",1,3,.7]],"snd":"moan","sense":14},
 	"wood":{"hp":110,"dmg":21,"run":4.0,"walk":1.0,"r":.6,"wind":.6,"reach":2.6,"cd":2.0,"ai":"melee","alt":"slam","res":{"pierce":.5,"slash":1.2},"drop":[["i_resin",2,4,1.0],["i_core",1,3,.9],["i_wood",2,5,1.0]],"snd":"creak","sense":13},
 	"spider":{"hp":50,"dmg":15,"run":5.6,"walk":1.4,"r":.6,"wind":.38,"reach":2.1,"cd":1.6,"ai":"melee","st":"poison","drop":[["i_fiber",2,5,1.0],["i_gland",1,1,.3]],"snd":"gurgle","sense":14},
-	"bear":{"hp":260,"dmg":32,"run":6.4,"walk":1.2,"r":.9,"wind":.5,"reach":2.7,"cd":1.7,"ai":"melee","alt":"slam","drop":[["i_hide",4,6,1.0],["i_meat",4,6,1.0],["i_bone",2,3,1.0],["i_pelt",1,2,.6]],"snd":"growl","sense":12},
-	"drowned":{"hp":130,"dmg":29,"run":3.9,"walk":1.0,"r":.45,"wind":.52,"reach":2.1,"cd":1.7,"ai":"melee","res":{"blunt":1.4,"pierce":.7},"drop":[["i_chain",1,1,.4],["i_bone",1,2,.8],["i_iron_ore",1,2,.35]],"snd":"gurgle","sense":14},
+	"bear":{"scl":1.12,"hp":260,"dmg":32,"run":6.4,"walk":1.2,"r":.9,"wind":.5,"reach":2.7,"cd":1.7,"ai":"melee","alt":"slam","drop":[["i_hide",4,6,1.0],["i_meat",4,6,1.0],["i_bone",2,3,1.0],["i_pelt",1,2,.6]],"snd":"growl","sense":12},
+	"drowned":{"scl":0.95,"hp":130,"dmg":29,"run":3.9,"walk":1.0,"r":.45,"wind":.52,"reach":2.1,"cd":1.7,"ai":"melee","res":{"blunt":1.4,"pierce":.7},"drop":[["i_chain",1,1,.4],["i_bone",1,2,.8],["i_iron_ore",1,2,.35]],"snd":"gurgle","sense":14},
 	"toad":{"hp":100,"dmg":24,"run":4.4,"walk":1.2,"r":.6,"wind":.5,"reach":1.9,"cd":2.3,"ai":"range","rng":10,"col":"8fd04a","st":"poison","drop":[["i_gland",1,2,.9],["i_meat",1,2,.7]],"snd":"gurgle","sense":14},
 	"wisp":{"hp":66,"dmg":24,"run":4.2,"walk":1.2,"r":.4,"wind":.55,"reach":2.0,"cd":2.2,"ai":"range","rng":11,"col":"d8ffb0","res":{"slash":.7},"drop":[["i_glow",1,1,.9]],"snd":"shard","sense":15,"fly":1,"glow":"d8ffb0"},
 	"hazmat":{"hp":190,"dmg":38,"run":4.2,"walk":1.0,"r":.45,"wind":.5,"reach":2.1,"cd":1.7,"ai":"melee","res":{"sonic":1.8},"drop":[["i_cloth",1,2,.85],["i_scrap",1,2,.6],["i_can",1,1,.25],["i_board",1,1,.12]],"snd":"moan","sense":13},
@@ -294,17 +294,17 @@ var M := {
 	"bandit":{"hp":70,"dmg":15,"run":4.9,"walk":1.5,"r":.42,"wind":.42,"reach":2.1,"cd":1.6,"ai":"melee","hum":1,"drop":[["i_hide",1,2,.5],["i_fiber",1,3,.5],["i_bandage",1,1,.35],["i_flint",1,2,.4],["i_meat_c",1,1,.25]],"snd":"","sense":16},
 	"bandit_b":{"hp":52,"dmg":14,"run":4.7,"walk":1.5,"r":.4,"wind":.5,"reach":1.9,"cd":2.3,"ai":"range","rng":13,"hum":1,"arrow":1,"drop":[["w_arrow_flint",4,9,.9],["i_feather",1,3,.5],["i_bandage",1,1,.3]],"snd":"","sense":18},
 	"bandit_l":{"hp":190,"dmg":26,"run":4.6,"walk":1.4,"r":.48,"wind":.62,"reach":2.7,"cd":1.9,"ai":"melee","alt":"slam","hum":1,"lead":1,"drop":[["i_copper",2,4,.9],["i_tin",1,2,.8],["i_hide",2,3,1.0],["m_heal",1,1,.6]],"snd":"","sense":18},
-	"fox":{"scl":1.15,"hp":26,"dmg":0,"run":8.4,"walk":1.6,"r":.3,"ai":"flee","drop":[["i_hide",1,1,1.0],["i_meat",1,1,.6]],"snd":"","sense":15},
+	"fox":{"scl":1.2,"hp":26,"dmg":0,"run":8.4,"walk":1.6,"r":.3,"ai":"flee","drop":[["i_hide",1,1,1.0],["i_meat",1,1,.6]],"snd":"","sense":15},
 	"seal":{"hp":70,"dmg":0,"run":2.6,"walk":.6,"r":.55,"ai":"flee","drop":[["i_meat",2,3,1.0],["i_hide",2,3,1.0],["i_resin",1,2,.6]],"snd":"","sense":10},
 	"frog":{"hp":3,"dmg":0,"run":3.6,"walk":.8,"r":.12,"ai":"flee","drop":[["i_meat",1,1,.3]],"snd":"","sense":5,"scl":.26,"mdl":"toad"},
-	"b_part":{"scl":1.55,"hp":5,"dmg":0,"run":5.2,"walk":.7,"r":.16,"ai":"bird","alt_h":2.2,"drop":[["i_fowl",1,1,1.0],["i_feather",1,2,1.0]],"snd":"","sense":7,"flk":[4,6]},
-	"b_ptar":{"scl":1.5,"hp":6,"dmg":0,"run":5.2,"walk":.7,"r":.16,"ai":"bird","alt_h":2.2,"drop":[["i_fowl",1,1,1.0],["i_feather",1,2,1.0]],"snd":"","sense":7,"flk":[3,5]},
-	"b_grouse":{"scl":1.35,"hp":14,"dmg":0,"run":5.6,"walk":.7,"r":.24,"ai":"bird","alt_h":3.0,"drop":[["i_fowl",2,2,1.0],["i_plume",1,1,.7],["i_feather",1,2,1.0]],"snd":"","sense":8,"flk":[1,2]},
-	"b_duck":{"scl":1.35,"hp":7,"dmg":0,"run":6.4,"walk":.6,"r":.18,"ai":"bird","alt_h":3.2,"water":1,"drop":[["i_fowl",1,1,1.0],["i_feather",1,2,1.0]],"snd":"","sense":8,"flk":[3,5]},
-	"b_gull":{"scl":1.4,"hp":5,"dmg":0,"run":6.0,"walk":.8,"r":.17,"ai":"bird","alt_h":3.6,"drop":[["i_feather",1,2,1.0],["i_fish",1,1,.25]],"snd":"","sense":6,"flk":[3,6]},
-	"b_raven":{"scl":1.35,"hp":5,"dmg":0,"run":6.2,"walk":.8,"r":.16,"ai":"bird","alt_h":3.4,"drop":[["i_feather",1,1,1.0]],"snd":"","sense":7,"flk":[2,4]},
-	"b_owl":{"scl":1.3,"hp":9,"dmg":0,"run":5.4,"walk":.4,"r":.2,"ai":"bird","alt_h":2.6,"drop":[["i_feather",1,2,1.0],["i_plume",1,1,.4]],"snd":"","sense":8,"flk":[1,1]},
-	"b_eagle":{"scl":1.3,"hp":18,"dmg":0,"run":7.5,"walk":.6,"r":.28,"ai":"bird","alt_h":4.6,"soar":1,"drop":[["i_plume",1,2,1.0],["i_feather",1,2,1.0]],"snd":"","sense":14,"flk":[1,1]},
+	"b_part":{"scl":1.42,"hp":5,"dmg":0,"run":8.6,"walk":.7,"r":.16,"ai":"bird","alt_h":2.2,"drop":[["i_fowl",1,1,1.0],["i_feather",1,2,1.0]],"snd":"","sense":7,"flk":[4,6]},
+	"b_ptar":{"scl":1.42,"hp":6,"dmg":0,"run":8.4,"walk":.7,"r":.16,"ai":"bird","alt_h":2.2,"drop":[["i_fowl",1,1,1.0],["i_feather",1,2,1.0]],"snd":"","sense":7,"flk":[3,5]},
+	"b_grouse":{"scl":1.22,"hp":14,"dmg":0,"run":8.8,"walk":.7,"r":.24,"ai":"bird","alt_h":3.0,"drop":[["i_fowl",2,2,1.0],["i_plume",1,1,.7],["i_feather",1,2,1.0]],"snd":"","sense":8,"flk":[1,2]},
+	"b_duck":{"scl":1.35,"hp":7,"dmg":0,"run":9.6,"walk":.6,"r":.18,"ai":"bird","alt_h":3.2,"water":1,"drop":[["i_fowl",1,1,1.0],["i_feather",1,2,1.0]],"snd":"","sense":8,"flk":[3,5]},
+	"b_gull":{"scl":1.32,"hp":5,"dmg":0,"run":9.0,"walk":.8,"r":.17,"ai":"bird","alt_h":3.6,"drop":[["i_feather",1,2,1.0],["i_fish",1,1,.25]],"snd":"","sense":6,"flk":[3,6]},
+	"b_raven":{"scl":1.3,"hp":5,"dmg":0,"run":9.4,"walk":.8,"r":.16,"ai":"bird","alt_h":3.4,"drop":[["i_feather",1,1,1.0]],"snd":"","sense":7,"flk":[2,4]},
+	"b_owl":{"scl":1.2,"hp":9,"dmg":0,"run":8.6,"walk":.4,"r":.2,"ai":"bird","alt_h":2.6,"drop":[["i_feather",1,2,1.0],["i_plume",1,1,.4]],"snd":"","sense":8,"flk":[1,1]},
+	"b_eagle":{"scl":1.08,"hp":18,"dmg":0,"run":11.0,"walk":.6,"r":.28,"ai":"bird","alt_h":4.6,"soar":1,"drop":[["i_plume",1,2,1.0],["i_feather",1,2,1.0]],"snd":"","sense":14,"flk":[1,1]},
 	"boss1":{"hp":620,"dmg":22,"run":6.6,"walk":2.0,"r":1.4,"wind":.55,"reach":4.0,"cd":1.5,"ai":"boss","boss":1,"pat":[["melee","charge","slam"],["charge","slam","volley","melee"]],"col":"ffd27a","drop":[["i_tok1",2,2,1.0],["i_hide",6,8,1.0],["i_meat",6,8,1.0],["i_bone",5,8,1.0]],"snd":"roar1","sense":40,"music":"boss_a"},
 	"boss2":{"hp":1900,"dmg":38,"run":3.4,"walk":1.4,"r":1.5,"wind":.7,"reach":5.0,"cd":1.5,"ai":"boss","boss":2,"pat":[["melee","rain","slam"],["rain","slam","summon","melee","volley"]],"add":"wood","col":"8fd04a","st":"poison","res":{"pierce":.6,"fire":1.5,"slash":1.15},"drop":[["i_tok2",1,1,1.0],["i_core",12,18,1.0],["i_resin",10,14,1.0]],"snd":"creak","sense":40,"music":"boss_a"},
 	"boss3":{"hp":3400,"dmg":50,"run":3.6,"walk":1.4,"r":1.4,"wind":.7,"reach":4.8,"cd":1.4,"ai":"boss","boss":3,"pat":[["melee","ring","slam"],["ring","summon","rain","melee","slam"]],"add":"drowned","col":"b6ff7a","res":{"blunt":1.2,"pierce":.8},"drop":[["i_tok3",2,2,1.0],["i_chain",6,8,1.0],["i_iron",8,12,1.0]],"snd":"bell_mid","sense":40,"music":"boss_b"},
@@ -381,7 +381,7 @@ func roll(tab: Array, mul := 1.0, cut := 1.0) -> Array: # cut < 1: чуть ме
 			if n > 0: o.append([e[0], n])
 	return o
 # ---------- прочность: d в ячейке, нет d значит целая ----------
-func mdur(s) -> int: return int(I[s.id].dur*(1+.25*(s.get("q",1)-1))) if s and I[s.id].has("dur") and I[s.id].t != "food" else 0
+func mdur(s) -> int: return int(round(I[s.id].dur*1.15*(1+.25*(s.get("q",1)-1)))) if s and I[s.id].has("dur") and I[s.id].t != "food" else 0
 func dur(s) -> int: return mini(int(s.get("d",mdur(s))),mdur(s))
 func enc(s) -> int: return int(s.get("q",1))+((int(s.d)+1)*16 if s.has("d") else 0)
 func dec(id: String, n: int, q: int) -> Dictionary:

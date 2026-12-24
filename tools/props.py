@@ -296,8 +296,46 @@ def r_circle():return [rock(1.,['#6a7073','#5e6467'][i%2],2,.18,(.5,.35,1.2+.25*
 def r_bell():return [box((.5,.5,5.5),POST,.06).tr((x*2.2,0,2.6),(0,-x*6,0)) for x in(-1,1)]+[box((5.4,.5,.5),POST,.06).tr((0,0,5.2)),bell(2.2,'#6d7f58').tr((0,0,2.6)),box((.12,.12,.5),'#3b3026').tr((0,0,4.95))]
 @prop
 def r_tent():
-    c='#6d7446';v=[(-1.4,-1.6,0),(1.4,-1.6,0),(1.4,1.6,0),(-1.4,1.6,0),(0,-1.6,1.75),(0,1.6,1.75)]
-    return [Part(v,[(0,3,5,4),(1,4,5,2),(3,2,5)],c,smooth=False),cyl(.04,1.85,5,POST).tr((0,-1.6,0)),box((.8,1.7,.12),'#8a7a5a',.04).tr((.3,0,.06))]
+    """палатка: полотнище с провисом и складками, растяжки, колышки, лежанка"""
+    H,W,L=1.78,1.42,1.72;o=[];c1,c2=lin('#6d7446'),lin('#565d38');q=np.random.default_rng(5)
+    def pt(s,u,t):
+        # u вдоль конька -1..1, t от конька 0 до земли 1
+        z=H*(1-t)-.10*(1-u*u)*(1-t);x=s*(W*t**.92+.02);sg=.075*math.sin(math.pi*t)*(1+.35*math.cos(u*9+s));x-=s*sg*.7;z-=sg*.8;f=.018*math.sin(u*17+t*5+s*2)*t+.012*math.sin(u*31-t*9);y=u*(L+.10*t*(1 if abs(u)>.8 else 0))
+        return np.array([x+s*f,y,max(.012,z+f*.5)])
+    n,m=22,11
+    for s in(1,-1):
+        v=[];f=[];cc=[]
+        for lay in(0,1):
+            for i in range(n+1):
+                for j in range(m+1):
+                    p=pt(s,i/n*2-1,j/m)
+                    if lay:p=p-np.array([s*.022,0,.014])
+                    v.append(p);k=.5+.5*noise.noise(Vector((p[0]*1.4,p[1]*1.7,p[2]*2.1+s)));c=c1*k+c2*(1-k);cc.append(c*(1-.32*max(0,j/m-.72)/.28)*(.72 if lay else 1))
+        N_=(n+1)*(m+1);g=lambda i,j,l=0:l*N_+i*(m+1)+j
+        for i in range(n):
+            for j in range(m):
+                a=(g(i,j),g(i,j+1),g(i+1,j+1),g(i+1,j));d=tuple(x+N_ for x in a)[::-1];f+=[a if s>0 else a[::-1],d if s>0 else d[::-1]]
+        for i in range(n):a=(g(i,m),g(i,m,1),g(i+1,m,1),g(i+1,m));f.append(a if s>0 else a[::-1])
+        for i in(0,n):
+            for j in range(m):a=(g(i,j),g(i,j,1),g(i,j+1,1),g(i,j+1));f.append(a if (s>0)==(i==0) else a[::-1])
+        P=Part(np.array(v),f,'#fff',mat='cloth');P.c=np.array(cc);o.append(P)
+        for u in(-.96,-.32,.32,.96):
+            e=pt(s,u,1.);k=e+np.array([s*.26,.10*np.sign(u),0]);o+=[tube([e+[0,0,.05],k+[0,0,.10]],[.008,.008],'#c9b78c',5,mat='cloth'),tube([k+[s*.03,0,.17],k+[-s*.03,0,-.10]],[.018,.010],POST,6,mat='bark')]
+        # заплата
+        if s>0:
+            v=[pt(s,.18+.30*i,.40+.22*j)+[.012,0,.014] for i in(0,1) for j in(0,1)];o.append(Part(v,[(0,1,3,2)],'#8a7a52',mat='cloth',smooth=False))
+    # задняя стенка, приоткрытый полог
+    b=[pt(-1,1,1-j/8)*[.985,.97,.99] for j in range(9)]+[pt(1,1,j/8)*[.985,.97,.99] for j in range(1,9)];o.append(Part(b+[(0,L*.985,.012)],[(i,i+1,len(b)) for i in range(len(b)-1)],'#59603a',mat='cloth',smooth=False));o.append(Part([p-np.array([0,.02,0]) for p in b]+[(0,L*.975,.012)],[(i+1,i,len(b)) for i in range(len(b)-1)],'#474d2f',mat='cloth',smooth=False))
+    fl=[pt(-1,-1,t)+[0,-.01-.05*math.sin(t*9),0] for t in np.linspace(.04,1,9)];fr=[p+np.array([.16+.22*t+.05*math.sin(t*12),-.07-.10*t,0]) for p,t in zip(fl,np.linspace(0,1,9))];o.append(Part(fl+fr,[(i,i+9,i+10,i+1) for i in range(8)]+[(i+1,i+10,i+9,i) for i in range(8)],'#626a3f',mat='cloth'))
+    for y in(-L-.02,L-.04):o.append(tube([(.02,y,-.10),(-.01,y,H*.5),(.0,y,H+.16)],[.042,.038,.030],POST,9,mat='bark'))
+    o.append(tube([(0,-L-.12,H+.02),(0,0,H-.075),(0,L+.10,H+.02)],[.026,.024,.022],POST,8,mat='bark'))
+    for y,d in((-L-.02,-1),(L,1)):o+=[tube([(0,y,H+.08),(0,y+d*.95,.06)],[.009,.009],'#c9b78c',5,mat='cloth'),tube([(0,y+d*.99,.16),(0,y+d*.90,-.10)],[.02,.011],POST,6,mat='bark')]
+    # лежанка: шкура, скатка, котелок
+    o+=[box((.92,1.9,.10),'#7d6a48',.045,mat='fur').tr((.36,.25,.05)),box((.86,1.25,.07),'#8a4a34',.034,mat='cloth').tr((.36,-.02,.125)),tube([(-.02,1.02,.18),(.74,1.02,.18)],[.115,.115],'#a08a5c',12,mat='cloth'),lathe([(0,0),(.10,.0),(.125,.06),(.12,.15),(.128,.16)],14,'#3a3c3e',mat='metal').tr((-.62,-.55,.01))]
+    q=np.random.default_rng(2);P=[np.array([.36+q.uniform(-.46,.46),.25+q.uniform(-.95,.95),.09]) for _ in range(90)];o.append(tufts_(P,q));return o
+def tufts_(P,q):
+    from rig import tufts
+    return tufts(P,[[0,0,1]]*len(P),[[q.uniform(-1,1),q.uniform(-1,1),.25] for _ in P],.10,.022,'#6b5636','#a68d60',None,q)
 @prop
 def r_skel():
     c='#d8d0ba';return [ell((.1,.12,.11),c,8,6).tr((0,-.75,.1)),ell(.025,'#1a1715',5,4).tr((.04,-.86,.12)),ell(.025,'#1a1715',5,4).tr((-.04,-.86,.12))]+[tube([(-.16,-.45+.09*i,.03),(0,-.45+.09*i,.16),(.16,-.45+.09*i,.03)],[.015]*3,c,4) for i in range(5)]+[tube([(0,-.6,.06),(0,.1,.05)],[.025,.025],c,5),tube([(.09,.1,.04),(.16,.5,.04),(.1,.9,.03)],[.03,.022,.02],c,5),tube([(-.09,.1,.04),(-.3,.4,.04),(-.12,.8,.03)],[.03,.022,.02],c,5),tube([(.18,-.5,.05),(.42,-.3,.04),(.5,.0,.03)],[.022,.018,.015],c,5),tube([(-.18,-.5,.05),(-.4,-.6,.04),(-.55,-.85,.03)],[.022,.018,.015],c,5)]
