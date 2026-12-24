@@ -12,7 +12,7 @@ const COLS := ["c8553d","4f8fc0","7da453","d6a23f","9a6bb5","d8d2c4","3f9a8f","c
 static var gq := 2
 static var me_: Main
 static func save_cfg() -> void:
-	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
+	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","G",G); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
 var ip := ""
 func _ready() -> void:
 	me_ = self; Lib.textures(); var K := {"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"roll":[KEY_SPACE],"use":[KEY_E],"sneak":[KEY_CTRL,KEY_C]}
@@ -20,7 +20,8 @@ func _ready() -> void:
 	for q in [["atk",1],["blk",2]]: InputMap.add_action(q[0]); var e := InputEventMouseButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0],e)
 	var c := ConfigFile.new()
 	if c.load("user://cfg.ini") == OK:
-		Net.pname = c.get_value("p","name","Гость"); Net.pcol = c.get_value("p","col",Color("c8553d")); Net.trait_ = c.get_value("p","trait","wood"); ip = c.get_value("p","ip",""); Snd.vol.merge(c.get_value("a","vol",{}),true); Snd.apply(); gq = c.get_value("g","q",2)
+		Net.pname = c.get_value("p","name","Гость"); Net.pcol = c.get_value("p","col",Color("c8553d")); Net.trait_ = c.get_value("p","trait","wood"); ip = c.get_value("p","ip",""); Snd.vol.merge(c.get_value("a","vol",{}),true); Snd.apply(); gq = c.get_value("g","q",2); if c.has_section_key("g","G"): G.merge(c.get_value("g","G",{}),true)
+		else: G.merge(PRE[clampi(gq,0,3)],true)
 		if c.get_value("g","fs",true) and DisplayServer.get_name() != "headless" and not "--" in "".join(OS.get_cmdline_user_args()): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Net.joined.connect(_joined); Net.failed.connect(func(m): Net.close(); to_menu(m)); get_tree().auto_accept_quit = false
 	var a := OS.get_cmdline_user_args()
@@ -30,12 +31,29 @@ func _notification(n: int) -> void:
 	if n == NOTIFICATION_WM_CLOSE_REQUEST:
 		if game: game.save()
 		get_tree().quit()
+# готовые наборы и отдельные ручки
+const PRE := [
+	{"scale":70,"aa":0,"shadow":1,"soft":0,"lights":0,"ao":0,"gi":0,"refl":0,"fog":0,"glow":1,"grass":35,"part":0},
+	{"scale":100,"aa":1,"shadow":2,"soft":0,"lights":1,"ao":1,"gi":0,"refl":0,"fog":0,"glow":1,"grass":70,"part":1},
+	{"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1},
+	{"scale":100,"aa":2,"shadow":3,"soft":1,"lights":4,"ao":2,"gi":0,"refl":1,"fog":2,"glow":1,"grass":100,"part":2}]
+static var G := {"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1,"vsync":1,"cap":0,"fps":0,"arc":1,"auto":1}
 static func gfx(q: int) -> void:
-	q = clampi(q,0,3); gq = q; Env.vol_fog = q >= 2; var v := me_.get_viewport(); v.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][q]; v.scaling_3d_scale = [.7,1.0,1.0,1.0][q]; v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR; v.positional_shadow_atlas_size = [1024,2048,4096,8192][q]
-	RenderingServer.directional_soft_shadow_filter_set_quality([1,2,3,4][q]); RenderingServer.positional_soft_shadow_filter_set_quality([1,2,3,4][q])
-	if me_.game and me_.game.env: me_.game.env.quality(q)
-	if me_.game: me_.game.world.grass_q([.35,.7,1.0,1.0][q])
-	RenderingServer.directional_shadow_atlas_set_size([2048,4096,4096,8192][q],true); save_cfg()
+	gq = clampi(q,0,3); G.merge(PRE[gq],true); gfx_apply()
+static func gset(k: String, v: int) -> void:
+	G[k] = v; gq = -1
+	for i in 4: if PRE[i].keys().all(func(x): return PRE[i][x] == G[x]): gq = i
+	gfx_apply()
+static func gfx_apply() -> void:
+	var v := me_.get_viewport(); v.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][G.aa]; v.scaling_3d_scale = G.scale/100.0; v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if G.scale < 100 else Viewport.SCALING_3D_MODE_BILINEAR; v.positional_shadow_atlas_size = [1024,2048,4096,4096][G.shadow]
+	RenderingServer.directional_soft_shadow_filter_set_quality([0,1,3,3][G.shadow]); RenderingServer.positional_soft_shadow_filter_set_quality([0,1,3,3][G.shadow]); RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096,6144][G.shadow],true)
+	RenderingServer.environment_set_ssao_quality([0,2,3][G.ao],true,.5,2,50,300); RenderingServer.environment_set_ssil_quality(1,true,.5,2,50,300); RenderingServer.environment_set_volumetric_fog_volume_size([64,64,96][G.fog],64)
+	if RenderingServer.has_method("environment_set_ssr_half_size"): RenderingServer.call("environment_set_ssr_half_size",G.refl < 2)
+	if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if G.vsync else DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps = G.cap
+	if me_.game and me_.game.env: me_.game.env.quality()
+	if me_.game: me_.game.world.grass_q(G.grass/100.0)
+	save_cfg()
 func to_menu(m: String) -> void:
 	msg = m; Engine.time_scale = 1.0; get_tree().paused = false
 	if game: game.queue_free(); game = null
@@ -54,7 +72,10 @@ func _autoq(d: float) -> void: # слабой видеокарте качест�
 	aut[0] += d; aut[1] += 1
 	if aut[0] > 9.0:
 		var f: float = aut[1]/aut[0]; aut = [0.0,0,4.0]
-		if f < 29 and gq > 0: gfx(gq-1); game.ui.toast("Кадров мало, графика убавлена: %s. Вернуть можно в Esc." % ["Низкая","Средняя","Высокая","Ультра"][gq])
+		if f < 29 and G.auto and (G.cap == 0 or G.cap > 30): _less()
+func _less() -> void: # снимаем самое дорогое по одному
+	for q in [["gi",0,"отсветы"],["refl",0,"отражения"],["shadow",2,"тени"],["fog",1,"туман"],["lights",1,"тени от огней"],["aa",1,"сглаживание"],["fog",0,"объёмный туман"],["shadow",1,"тени"],["grass",60,"трава"],["scale",80,"чёткость"]]:
+		if G[q[0]] > q[1]: gset(q[0],q[1]); game.ui.toast("Кадров мало, убавлено: %s. Вернуть или отключить это можно в Esc." % q[2]); return
 func _process(d: float) -> void:
 	_autoq(d)
 	if stage3: t += d; var c := Vector3(-70+sin(t*.03)*16,0,604+cos(t*.025)*9); c.y = w.h(c.x,c.z); RenderingServer.global_shader_parameter_set("ppos",c+Vector3(0,0,6)); cam.look_at_from_position(c+Vector3(5,15,21),c+Vector3(5,1,0)); w.update_view(c)
@@ -110,4 +131,4 @@ func _begin(S: Dictionary, n: String, pl: Dictionary) -> void:
 	game = Game.new(); game.slot = n; add_child(game); var ch = null; var p := "user://chars/%s_%s.json" % [S.wid,Net.pname.validate_filename()]
 	if FileAccess.file_exists(p): ch = Game.norm(JSON.parse_string(FileAccess.get_file_as_string(p)))
 	game.start(S,ch); for k in pl: game.add_player(k,pl[k])
-	gfx(gq)
+	gfx_apply()

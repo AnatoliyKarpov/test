@@ -16,15 +16,25 @@ void vertex(){
 }
 float caus(vec2 p){float t=TIME*0.45; vec2 q=p+vec2(vn(p*0.7+t),vn(p*0.7-t+9.0))*1.3; float a=abs(vn(q*1.5+t)-0.5),b=abs(vn(q*1.5-t+4.0)-0.5); return pow(1.0-min(1.0,(a+b)*3.2),3.0);}
 void fragment(){
-	vec2 uv=(wp.xz+1024.0)/2048.0; vec2 j=(vec2(vn(wp.xz*0.8),vn(wp.zx*0.8+7.0))-0.5)*0.0013+(vec2(vn(wp.xz*3.1),vn(wp.zx*3.1+5.0))-0.5)*0.0005; vec4 g=texture(gmap,uv+j*0.6);
+	vec3 GN=normalize(gn); vec3 FN=normalize(cross(dFdy(wp),dFdx(wp))); float fy=abs(FN.y); float side=1.0-smoothstep(0.70,0.88,mix(GN.y,fy,0.35)); float ps=1.0-smoothstep(0.52,0.76,fy+(vn(wp.xz*2.3+wp.y*1.7)-0.5)*0.12); // отвес: материал кладём сбоку, а не сверху
+	vec3 wn3=wp; vec2 uv=(wp.xz+1024.0)/2048.0; uv-=GN.xz*side*0.0006; vec2 sj=wp.xz+vec2(wp.y*1.3,wp.y*0.9)*side; vec2 j=(vec2(vn(sj*0.8),vn(sj.yx*0.8+7.0))-0.5)*0.0013+(vec2(vn(sj*3.1),vn(sj.yx*3.1+5.0))-0.5)*0.0005; vec4 g=texture(gmap,uv+j*0.6);
 	vec4 a0=texture(spl0,uv+j),a1=texture(spl1,uv+j),a2=texture(spl2,uv+j);
 	float w[10]=float[](a0.r,a0.g,a0.b,a0.a,a1.r,a1.g,a1.b,a1.a,a2.r,a2.g);
-	vec3 N=normalize(gn); vec2 p=wp.xz; vec2 dx=dFdx(p),dy=dFdy(p); float mac=vn(p*0.11)*0.6+vn(p*0.37)*0.4;
+	float ice_=w[9]; float mv_=0.0; for(int i=0;i<10;i++){ if(i==5||i==9||i==6) continue; mv_+=w[i]*side; w[i]*=1.0-side; } mv_+=w[6]*side*0.75; w[6]*=1.0-side*0.75; w[5]+=mv_;
+	vec3 N=normalize(gn); vec2 p=sj; vec3 an=abs(normalize(mix(N,FN,0.9*ps))); float bx=an.x/(an.x+an.z+1e-4); bx=smoothstep(0.35,0.65,bx+(vn(sj*1.7)-0.5)*0.3); p=wp.xz; vec2 dx=dFdx(p),dy=dFdy(p); float mac=vn(sj*0.11)*0.6+vn(sj*0.37)*0.4;
+	vec2 ga=vec2(dFdx(wp.z),dFdx(wp.y)*1.15),gb=vec2(dFdy(wp.z),dFdy(wp.y)*1.15),gc=vec2(dFdx(wp.x),dFdx(wp.y)*1.15),gd=vec2(dFdy(wp.x),dFdy(wp.y)*1.15);
 	vec4 S[10]; vec3 T[10]; float top=0.0;
-	for(int i=0;i<10;i++){ if(w[i]<0.02){w[i]=0.0;continue;}
-		float s=TS[i]; vec2 q=p; vec2 qx=dx,qy=dy; if(i==5){ vec3 an=abs(N); if(an.y<0.80){ if(an.x>an.z){q=vec2(wp.z,wp.y*1.6);}else{q=vec2(wp.x,wp.y*1.6);} qx=dFdx(q);qy=dFdy(q);} }
-		S[i]=textureGrad(grA,vec3(q*s,float(i)),qx*s,qy*s); T[i]=textureGrad(grN,vec3(q*s,float(i)),qx*s,qy*s).rgb;
-		vec2 q2=mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*q*0.29; vec3 far=textureGrad(grA,vec3(q2*s,float(i)),qx*0.29*s,qy*0.29*s).rgb; S[i].rgb=mix(S[i].rgb,far,0.38);
+	for(int i=0;i<10;i++){ if(w[i]<0.05){w[i]=0.0;continue;}
+		float s=TS[i]; vec2 q=p; vec2 qx=dx,qy=dy;
+		bool rk=(i==5||i==9||i==6); float pk=rk?ps:0.0;
+		if(pk<0.98){ S[i]=textureGrad(grA,vec3(q*s,float(i)),qx*s,qy*s); T[i]=textureGrad(grN,vec3(q*s,float(i)),qx*s,qy*s).rgb;
+			if(pk<0.5){ vec2 q2=mat2(vec2(0.8,0.6),vec2(-0.6,0.8))*q*0.29; vec3 far=textureGrad(grA,vec3(q2*s,float(i)),qx*0.29*s,qy*0.29*s).rgb; S[i].rgb=mix(S[i].rgb,far,0.38*(1.0-2.0*pk)); } }
+		if(pk>0.02){ // камень, лёд и снег на стенах: боковая проекция, две сразу только на стыке
+			vec4 SA=vec4(0.0); vec3 TA=vec3(0.0);
+			if(bx>0.03){ vec3 a1_=vec3(vec2(wp.z,wp.y*1.15)*s,float(i)); SA+=textureGrad(grA,a1_,ga*s,gb*s)*bx; TA+=textureGrad(grN,a1_,ga*s,gb*s).rgb*bx; }
+			if(bx<0.97){ vec3 b1_=vec3(vec2(wp.x,wp.y*1.15)*s,float(i)); SA+=textureGrad(grA,b1_,gc*s,gd*s)*(1.0-bx); TA+=textureGrad(grN,b1_,gc*s,gd*s).rgb*(1.0-bx); }
+			float nb=(bx>0.03?bx:0.0)+(bx<0.97?1.0-bx:0.0); SA/=nb; TA/=nb;
+			if(pk<0.98){ S[i]=mix(S[i],SA,pk); T[i]=mix(T[i],TA,pk); } else { S[i]=SA; T[i]=TA; } }
 		w[i]=w[i]*(0.35+T[i].b)+w[i]*w[i]*0.4; top=max(top,w[i]); }
 	vec3 col=vec3(0.0); float rough=0.0; vec2 bn=vec2(0.0); float hgt=0.0; float sum=0.0; float grassy=0.0;
 	for(int i=0;i<10;i++){ if(w[i]<=0.0) continue; float k=max(0.0,w[i]-top+0.16); if(k<=0.0) continue;
@@ -38,6 +48,8 @@ void fragment(){
 	col*=1.0-0.45*wet; rough=mix(rough,rough*0.55,wet); col=mix(col,col*0.55+vec3(0.012,0.02,0.028),pud); rough=mix(rough,0.04,pud);
 	if(pud>0.05){ vec2 q=p*1.7; vec2 i=floor(q); vec2 f=fract(q)-0.5; float ph=fract(TIME*0.9+hs(i)); bn=mix(bn,normalize(f+0.001)*smoothstep(0.06,0.0,abs(length(f)-ph*0.5))*(1.0-ph)*0.8,pud); }
 	if(wp.y<0.0) col+=vec3(0.55,0.75,0.65)*caus(p)*smoothstep(0.0,-0.35,wp.y)*smoothstep(-3.0,-0.4,wp.y)*0.22;
+	float bu=texture(bmap,uv).r; if(bu>0.01){ float bk=smoothstep(0.12,0.62,bu+(vn(p*1.9)-0.5)*0.5)*(1.0-wet*0.2); col=mix(col,vec3(0.016,0.014,0.013)*(0.7+0.9*vn(p*5.0))+col*0.05,bk*0.92); rough=mix(rough,0.95,bk); }
+	if(p.x>778.0&&abs(p.y)>778.0){ float dk=1.0-smoothstep(3.4,6.4,wp.y+(vn(wp.xz*0.9+wp.y*0.7)-0.5)*1.6); dk*=dk; col*=mix(0.0,1.0,dk); rough=mix(1.0,rough,dk); } // над стенами пещеры только тьма
 	col*=1.0-cloudsh(p,TIME)*0.38*gcloud;
 	vec3 wn=normalize(vec3(N.x-bn.x*0.9,N.y,N.z+bn.y*0.9*-1.0)); NORMAL=normalize((VIEW_MATRIX*vec4(wn,0.0)).xyz);
 	ALBEDO=col; ROUGHNESS=rough; SPECULAR=mix(0.35,0.6,max(pud,ic)); AO=mix(1.0,0.55+0.45*hgt,0.7); AO_LIGHT_AFFECT=0.25;

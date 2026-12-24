@@ -54,7 +54,7 @@ static func actor(n: String) -> Node3D:
 			mi.set_surface_override_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else vm)
 	o.set_meta("mat", vm)
 	var ap: AnimationPlayer = o.find_child("AnimationPlayer", true, false); o.set_meta("ap", ap)
-	for a in ["idle","walk","trot","run","sneak","sit","graze","sleep"]:
+	for a in ["idle","walk","trot","run","sneak","sit","graze","sleep","fly","glide"]:
 		if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	return o
 static func icon(id: String) -> Texture2D:

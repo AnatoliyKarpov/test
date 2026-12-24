@@ -43,15 +43,78 @@ func _inside(a: Array, q: Vector3) -> bool:
 		2: var f := Vector2(sin(a[4]),cos(a[4])); var u := d.dot(f); return u > -.5 and u < a[5]+.3 and absf(d.dot(Vector2(f.y,-f.x))) < a[6]+.3
 	return false
 var projs: Array = []
+var stuck: Array = []      # торчащие стрелы: {n, id, t}
+var dots: MultiMeshInstance3D
+func _ydir(k: String) -> bool: return DB.I.has(k) and DB.I[k].t in ["missile","mat"]
+func _orient(e: Dictionary) -> void:
+	var v: Vector3 = e.d*e.a[5]+Vector3(0,e.vy,0); var b := Basis.looking_at(-v.normalized(),Vector3.UP); if _ydir(e.am): b = b*Basis(Vector3.RIGHT,PI/2)*(Basis(Vector3.FORWARD,PI/2)*Basis(Vector3.RIGHT,e.t*17) if "tkn" in e.am or DB.I[e.am].t == "mat" else Basis())
+	e.n.basis = b.scaled(Vector3.ONE*(.8 if _ydir(e.am) else 1.0))
+func _stick(e: Dictionary, p: Vector3, m = null) -> void:
+	Snd.play("arrow_hit",p,0 if m else -6); var D: Dictionary = DB.I.get(e.am,{}); var keep: float = .5 if D.get("t","") == "ammo" else (.85 if D.get("t","") == "missile" else 1.0); var n: Node3D = e.n
+	if DB.I.has(e.am) and D.t == "mat": keep = .0; if e.mine: Net.ask("drop",[e.am,1,p.x,p.z,1])
+	if e.mine and D.get("t","") == "mat": Net.ask("noise",[p.x,p.z,9.0])
+	if keep == 0.0: n.queue_free(); return
+	if m: # торчит из зверя, падает рядом
+		var tr: Transform3D = m.global_transform.affine_inverse()*Transform3D(n.global_basis,p-e.d*.18); n.get_parent().remove_child(n); m.add_child(n); n.transform = tr
+		if e.mine and randf() < keep*.8: var g := Lib.inst(e.a[10],"low"); add_child(g); var q: Vector3 = p-e.d*randf_range(.3,.9); q.y = game.gy(q.x,q.z)+.04; g.position = q; g.rotation = Vector3(0 if not _ydir(e.am) else PI/2,randf()*TAU,0); stuck.append({"n":g,"id":e.am,"t":60.0})
+		return
+	n.position = p-(e.d*e.a[5]+Vector3(0,e.vy,0)).normalized()*.12
+	if e.mine and randf() < keep: stuck.append({"n":n,"id":e.am,"t":60.0})
+	else: stuck.append({"n":n,"id":"","t":9.0})
+	if stuck.size() > 60: stuck[0].n.queue_free(); stuck.pop_front()
+func _arrow(e: Dictionary, d: float) -> bool: # летит по дуге; true когда долетела
+	var a: Array = e.a; var n: Node3D = e.n; var me = game.me; var steps := maxi(1,int(ceilf(a[5]*d/.3))); var dd := d/steps
+	for i in steps:
+		e.vy -= 15.0*dd; e.d = (e.d+Vector3(maxf(0,game.env.wind-.85)*.05,0,0)*dd).normalized(); n.position += e.d*a[5]*dd+Vector3(0,e.vy*dd,0); var p := n.position; var g: float = game.gy(p.x,p.z)
+		if a[12] == "":
+			if me and Vector2(me.position.x-p.x,me.position.z-p.z).length() < .48 and p.y < me.position.y+1.9 and p.y > me.position.y-.3 and me.dead_t <= 0:
+				if me.roll_t <= .08: _stick(e,p,me) if not me.block else n.queue_free()
+				me.take_hit(a[6],int(a[0]),a[8],p-e.d*3); if me.roll_t > .08: continue
+				return true
+		else:
+			for id in game.mobs:
+				var m = game.mobs[id]; if m.dead or e.hit.has(id): continue
+				if Vector2(m.position.x-p.x,m.position.z-p.z).length() < m.def.r+.26 and p.y > m.position.y-.35 and p.y < m.position.y+(.7 if m.def.ai == "bird" else 1.25+m.def.r*1.7):
+					e.hit[id] = 1
+					if e.mine:
+						var L: float = Vector2(p.x-a[1],p.z-a[3]).length(); me.deal(m,a[6]*(1.0-.3*(e.hit.size()-1)),a[12],a[11],p-e.d*3,a[16] if a[16] != "" else e.am); if m.def.ai != "bird" or true: me.xp("bow",2.0+minf(2.5,L/9.0)+(3.0 if m.def.ai == "bird" and m.fly > .5 else 0.0))
+					if e.hit.size() > a[15]: _stick(e,p,m); return true
+					Snd.play("arrow_hit",p)
+		if p.y <= g+.02: _stick(e,Vector3(p.x,g+.03,p.z)); return true
+		if g < -.05 and p.y < .02: ring(Vector3(p.x,.03,p.z),.7,Color(.8,.9,1,.6),.4); Snd.play("splash",p,-14,.2); n.queue_free(); return true
+		if e.t > .03:
+			for j in game.world.near_props(p,2.7):
+				var t: String = game.world.ptype(j); var pr: Array = DB.P.get(t,[])
+				if pr.size() and pr[3] > 0 and (t.begins_with("tree") or p.y-g < pr[3]*1.5) and Vector2(game.world.px[j*2]-p.x,game.world.px[j*2+1]-p.z).length() < pr[3]*(.75 if t.begins_with("tree") else 1.0): _stick(e,p); return true
+			if p.y-g < 1.7 and game.world.solid(p) or p.y-g < 2.5 and game.wall_at(p): _stick(e,p); return true
+	_orient(e); return e.t > a[9]
+func _arc_dots() -> void:
+	var me = game.me; var w: Dictionary = me.eqd("r"); var on: bool = Main.G.arc and me.dead_t <= 0 and (me.draw > 0 and w.has("dmg") or me.chg > 0 and w.get("t","") == "missile"); var sp := 0.0
+	if on: var am: Dictionary = DB.I.get(me.ammo_id(),{}); var xb: bool = w.has("xb"); sp = (15+17*(clampf(me.draw/.8,.25,1.0) if not xb else 1.0))*am.get("far",1.0)*w.get("far",1.0)*(1.25 if xb else 1.0) if w.t == "bow" else (23.0 if w.heavy else 20.0)*(1.25 if me.chg >= .95 else 1.0)
+	if dots == null:
+		dots = MultiMeshInstance3D.new(); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.instance_count = 22; var sm := SphereMesh.new(); sm.radius = .045; sm.height = .09; sm.radial_segments = 8; sm.rings = 4; mm.mesh = sm; var k := StandardMaterial3D.new(); k.shading_mode = 0; k.vertex_color_use_as_albedo = true; k.transparency = 1; k.no_depth_test = false; sm.material = k; dots.multimesh = mm; dots.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; dots.custom_aabb = AABB(Vector3(-1200,-60,-1200),Vector3(2400,200,2400)); add_child(dots)
+	dots.visible = on; if not on: return
+	var q: Array = me.arc_of(sp); var p: Vector3 = q[2]; var u := Vector3(sin(game.aim_yaw()),0,cos(game.aim_yaw())); var vy: float = q[1]; var end := false
+	for i in 22:
+		if not end: for j in 3: vy -= 15.0*.024; p += (u*q[0]+Vector3(0,vy,0))*.024; if p.y < game.gy(p.x,p.z): end = true
+		dots.multimesh.set_instance_transform(i,Transform3D(Basis().scaled(Vector3.ONE*(0.0 if end or i < 2 else 1.0)),p)); dots.multimesh.set_instance_color(i,Color(1,.95,.8,.75*(1-i/24.0)))
 func proj(a: Array, mine := false) -> void:
 	# [mob|pid, x,y,z, угол, скорость, dmg, цвет, статус, жизнь, модель, son, dt]
 	var n: Node3D
 	if a[10] == "orb":
 		n = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = .17; s.height = .34; n.mesh = s; var k := StandardMaterial3D.new(); k.shading_mode = 0; k.albedo_color = Color(a[7])*2.2; n.material_override = k; var l := OmniLight3D.new(); l.light_color = Color(a[7]); l.omni_range = 3.5; l.light_energy = 1.6; n.add_child(l)
 	else: n = Lib.inst(a[10])
-	n.position = Vector3(a[1],a[2],a[3]); n.rotation.y = a[4]; add_child(n); projs.append({"a":a,"n":n,"t":0.0,"mine":mine,"d":Vector3(sin(a[4]),0,cos(a[4]))})
+	n.position = Vector3(a[1],a[2],a[3]); n.rotation.y = a[4]; add_child(n); var e := {"a":a,"n":n,"t":0.0,"mine":mine,"d":Vector3(sin(a[4]),0,cos(a[4])),"hit":{}}
+	if a.size() > 13: e["vy"] = float(a[13]); e["am"] = a[14]; _orient(e)
+	projs.append(e)
 func _process(d: float) -> void:
 	var me = game.me
+	if me: _arc_dots()
+	for i in range(stuck.size()-1,-1,-1):
+		var q: Dictionary = stuck[i]; q.t -= d
+		if not is_instance_valid(q.n): stuck.remove_at(i); continue
+		if q.id != "" and me and me.dead_t <= 0 and me.position.distance_to(q.n.position) < 1.5 and me.has_room(q.id): me.add(q.id,1); Snd.play("pickup",null,-8); q.t = -1
+		if q.t < 0: q.n.queue_free(); stuck.remove_at(i)
 	for i in range(teles.size()-1, -1, -1):
 		var e: Dictionary = teles[i]; var a: Array = e.a; e.t += d; var stop: bool = a[0] >= 0 and (not game.mobs.has(int(a[0])) or game.mobs[int(a[0])].stun > 0)
 		var k: float = e.t/a[7]
@@ -68,7 +131,10 @@ func _process(d: float) -> void:
 			if e.m: e.m.queue_free()
 			teles.remove_at(i)
 	for i in range(projs.size()-1, -1, -1):
-		var e: Dictionary = projs[i]; var a: Array = e.a; e.t += d; var n: Node3D = e.n; n.position += e.d*a[5]*d; var gone: bool = e.t > a[9]
+		var e: Dictionary = projs[i]; var a: Array = e.a; e.t += d; var n: Node3D = e.n
+		if e.has("vy"): if _arrow(e,d): projs.remove_at(i); if e.t > a[9]: n.queue_free()
+		if e.has("vy"): continue
+		n.position += e.d*a[5]*d; var gone: bool = e.t > a[9]
 		var y: float = game.gy(n.position.x, n.position.z); n.position.y = lerpf(n.position.y, y+1.0, d*4)
 		if e.has("foe") or a[12] == "":
 			if me and Vector2(me.position.x-n.position.x, me.position.z-n.position.z).length() < .55: me.take_hit(a[6], int(a[0]), a[8], n.position-e.d*2); gone = true

@@ -702,8 +702,17 @@ IT.update(w_dag_flint=lambda:dagger('#4a4e58',flint=True),w_dag_bronze=lambda:da
  i_fish=lambda:fish_('#a9b8bf','#5a6f7a',.42),i_fish_red=lambda:fish_('#d88a5a','#8a3b2a',.46,.13),i_fish_glow=lambda:fish_('#7fd8e0','#2f5a7a',.5,.1)+[ell(.012,'#aef6ff',6,5,glow=True).tr((x,y,.0)) for x in(-.032,.032) for y in(.1,.18,.26)],i_fish_c=lambda:fish_('#a8743a','#5a3418',.42),i_kelp=lambda:[leafq((U(-.05,.05),U(-.2,.0),.01+.01*i),1.2+U(-.4,.4),U(.3,.45),.035,'#4f6a2a','#8a9a3a',.15) for i in range(8)],i_chowder=lambda:bowl('#d8c9a0','#d88a5a'),i_pearl=lambda:[ell(.07,'#e8e4f2',14,10,mat='ice').tr((0,0,.1)),lathe([(.0,0),(.14,.03),(.16,.08)],12,'#6f6a72',cap=False,mat='chitin')],
  w_flask=flask,t_box=mbox,i_box=mbox,t_fang=lambda:[tube([(-.14,0,.3),(-.08,0,.14),(0,0,.09),(.08,0,.14),(.14,0,.3)],[.008]*5,'#6b4a2c',5),tube([(0,0,.1),(.01,0,.0),(.05,0,-.1)],[.028,.022,.004],'#e6dec8',8,mat='bone')],t_ring=lambda:[tube([(.1*math.cos(a),0,.12+.1*math.sin(a)) for a in np.linspace(0,6.283,21)],[.016]*21,'#7d8a92',7,mat='metal'),ell(.03,'#6ff0e0',9,7,glow=True).tr((0,0,.235))],t_silk=lambda:fold('#d8dce0','#8a8f9a'),i_kit=lambda:[box((.34,.24,.09),'#7a5230',.03,mat='leather').tr((0,0,.05)),tube([(-.17,0,.1),(.17,0,.1)],[.045,.045],'#8a6240',9,mat='leather')]+[tube([(x,-.05,.12),(x,.12,.12)],[.01,.01],c,6,mat='metal') for x,c in((-.09,'#8f99a3'),(0,'#c99a48'),(.09,'#8f99a3'))]+[box((.05,.05,.03),'#777d82',.008,mat='metal').tr((0,-.06,.13))])
 M.update(IT)
+sys.modules['props']=sys.modules[__name__]
+from items import IT2
+M.update(IT2)
+def regem(P,n):   # светящееся в предметах получает грани и объём
+    if n[:2] in('i_','t_','w_','u_'):
+        for p in P:
+            if p.glow:p.glow=False;p.m=mid('gem')
+            elif p.m==mid('metal') and n!='w_mace_bell':p.m=mid('polish')
+    return P
 if __name__=='__main__':
     for n in (sys.argv[1:] or M):
         reset();rng.bit_generator.state=np.random.default_rng(abs(sum(ord(c)*(i+7) for i,c in enumerate(n)))).bit_generator.state
-        P=M[n]();big=n[0] in 'tbrs' and n[1]!='_' and n[:3]!='sc_' ;to_mesh(P,n,True,14 if len(P)>30 else 20,1.2 if n[:2] in('b_','r_','s_','tr') or n in('rock3','door_ice') else .5);export(n)
+        P=regem(M[n](),n);big=n[0] in 'tbrs' and n[1]!='_' and n[:3]!='sc_' ;to_mesh(P,n,True,14 if len(P)>30 else 20,1.2 if n[:2] in('b_','r_','s_','tr') or n in('rock3','door_ice') else .5);export(n)
     print('OK',len(M))

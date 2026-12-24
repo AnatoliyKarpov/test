@@ -22,7 +22,10 @@ func _ready() -> void:
 		if b != "Voice": var f := AudioEffectLowPassFilter.new(); f.cutoff_hz = 20500; AudioServer.add_bus_effect(i, f); lp.append(f)
 	for i in 2: var p := AudioStreamPlayer.new(); p.bus = "Music"; p.volume_db = -60; add_child(p); mus.append(p)
 	vo = AudioStreamPlayer.new(); vo.bus = "Voice"; add_child(vo); vo.finished.connect(_vo_next)
+	var rv := AudioEffectReverb.new(); rv.room_size = .82; rv.damping = .45; rv.wet = .32; rv.dry = 1.0; rv.spread = 1.0; rv.predelay_msec = 45; rv.hipass = .12; var si := AudioServer.get_bus_index("Sfx"); AudioServer.add_bus_effect(si,rv); rvi = AudioServer.get_bus_effect_count(si)-1; AudioServer.set_bus_effect_enabled(si,rvi,false)
 	apply()
+var rvi := 0
+func cave(on: bool) -> void: AudioServer.set_bus_effect_enabled(AudioServer.get_bus_index("Sfx"),rvi,on) # под землёй всё гулкое
 func apply() -> void:
 	for b in vol: AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), linear_to_db(maxf(.0001, vol[b])))
 func st(p: String, loop := false) -> AudioStream:

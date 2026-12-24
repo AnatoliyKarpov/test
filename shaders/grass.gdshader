@@ -7,6 +7,7 @@ varying vec3 gc; varying float up; varying vec3 bn;
 void vertex(){
 	vec2 o=MODEL_MATRIX[3].xz; vec2 w=o+L*floor((ppos.xz-o)/L+0.5); float r=hs(floor(w*8.0)); float r2=hs(floor(w*8.0)+3.3);
 	vec4 g=textureLod(gmap,(w+1024.0)/2048.0,0.0); float pt=vn(w*0.12); float m=g.a*(0.55+0.9*pt); float s=(m>r*0.9+thr)?(0.6+0.8*r2)*smoothstep(0.0,0.5,m)*(0.75+0.6*vn(w*0.21+4.0)):0.0;
+	float e_=0.9; vec2 sl_=vec2(hb(w+vec2(e_,0.0))-hb(w-vec2(e_,0.0)),hb(w+vec2(0.0,e_))-hb(w-vec2(0.0,e_)))/(2.0*e_); s*=1.0-smoothstep(0.55,0.95,length(sl_)); s*=1.0-smoothstep(0.10,0.42,dot(textureLod(bmap,(w+1024.0)/2048.0,0.0).rg,vec2(1.0))+(r-0.5)*0.12);
 	float dd=length(w-ppos.xz); s*=1.0-smoothstep(L*0.42,L*0.49,dd); s*=flower?1.0:tall;
 	if(flower) s*=step(0.62,vn(w*0.09+fc.xy*9.0));
 	float a=r2*39.0; vec3 v=VERTEX*s; mat2 R=mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a))); v.xz=R*v.xz; up=VERTEX.y;

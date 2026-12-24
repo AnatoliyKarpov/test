@@ -15,8 +15,11 @@ var lt := 0.0
 var expo := 1.0
 var gr_w := Vector3.ONE
 var gr_c := Vector3.ONE
-var birds := []
-var wet := 0.0
+var mistv := .1
+var wet := 0.0             # насколько мокрая земля
+var rain := 0.0            # сила дождя прямо сейчас, 0..1
+var storm := 0.0           # насколько близко гроза
+var snowf := .3            # снегопад
 var wind := .4
 var cloud := .3
 var fogv := .1
@@ -45,26 +48,35 @@ func _ready() -> void:
 	_part("ash", 260, 8.0, Vector3(26,4,24), Vector3(.5,-.5,.2), Vector3(.035,.014,.035), Color(.55,.5,.5,.8), 6)
 	_part("spark", 60, 6.0, Vector3(22,2,20), Vector3(.2,.7,0), Vector3(.05,.05,.05), Color(.4,2.2,1.9), 1, true)
 	_part("fly", 70, 5.0, Vector3(20,1,18), Vector3(.1,.12,.1), Vector3(.06,.06,.06), Color(1.8,2.4,.7), 1.2, true)
+	_part("dust", 110, 8.0, Vector3(13,3,11), Vector3(.12,-.03,.08), Vector3(.022,.022,.022), Color(1,.93,.8,.55), 2)
 	_part("pollen", 90, 9.0, Vector3(22,3,20), Vector3(.5,-.05,.2), Vector3(.035,.035,.035), Color(1,1,.85,.7), 3)
 	_part("leaf", 26, 7.0, Vector3(22,2,20), Vector3(1.4,-1.0,.5), Vector3(.09,.012,.05), Color(.42,.27,.08), 7)
 	var g := GPUParticles3D.new(); g.amount = 26; g.lifetime = 14; g.preprocess = 10; g.visibility_aabb = AABB(Vector3(-50,-10,-50),Vector3(100,30,100)); var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(32,.3,28); pm.direction = Vector3.RIGHT; pm.spread = 20; pm.initial_velocity_min = .3; pm.initial_velocity_max = 1.0; pm.gravity = Vector3.ZERO; pm.scale_min = 9; pm.scale_max = 17
 	var gr := Gradient.new(); gr.offsets = [0,.3,.7,1]; gr.colors = [Color(1,1,1,0),Color(1,1,1,.07),Color(1,1,1,.07),Color(1,1,1,0)]; var gt := GradientTexture1D.new(); gt.gradient = gr; pm.color_ramp = gt; g.process_material = pm; var q := QuadMesh.new(); q.material = Fx.puff(); g.draw_pass_1 = q; g.local_coords = false; add_child(g); P["mist"] = g
-	for i in 7: var b := Lib.inst("bird"); b.scale = Vector3.ONE*.8; b.visible = false; add_child(b); birds.append({"n":b,"c":Vector3.ZERO,"a":randf()*TAU,"r":randf_range(6,15),"s":randf_range(.35,.6)})
 func _part(n: String, am: int, life: float, ext: Vector3, v: Vector3, sz: Vector3, c: Color, y: float, glow := false) -> void:
 	var g := GPUParticles3D.new(); g.amount = am; g.lifetime = life; g.preprocess = life*.6; g.visibility_aabb = AABB(Vector3(-50,-30,-50),Vector3(100,60,100)); g.local_coords = false; var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; m.emission_box_extents = ext; m.direction = v.normalized(); m.spread = 4 if n == "rain" else 30; m.initial_velocity_min = v.length()*.85; m.initial_velocity_max = v.length()*1.15; m.gravity = Vector3.ZERO; m.color = c; m.scale_min = .6; m.scale_max = 1.3
 	if n != "rain": m.turbulence_enabled = true; m.turbulence_noise_strength = .7; m.turbulence_noise_scale = 3.0; m.turbulence_influence_min = .04; m.turbulence_influence_max = .12
-	if n in ["fly","spark","pollen"]: var gr := Gradient.new(); gr.offsets = [0,.2,.5,.8,1]; gr.colors = [Color(1,1,1,0),Color(1,1,1,1),Color(1,1,1,.3 if n == "fly" else 1.0),Color(1,1,1,1),Color(1,1,1,0)]; var gt := GradientTexture1D.new(); gt.gradient = gr; m.color_ramp = gt
+	if n in ["fly","spark","pollen","dust"]: var gr := Gradient.new(); gr.offsets = [0,.2,.5,.8,1]; gr.colors = [Color(1,1,1,0),Color(1,1,1,1),Color(1,1,1,.3 if n == "fly" else 1.0),Color(1,1,1,1),Color(1,1,1,0)]; var gt := GradientTexture1D.new(); gt.gradient = gr; m.color_ramp = gt
 	g.process_material = m; var b := BoxMesh.new(); b.size = sz; var k := StandardMaterial3D.new(); k.vertex_color_use_as_albedo = true; k.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	if glow or n == "rain": k.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	b.material = k; g.draw_pass_1 = b; g.emitting = false; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.set_meta("y", y); add_child(g); P[n] = g
 const SUNC := [[0.0,"ff8a4a",0.0],[.21,"ff7a3a",0.0],[.27,"ffa566",1.0],[.36,"ffe9c8",1.45],[.5,"fff5e4",1.6],[.66,"ffe6bd",1.45],[.75,"ff9a52",1.2],[.80,"ff5a2a",0.0],[1.0,"ff8a4a",0.0]]
 func tick(d: float, snap := false) -> void:
 	var g = game; if g == null or g.me == null: return
-	var p: Vector3 = g.me.position; var f: float = fposmod(g.S.t/1200.0,1.0); var n: float = g.night(); var bio: int = g.world.biome(p.x,p.z); var w: String = g.weather; var k := 1.0 if snap else minf(1, d*.5)
+	var p: Vector3 = g.me.position; var f: float = fposmod(g.S.t/1200.0,1.0); var n: float = g.night(); var bio: int = g.world.biome(p.x,p.z); var w: String = g.weather; var k := 1.0 if snap else minf(1, d*.3); var wi: float = g.S.get("wi",.7)
 	var c := Color.WHITE; var e := 0.0
 	for i in SUNC.size()-1: if f >= SUNC[i][0] and f <= SUNC[i+1][0]: var u: float = (f-SUNC[i][0])/(SUNC[i+1][0]-SUNC[i][0]); c = Color(SUNC[i][1]).lerp(Color(SUNC[i+1][1]),u); e = lerpf(SUNC[i][2],SUNC[i+1][2],u); break
 	if bio == 7 or get_meta("lb",0) == 7 and bio != 7: k = 1.0
-	set_meta("lb",bio); var wt := 1.0 if w in ["rain","storm"] and not bio in [5,6,7] else 0.0; wet = lerpf(wet, wt, k*.25 if not snap else 1.0); cloud = lerpf(cloud, {"clear":.25,"cloud":.8,"fog":.9}.get(w,1.0), k); wind = lerpf(wind, {"clear":.3,"cloud":.5,"fog":.12,"rain":.65,"storm":1.25}[w]*(1.35 if bio == 5 else 1.0), k); hush = move_toward(hush, 1.0 if g.hush_on and not g.safe(p) else (.45 if g.hush_on else 0.0), d*.35)
+	set_meta("lb",bio); var nor: bool = not bio in [5,6,7]
+	# погода меняется медленно: одно и то же число ведёт капли, звук, облака, ветер и свет
+	var rt: float = wi if w in ["rain","storm"] else 0.0; var ct: float = {"clear":.22,"cloud":.78,"fog":.9}.get(w,1.0); if w == "storm" and wi < .2: ct = .92
+	if snap: rain = rt; storm = 1.0 if w == "storm" else 0.0; cloud = ct; wet = clampf(rain*1.4,0,1); snowf = {"clear":.22,"cloud":.45,"fog":.3,"rain":.8,"storm":1.0}[w]
+	else:
+		if rt > rain: rain = move_toward(rain,rt if cloud > .8 else 0.0,d/80.0) # сначала небо, потом капли
+		else: rain = move_toward(rain,rt,d/65.0)
+		storm = move_toward(storm,1.0 if w == "storm" else 0.0,d/70.0); cloud = move_toward(cloud,ct if rain < .25 or ct > cloud else maxf(ct,.8),d/75.0); snowf = move_toward(snowf,{"clear":.22,"cloud":.45,"fog":.3,"rain":.8,"storm":1.0}[w],d/80.0)
+		wet = clampf(wet+d*(rain*.022 if rain > .03 else -.0065*(1.4-cloud)),0,1)
+	wind = lerpf(wind, ({"clear":.3,"cloud":.5,"fog":.12,"rain":.5+.35*wi,"storm":1.25}[w])*(1.35 if bio == 5 else 1.0), minf(1,d*.035) if not snap else 1.0); hush = move_toward(hush, 1.0 if g.hush_on and not g.safe(p) else (.45 if g.hush_on else 0.0), d*.35)
 	wind *= 1-hush*.03
 	var u2 := clampf((f-.22)/.56,0,1); sun.rotation = Vector3(-(.34+.72*sin(u2*PI)), lerpf(2.0,-1.6,u2), 0); sun.light_color = c; sun.light_energy = e*1.45*(1-.72*smoothstep(.45,1.0,cloud))*(1-.5*hush); sun.visible = sun.light_energy > .02
 	moon.rotation.y = -.7+sin(g.S.t*.004)*.5; moon.light_energy = n*1.15*(1-.45*cloud)*(1-.5*hush); moon.visible = n > .03
@@ -80,27 +92,27 @@ func tick(d: float, snap := false) -> void:
 		skt = .25; var q0 := [top,hor,bot,se]
 		if skc.is_empty() or snap or absf(skc[3]-se) > .02 or absf(skc[0].r-top.r)+absf(skc[0].b-top.b)+absf(skc[1].r-hor.r)+absf(skc[1].b-hor.b)+absf(skc[2].g-bot.g) > .012: skc = q0; sky.sky_top_color = top; sky.sky_horizon_color = hor; sky.ground_horizon_color = hor.lerp(bot,.6); sky.ground_bottom_color = bot; sky.energy_multiplier = 1.0
 	E.ambient_light_energy = se; E.background_energy_multiplier = 1.0
-	if bio == 7: sun.visible = false; moon.visible = false; bolt.visible = false; E.ambient_light_energy = 2.1
-	cavel.visible = bio == 7; cavel.position = p+Vector3(0,3.4,1.0)
-	expo = lerpf(expo, ({1:.86,2:1.10,3:.74,4:.80,5:.74,6:.95,0:.95,7:1.25}[bio])*lerpf(1.0,1.45,n), k); E.tonemap_exposure = expo
-	var fc := hor.lerp(top,.35); E.fog_light_color = fc; fogv = lerpf(fogv, {"clear":.0009,"cloud":.0018,"rain":.0036,"storm":.0045,"fog":.0085}[w]*(1.5 if bio == 6 else 1.0)+(.0022 if bio == 3 else 0.0)+(.002 if bio == 4 else 0.0)+hush*.014, k); E.fog_density = fogv; E.fog_height = p.y-.2; E.fog_height_density = .02+.05*(1.0 if bio == 3 else 0.0)+.03*n
+	cavel.visible = bio == 7
+	if bio == 7: _cave(p,d)
+	elif cid != "": cid = ""; E.background_mode = Environment.BG_SKY; E.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; E.ambient_light_sky_contribution = 1.0; Snd.cave(false); P["dust"].emitting = false
+	expo = lerpf(expo, ({1:.86,2:1.10,3:.74,4:.80,5:.74,6:.95,0:.95,7:1.15}[bio])*lerpf(1.0,1.45 if bio != 7 else 1.0,n), k); E.tonemap_exposure = expo
+	var fc := hor.lerp(top,.35); E.fog_light_color = fc; fogv = lerpf(fogv, ({"clear":.0009,"cloud":.0018,"fog":.0085}.get(w,.0018)+rain*.0026)*(1.5 if bio == 6 else 1.0)+(.0022 if bio == 3 else 0.0)+(.002 if bio == 4 else 0.0)+hush*.014, minf(1,d*.03) if not snap else 1.0); E.fog_density = fogv; E.fog_height = p.y-.2; E.fog_height_density = .02+.05*(1.0 if bio == 3 else 0.0)+.03*n
 	E.volumetric_fog_density = .0035+fogv*.8+low*.008+(.004 if bio == 2 else 0.0); E.volumetric_fog_albedo = fc.lerp(Color.WHITE,.45)
+	if bio == 7: var T: Array = CAVES[cid]; E.fog_light_color = T[3]; E.fog_light_energy = 1.0; E.fog_density = T[4]*.30; E.fog_height_density = .05; E.fog_height = p.y+.7; E.volumetric_fog_density = T[4]*.42; E.volumetric_fog_albedo = (T[2] as Color).lerp(Color.WHITE,.3)
 	# цветокоррекция: тёплые света, холодные тени; у каждого края свой тон
 	var tw: Vector3 = [Vector3(1,1,1),Vector3(1.05,.99,.94),Vector3(1.0,1.03,.93),Vector3(1.0,1.0,.88),Vector3(1.03,.98,.95),Vector3(1.01,1.01,1.0),Vector3(.95,1.02,1.06),Vector3(1.05,1.0,.92)][bio]; var tc: Vector3 = [Vector3(.95,1,1.06),Vector3(.93,1.0,1.08),Vector3(.88,1.0,1.06),Vector3(.94,1.0,.95),Vector3(.94,.97,1.08),Vector3(.90,.98,1.10),Vector3(.86,.98,1.12),Vector3(.86,.97,1.14)][bio]
 	tw = tw.lerp(Vector3(1.12,1.0,.86),low*.7).lerp(Vector3(.96,1.0,1.06),n*.6); tc = tc.lerp(Vector3(.80,.92,1.20),n*.6); gr_w = gr_w.lerp(tw,k); gr_c = gr_c.lerp(tc,k)
 	_lights(d,p)
 	flash = move_toward(flash, 0, d*3.5)
-	if w == "storm": bt -= d; if bt < 0: bt = randf_range(5,17); flash = 1.0; bolt.rotation = Vector3(randf_range(-1.1,-.7),randf()*TAU,0); get_tree().create_timer(randf_range(.2,1.6)).timeout.connect(func(): Snd.play("thunder", null, -3))
+	if storm > .08 and nor:
+		bt -= d
+		if bt < 0: # сначала зарницы и далёкий гром, потом ближе
+			var st := storm; bt = randf_range(5,17)*(2.2-1.2*st); flash = .18+.82*st*st; bolt.rotation = Vector3(randf_range(-1.1,-.7),randf()*TAU,0); get_tree().create_timer(randf_range(.2,1.6)+(1-st)*5.0).timeout.connect(func(): Snd.play("thunder", null, -20+17*st))
 	bolt.visible = flash > .05; bolt.light_energy = flash*flash*3.4*(.55+.45*sin(flash*31))
-	RenderingServer.global_shader_parameter_set("gwet", wet); RenderingServer.global_shader_parameter_set("gwind", wind); RenderingServer.global_shader_parameter_set("gcloud", clampf(.35+cloud*.5,0,1)*(1-n))
-	var on := {"rain":w in ["rain","storm"] and not bio in [5,6,7],"snow":bio == 5 or bio == 6,"ash":bio == 4,"spark":bio in [4,6],"fly":bio in [1,2,3] and n > .6 and wet < .4,"pollen":bio in [1,2] and n < .4 and wet < .3,"leaf":bio in [1,2] and wind > .25,"mist":bio != 7}
+	RenderingServer.global_shader_parameter_set("gwet", wet); RenderingServer.global_shader_parameter_set("gwind", wind); RenderingServer.global_shader_parameter_set("gcloud", clampf(.35+cloud*.5,0,1)*(1-n)*(1-.8*smoothstep(.8,1.0,cloud)))
+	var on := {"rain":rain > .02 and nor,"snow":bio == 5 or bio == 6,"ash":bio == 4,"spark":bio in [4,6],"fly":bio in [1,2,3] and n > .6 and rain < .05 and wet < .6,"pollen":bio in [1,2] and n < .4 and rain < .03 and wet < .5,"leaf":bio in [1,2] and wind > .25,"mist":true,"dust":bio == 7}
 	for q in P: P[q].emitting = on[q]; P[q].global_position = Vector3(p.x, p.y+P[q].get_meta("y",.5), p.z-3)
-	P["snow"].speed_scale = 1.6 if w in ["storm","rain"] else 1.0; P["mist"].amount_ratio = clampf((.8 if bio in [3,6] else .12)+n*.3+(.6 if w == "fog" else 0.0)+hush, 0, 1)
-	for b in birds:
-		b.n.visible = n < .5 and wet < .5 and not bio in [4,6,7] and not g.hush_on
-		if b.n.visible:
-			if b.c.distance_to(p) > 45: b.c = p+Vector3(randf_range(-26,26),0,randf_range(-26,26))
-			b.a += d*b.s; var bp: Vector3 = b.c+Vector3(cos(b.a)*b.r, 0, sin(b.a)*b.r); bp.y = p.y+7.5+sin(b.a*2)*1.2; b.n.position = bp; b.n.rotation = Vector3(0,-b.a+PI,.35); b.n.scale.x = .8*(1.0-.6*absf(sin(b.a*18)))*1.0
+	P["rain"].amount_ratio = clampf(pow(rain,.8),.03,1); P["snow"].amount_ratio = snowf; P["snow"].speed_scale = lerpf(.85,1.7,snowf); var steam := clampf(wet-rain*2,0,1)*(1-n)*.5; mistv = move_toward(mistv,clampf((.8 if bio in [3,6,7] else .12)+n*.3+(.6 if w == "fog" else 0.0)+steam+hush,0,1),d*.03 if not snap else 9.0); P["mist"].amount_ratio = mistv
 	# экран
 	var me: Player = g.me; var pm: ShaderMaterial = post.material; pm.set_shader_parameter("hush", hush); pm.set_shader_parameter("gw", gr_w); pm.set_shader_parameter("gc", gr_c); pm.set_shader_parameter("hurt", maxf(g.ui.hurt, clampf(1-me.hp/me.max_hp()*2.6,0,1)*(.6+.25*sin(Time.get_ticks_msec()*.006)))); pm.set_shader_parameter("cold", me.cold); pm.set_shader_parameter("hum", smoothstep(.25,1.0,me.hum)); pm.set_shader_parameter("vig", .26+n*.14)
 	# звук
@@ -109,22 +121,39 @@ func tick(d: float, snap := false) -> void:
 	var riv := 0.0
 	for a in 8: var v := Vector2.from_angle(a*TAU/8); if g.world.h(p.x+v.x*7,p.z+v.y*7) < -.2 or g.world.h(p.x+v.x*13,p.z+v.y*13) < -.2: riv += .2
 	riv = minf(1,riv)*(1-minf(1,sea*2)) if bio in [1,2,3,5] else 0.0
-	Snd.ambient({"amb_wind":(.25+wind*.5)*in_ if not bio in [5,7] else 0.0,"amb_snow":(.45+wind*.35)*in_ if bio in [5,6] else 0.0,"amb_birds":.6*in_ if bio in [1,2] and n < .5 and wet < .4 else 0.0,"amb_night":.55*in_ if bio in [1,2] and n >= .5 and wet < .5 else 0.0,"amb_swamp":.65*in_ if bio == 3 else 0.0,"amb_ash":.6 if bio == 4 else 0.0,"amb_deep":.7 if bio in [6,7] else 0.0,"amb_river":riv*.55,"amb_sea":sea*.7*in_ if hs < 9 else sea*.4,"amb_rain":.65*in_ if w == "rain" and not bio in [5,6,7] else 0.0,"amb_storm":.8*in_ if w == "storm" and not bio in [5,6,7] else 0.0,"amb_hush":hush}, d)
+	Snd.ambient({"amb_wind":(.25+wind*.5)*in_ if not bio in [5,7] else 0.0,"amb_snow":(.45+wind*.35)*in_ if bio in [5,6] else 0.0,"amb_birds":.6*in_*(1-3*rain) if bio in [1,2] and n < .5 and rain < .3 else 0.0,"amb_night":.55*in_ if bio in [1,2] and n >= .5 and rain < .3 else 0.0,"amb_swamp":.65*in_ if bio == 3 else 0.0,"amb_ash":.6 if bio == 4 else 0.0,"amb_deep":.7 if bio in [6,7] else 0.0,"amb_river":riv*.55,"amb_sea":sea*.7*in_ if hs < 9 else sea*.4,"amb_rain":.8*pow(rain,.7)*in_*(1-.6*storm*rain)*(.75 if me.cover < 1 else 1.0) if nor else 0.0,"amb_storm":.85*in_*storm*minf(1,rain*1.6) if nor else 0.0,"amb_hush":hush}, d)
 	Snd.set_hush(maxf(hush*.96, .55*smoothstep(.6,1.0,me.hum)))
 	mt -= d
 	if mt < 0 or snap: mt = 1.0; _music(bio, n, p)
 var gcol := Color("6f6a3c")
 var cavel: OmniLight3D
-func quality(q: int) -> void:
-	E.volumetric_fog_enabled = q >= 2; E.ssao_enabled = q > 0; E.ssil_enabled = q >= 3; E.ssr_enabled = q >= 3; E.ssr_max_steps = 48; E.glow_enabled = true; sun.directional_shadow_max_distance = 60 if q == 0 else 80; moon.shadow_enabled = q >= 2; bolt.shadow_enabled = q >= 1; sun.light_angular_distance = .55 if q >= 2 else 0.0; moon.light_angular_distance = .8 if q >= 3 else 0.0; lt = 0
+func quality() -> void:
+	var G: Dictionary = Main.G; vol_fog = G.fog > 0; E.volumetric_fog_enabled = G.fog > 0; E.ssao_enabled = G.ao > 0; E.ssil_enabled = G.gi > 0; E.ssr_enabled = G.refl > 0; E.ssr_max_steps = [24,24,40][G.refl]; E.glow_enabled = G.glow > 0
+	sun.shadow_enabled = G.shadow > 0; sun.directional_shadow_max_distance = [40,55,75,80][G.shadow]; moon.shadow_enabled = G.shadow >= 2; bolt.shadow_enabled = G.shadow >= 1; sun.light_angular_distance = .55 if G.soft > 0 else 0.0; moon.light_angular_distance = 0.0; lt = 0
+	P["rain"].amount = [700,1500,2200][G.part]; P["snow"].amount = [420,900,1300][G.part]
 # тени от ближайших огней: только у нескольких, чтобы не просела частота кадров
+# у каждой пещеры свой цвет темноты: фон, рассеянный свет, фонарь героя, дымка, густота, капли в секунду
+const CAVES := {"c1":[Color("2a221a"),1.5,Color("ffd2a0"),Color("1c140c"),.020,.10],"c2":[Color("1e2822"),1.4,Color("d8e8c8"),Color("101810"),.030,.14],"c3":[Color("2a241c"),1.3,Color("ffc890"),Color("1e160c"),.026,.10],"c4":[Color("182630"),1.5,Color("c0e4f0"),Color("0a181c"),.022,.05],"c5":[Color("2c3743"),1.35,Color("e2e8f0"),Color("16222e"),.026,.12],"c6":[Color("162a28"),1.5,Color("b8e8d8"),Color("081a18"),.032,.40],"c7":[Color("2e2620"),1.6,Color("ffdcb4"),Color("1a140e"),.014,.03]}
+var cid := ""
+var drip := 0.0
+func _cave(p: Vector3, d: float) -> void:
+	sun.visible = false; moon.visible = false; bolt.visible = false
+	var b := ""; var bd := 1e9; for k in game.world.info.caves: var t: Array = game.world.info.caves[k].to; var q := Vector2(p.x-t[0],(p.z-t[1])*.75).length() if (t[1] > 0) == (p.z > 0) else 1e9; if q < bd and _cave_side(k,p): bd = q; b = k
+	if b != cid: cid = b; E.background_mode = Environment.BG_COLOR; E.background_color = Color.BLACK; E.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; Snd.cave(true)
+	var T: Array = CAVES[cid]; E.ambient_light_color = T[0]; E.ambient_light_energy = T[1]*3.1*(1-.35*hush); var fl := .94+.06*sin(Time.get_ticks_msec()*.0021)*sin(Time.get_ticks_msec()*.0013)
+	cavel.light_color = T[2]; cavel.light_energy = 2.8*fl; cavel.light_volumetric_fog_energy = .25; cavel.omni_range = 12.0; cavel.position = p+Vector3(0,3.2,.8); drip -= d*T[5]
+	if drip < 0: drip = randf_range(.4,1.6); var a := randf()*TAU; Snd.play("drip",p+Vector3(cos(a),0,sin(a))*randf_range(3,13),-9,.18,30)
+func _cave_side(k: String, p: Vector3) -> bool: # комнаты соседних пещер не перекрываются по сетке
+	var t: Array = game.world.info.caves[k].to
+	if p.z > 0: return (p.x < 905) == (t[0] < 905) and (p.z < 915+(0 if p.x < 905 else 8)) == (t[1] < 950)
+	return (p.x < 905) == (t[0] < 905) and (p.z < -895 if t[1] < -850 else (p.z > -905 or p.x > 905))
 func _lights(d: float, p: Vector3) -> void:
 	lt -= d
 	if lt > 0: return
-	lt = .4; var L := []; var mx: int = [0,1,3,5][clampi(Main.gq,0,3)]
+	lt = .4; var L := []; var mx: int = Main.G.lights
 	for l in get_tree().get_nodes_in_group("fire"): if l is Light3D and l.is_visible_in_tree(): L.append([l.global_position.distance_to(p),L.size(),l])
 	L.sort()
-	for i in L.size(): var on: bool = i < mx and L[i][0] < 24; var l: OmniLight3D = L[i][2]; if l.shadow_enabled != on: l.shadow_enabled = on; l.shadow_blur = 1.6; l.shadow_bias = .06; l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if i == 0 and Main.gq > 2 else OmniLight3D.SHADOW_DUAL_PARABOLOID
+	for i in L.size(): var on: bool = i < mx and L[i][0] < 24; var l: OmniLight3D = L[i][2]; if l.shadow_enabled != on: l.shadow_enabled = on; l.shadow_blur = 1.6; l.shadow_bias = .06; l.omni_shadow_mode = OmniLight3D.SHADOW_CUBE if i == 0 and Main.G.lights > 3 else OmniLight3D.SHADOW_DUAL_PARABOLOID
 var calm := 0.0
 func _music(bio: int, n: float, p: Vector3) -> void:
 	var g = game

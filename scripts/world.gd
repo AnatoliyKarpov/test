@@ -36,52 +36,22 @@ func _init() -> void:
 		var c := Vector2i(floori(x/CH), floori(z/CH))
 		if not chunk_props.has(c): chunk_props[c] = PackedInt32Array()
 		chunk_props[c].append(i)
+	COL = JSON.parse_string(FileAccess.get_file_as_string("res://data/cols.json"))
 	for i in statics.size():
 		var s: Array = statics[i]; var c := Vector2i(floori(s[1]/CH), floori(s[2]/CH))
 		if not chunk_stat.has(c): chunk_stat[c] = []
-		chunk_stat[c].append(i); _static_cols(s)
+		chunk_stat[c].append(i); s.resize(maxi(s.size(),8)); s.append(i); _static_cols(s)
 
+var COL := {}              # контуры предметов, снятые с моделей (tools/cols.py)
 func _static_cols(s: Array) -> void:
-	var a := []
-	match s[0]:
-		"r_house":
-			for i in 26:
-				var t := i/26.0*TAU; var x := 4.2*cos(t); var y := 2.6*sin(t)
-				if absf(y+2.6) < .35 and absf(x) < 1.3: continue
-				a.append([x, -y, .5])
-		"s_module":
-			for i in 9: a.append([-2.9+i*.73, -1.95, .35])
-			for i in 5: a.append([-2.95, -1.6+i*.75, .3]); a.append([2.95, -1.6+i*.75, .3])
-			for i in 3: a.append([-2.8+i*.7, 1.95, .3]); a.append([2.8-i*.7, 1.95, .3])
-		"r_barrow": a = [[0,-.6,3.6],[-2.6,-.6,2.2],[2.6,-.6,2.2],[0,2.6,1.4]]
-		"s_bunker": a = [[-2,-.5,2.6],[2,-.5,2.6],[0,-.5,2.6],[-3,1.2,1.0],[3,1.2,1.0],[0,1.4,1.4]]
-		"r_boat": a = [[0,-2,1.0],[0,0,1.2],[0,2,1.0]]
-		"r_circle":
-			for i in 9: a.append([7*cos(i/9.0*TAU), -7*sin(i/9.0*TAU), .6])
-			a.append([0,0,1.3])
-		"s_reactor": a = [[0,0,2.9]]
-		"s_antenna": a = [[0,0,1.4]]
-		"s_gen": a = [[-.6,0,.75],[.6,0,.75]]
-		"r_bell": a = [[-2.4,0,.4],[2.4,0,.4]]
-		"door_ice": a = [[-3.4,0,1.3],[3.4,0,1.3]]
-		"s_tank": a = [[0,0,.95]]
-		"cave_mouth": a = [[-2.1,0,1.0],[2.1,0,1.0],[-1.2,-.9,1.0],[0,-1.2,1.1],[1.2,-.9,1.0]]
-		"beacon": a = [[0,0,1.0]]
-		"r_tent": a = [[-1,.5,.4],[1,.5,.4]]
-		"r_rune": a = [[0,0,.6]]
-		"b_waystone": a = [[0,0,.6]]
-		"s_term","s_crate","chest_old","b_table","rock1": a = [[0,0,.55]]
-		"s_scrap","crystal_big","ice_spike": a = [[0,0,.8]]
-		"s_fence": a = [[-.7,0,.2],[0,0,.2],[.7,0,.2]]
-		"b_palisade": a = [[-.7,0,.25],[0,0,.25],[.7,0,.25]]
-		"s_lamp","b_chime": a = [[0,0,.2]]
+	var a: Array = COL.get(s[0],[]); var si := statics.find(s) if s.size() < 9 else int(s[8])
 	for q in a:
 		var v := Vector2(q[0], q[1]).rotated(-s[3]) * float(s[6]); var p := Vector3(s[1]+v.x, s[2]+v.y, q[2]*s[6])
 		for gx in range(floori((p.x-p.z)/4), floori((p.x+p.z)/4)+1):
 			for gz in range(floori((p.y-p.z)/4), floori((p.y+p.z)/4)+1):
 				var k := Vector2i(gx, gz)
 				if not scol.has(k): scol[k] = []
-				scol[k].append(p)
+				scol[k].append([p,si])
 
 func h(x: float, z: float) -> float:
 	var u := clampf((x+HALF)/2.0-.5, 0, N-2); var v := clampf((z+HALF)/2.0-.5, 0, N-2); var i := int(u); var j := int(v); var a := u-i; var b := v-j; var o := j*N+i
@@ -187,10 +157,10 @@ func _build_chunk(c: Vector2i) -> void:
 
 func _make_static(i: int, n: Node3D) -> void:
 	var s: Array = statics[i]
-	if s[0] in ["altar","npc"]: return
+	if s[0] in ["altar","npc"] or game and game.S.gone.has(i): return
 	if game and _st_hidden(i): return
 	var m := Lib.inst(s[0], "low" if s[0].begins_with("i_") else "*"); m.position = Vector3(s[1], h(s[1],s[2])+s[7], s[2]); m.rotation.y = s[3]; m.scale = Vector3.ONE*s[6]; n.add_child(m); hide_st[i] = m
-	var L = {"r_rune":["ffb45a",2.2,4.0,1.4],"b_waystone":["7fd8ff",2.0,5.0,1.6],"s_lamp":["ffdca0",3.0,9.0,3.9],"s_term":["7ff5b0",1.2,3.5,1.3],"s_reactor":["5ff0dd",5.0,14.0,3.0],"crystal_big":["5ff0dd",2.4,8.0,1.6],"r_circle":["ffb45a",1.6,5.0,1.0],"b_campfire":["ff9a4a",2.0,8.0,.8],"s_tank":["6ff0e0",1.6,5.0,1.5],"glowshroom":["6ff0d0",1.0,4.0,.5],"i_radio":["ff7a4a",1.0,3.0,.5]}.get(s[0], [])
+	var L = {"r_rune":["ffb45a",2.2,4.0,1.4],"b_waystone":["7fd8ff",2.0,5.0,1.6],"s_lamp":["ffdca0",3.0,9.0,3.9],"s_term":["7ff5b0",1.2,3.5,1.3],"s_reactor":["5ff0dd",5.0,14.0,3.0],"crystal_big":["5ff0dd",2.4,8.0,1.6],"r_circle":["ffb45a",1.6,5.0,1.0],"b_campfire":["ff9a4a",2.0,8.0,.8],"b_torch":["ffa04a",1.8,7.0,1.9],"s_tank":["6ff0e0",1.6,5.0,1.5],"glowshroom":["6ff0d0",1.0,4.0,.5],"i_radio":["ff7a4a",1.0,3.0,.5]}.get(s[0], [])
 	if L.size():
 		var l := OmniLight3D.new(); l.light_color = Color(L[0]); l.light_energy = L[1]; l.omni_range = L[2]; l.position.y = L[3]/s[6]; l.omni_attenuation = 1.3; l.light_volumetric_fog_energy = 1.5; m.add_child(l); if s[0] in ["b_campfire","s_lamp","s_reactor","crystal_big","b_waystone"]: l.add_to_group("fire")
 		if s[0] == "s_lamp": l.position.z = 1.0; l.set_script(load("res://scripts/flick.gd"))
@@ -237,10 +207,24 @@ func push(p: Vector3, r: float) -> Vector3:
 					var dx := p.x-px[i*2]; var dz := p.z-px[i*2+1]; var R := pr*pscale(i)+r; var d2 := dx*dx+dz*dz
 					if d2 < R*R and d2 > .0001: var d := sqrt(d2); p.x += dx/d*(R-d); p.z += dz/d*(R-d)
 			if scol.has(k):
-				for q: Vector3 in scol[k]:
-					var dx := p.x-q.x; var dz := p.z-q.y; var R := q.z+r; var d2 := dx*dx+dz*dz
+				for e in scol[k]:
+					if game and game.S.gone.has(e[1]): continue
+					var q: Vector3 = e[0]; var dx := p.x-q.x; var dz := p.z-q.y; var R := q.z+r; var d2 := dx*dx+dz*dz
 					if d2 < R*R and d2 > .0001: var d := sqrt(d2); p.x += dx/d*(R-d); p.z += dz/d*(R-d)
 	return p
+func solid(p: Vector3) -> bool: # твёрдый предмет в этой точке
+	var k := Vector2i(floori(p.x/4),floori(p.z/4))
+	for e in scol.get(k,[]): if Vector2(p.x-e[0].x,p.z-e[0].y).length() < e[0].z and not (game and game.S.gone.has(e[1])): return true
+	return false
+func gy_deep(p: Vector3) -> bool: return h(p.x,p.z) < -.9
+# под землёй стена есть стена: выше порога не подняться ни шагом, ни перекатом
+const CAVE_TOP := 4.25
+func cave_clip(o: Vector3, n: Vector3) -> Vector3:
+	if absf(n.x) < 780 or absf(n.z) < 780 or biome(o.x,o.z) != 7: return n
+	var hn := h(n.x,n.z); if hn < CAVE_TOP or hn <= h(o.x,o.z)-.001: return n
+	var a := Vector3(n.x,n.y,o.z); if h(a.x,a.z) < CAVE_TOP: return a
+	a = Vector3(o.x,n.y,n.z); if h(a.x,a.z) < CAVE_TOP: return a
+	return Vector3(o.x,n.y,o.z)
 func near_props(p: Vector3, r: float) -> PackedInt32Array:
 	var o := PackedInt32Array()
 	for gx in range(floori((p.x-r)/4), floori((p.x+r)/4)+1):
@@ -256,7 +240,7 @@ func near_static(p: Vector3, r: float) -> int:
 		for b in range(-1,2):
 			for i in chunk_stat.get(c0+Vector2i(a,b), []):
 				var s: Array = statics[i]
-				if s[4] == "" or _st_hidden(i): continue
+				if s[4] == "" or game and game.S.gone.has(i) or _st_hidden(i): continue
 				var d := Vector2(s[1]-p.x, s[2]-p.z).length() - (1.6 if s[4] in ["altar","bell","gate","cave"] else 0.0)
 				if d < bd: bd = d; best = i
 	return best

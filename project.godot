@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="Тишь"
-config/version="1.1"
+config/version="1.2"
 run/main_scene="res://scripts/main.tscn"
 config/features=PackedStringArray("4.6", "Forward Plus")
 config/icon="res://icon.png"
@@ -41,6 +41,10 @@ worker_pool/low_priority_thread_ratio=0.5
 [shader_globals]
 ppos={"type":"vec3","value":Vector3(0,0,0)}
 gwind={"type":"float","value":0.4}
+bmap={
+"type": "sampler2D",
+"value": ""
+}
 gwet={"type":"float","value":0.0}
 ghush={"type":"float","value":0.0}
 gcloud={"type":"float","value":0.4}

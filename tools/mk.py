@@ -5,7 +5,7 @@ from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','models')
 rng=np.random.default_rng(7)
-MT_=dict(plain=0,planks=1,bark=2,stone=3,mossy=4,metal=5,leather=6,cloth=7,fur=8,skin=9,leaf=10,ice=11,concrete=12,bone=13,chitin=14,moss=15,rusty=16)
+MT_=dict(plain=0,planks=1,bark=2,stone=3,mossy=4,metal=5,leather=6,cloth=7,fur=8,skin=9,leaf=10,ice=11,concrete=12,bone=13,chitin=14,moss=15,rusty=16,polish=17,gem=18,gloss=19)
 def mid(m):
     # 'fur' течёт вниз, 'fur>' вдоль тела (y), 'planks-' вдоль x
     if not isinstance(m,str):return m

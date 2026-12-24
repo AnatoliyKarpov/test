@@ -15,7 +15,8 @@ var full := false
 var nat := {}
 signal foot(right: bool)
 const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sleep","stun","death"]
-const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer"]
+const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load"]
+const HOLD := ["block","bow_hold","chg","xb_hold"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
 static var _nat := {}
 const LOCO := ["walk","jog","run","sprint"]
@@ -47,7 +48,7 @@ func setup(p: AnimationPlayer, mdl: Node3D) -> void:
 				t.add_node(q[0]+"_loco_",bs); var ts := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_loco",ts); t.connect_node(q[0]+"_loco",0,q[0]+"_loco_"); continue
 			if lc and names[i] in SIDE: var a2 := AnimationNodeAnimation.new(); a2.animation = _norm(names[i]); t.add_node(q[0]+"_"+names[i]+"_",a2); var t2 := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_"+names[i],t2); t.connect_node(q[0]+"_"+names[i],0,q[0]+"_"+names[i]+"_"); continue
 			var a := AnimationNodeAnimation.new(); a.animation = names[i]; t.add_node(q[0]+"_"+names[i], a)
-			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (lc and names[i] != "death") or names[i] in ["block","bow_hold"] else Animation.LOOP_NONE
+			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (lc and names[i] != "death") or names[i] in HOLD else Animation.LOOP_NONE
 		t.add_node(q[0], tr); for i in names.size(): t.connect_node(q[0], i, q[0]+"_"+names[i])
 	for k in 2: t.add_node("SA%d" % k, AnimationNodeTimeScale.new()); t.connect_node("SA%d" % k,0,"A%d" % k)
 	t.add_node("AX", AnimationNodeBlend2.new()); t.connect_node("AX",0,"SA0"); t.connect_node("AX",1,"SA1")
@@ -66,7 +67,7 @@ func go(n: String, _sp := 1.0) -> void:
 func len_of(n: String) -> float: return ap.get_animation(n).length if ap.has_animation(n) else 1.0
 func play(n: String, dur: float, whole := false) -> void:
 	if not ap.has_animation(n): return
-	act = n; act_len = dur; act_t = dur; hold = n in ["block","bow_hold"]; full = whole
+	act = n; act_len = dur; act_t = dur; hold = n in HOLD; full = whole
 	ak = 1-ak; tree["parameters/A%d/transition_request" % ak] = n; tree["parameters/SA%d/scale" % ak] = len_of(n)/dur if not hold else 1.0
 	if amt <= .02: axb = float(ak)
 func stop() -> void: act_t = 0; hold = false; act = ""
