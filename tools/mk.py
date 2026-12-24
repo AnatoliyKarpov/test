@@ -5,6 +5,17 @@ from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 OUT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','models')
 rng=np.random.default_rng(7)
+MT_=dict(plain=0,planks=1,bark=2,stone=3,mossy=4,metal=5,leather=6,cloth=7,fur=8,skin=9,leaf=10,ice=11,concrete=12,bone=13,chitin=14,moss=15,rusty=16)
+def mid(m):
+    # 'fur' течёт вниз, 'fur>' вдоль тела (y), 'planks-' вдоль x
+    if not isinstance(m,str):return m
+    f=.25 if m.endswith('>') else .5 if m.endswith('-') else 0;return MT_[m.rstrip('>-')]+f
+DEF=['plain']
+_P={'planks':'7a5c3e 6d5137 866747 735539 5a4330 6b4f33 5d452d 775a3b 6b4f35 6b5239 7a6142'.split(),'bark':'5f4a35 54412f 4a382a d9d5c8 6b6257 2b2726 4a4436 4a3423 4a3a2c 4a3a28 3f3122 3a2d1e 3d2f20 6b5239 c9c4b5'.split(),'metal':'7a8285 6c7477 848c8f 4b555b 3d4246 777d82 9aa0a4 7f8993 a2acb5 8f99a3 6f7881 4c545c c9ced1 b8893a c99a48 b5803f a9743a b98a3a 5f6468 7d868b aab2b5 2f373c 33363a cfe6ff dcecff 6d7478 5d646b 34393e 3a4a52 2a2d31 9aa3a6 c0703c cfd2da 8a7a3c'.split(),'rusty':'8a4538 7a5a42 5d6468'.split() ,'stone':'7d7f7c 75787a 6c7072 66757f 3a3637 454041 6f7271 8a8b86 757876 6a6664 6f6a67 5c5755 6a7073 5e6467 777a78 666a68 6c7274 8a8c89 7a7c7a 3a3d44 565a63 6d6f6e 565a5c 4a4234 2e3a3e 4a5a6a 4a4e58 26262a'.split(),'concrete':'5c6366'.split(),'bone':'d8d0ba e6dec8 eee6d0 e6d9b4 eee3c8 d9d2c0 cdbf9f d6c7a4 cfe8f2 d8d6cc'.split(),'leather':'6d4a2f 7b5a3c 3b2a1e 5d3d28 3d2c20 5a3d28 8a6240 6b503a'.split(),'cloth':'cbbd9a 7a4a3a e6dcc4 6d7446 8a7a5a 8a3b2e ffffff c9b98a d8cfa8'.split(),'ice':'9fd4ea 8fc4dc a8e4ff'.split(),'moss':'5b6f38 6b7f3d'.split()}
+CM={h:m for m,L in _P.items() for h in L}
+def guess(c):
+    if isinstance(c,str):return CM.get(c.lstrip('#').lower(),DEF[0])
+    return DEF[0]
 def lin(h):
     if isinstance(h,(tuple,list,np.ndarray)): return np.array(h[:3],float)
     h=h.lstrip('#'); h=''.join(x*2 for x in h) if len(h)==3 else h; c=np.array([int(h[i:i+2],16)/255 for i in (0,2,4)])
@@ -13,7 +24,8 @@ def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 def rotm(r): return np.array(Euler([math.radians(a) for a in r]).to_matrix())
 class Part:
-    def __init__(s,v,f,c,bone=None,smooth=True,glow=False,n=None,jit=.06):
+    def __init__(s,v,f,c,bone=None,smooth=True,glow=False,n=None,jit=.06,mat=None):
+        s.m=mid(mat if mat is not None else guess(c))
         s.v=np.asarray(v,float); s.f=f; s.bone=bone; s.smooth=smooth; s.glow=glow; s.n=n
         base=lin(c); s.c=np.clip(base[None]*(1+rng.uniform(-jit,jit,(len(s.v),1))),0,1)
     def tr(s,loc=(0,0,0),rot=(0,0,0),sc=1):
@@ -98,11 +110,11 @@ def rock(r,c='#777',sub=2,amp=.25,sq=(1,1,.75),seed=0,moss=None,**k):
     import bmesh
     bm=bmesh.new(); bmesh.ops.create_icosphere(bm,subdivisions=sub,radius=1); v=np.array([x.co[:] for x in bm.verts]);f=[tuple(l.vert.index for l in q.loops) for q in bm.faces]; bm.free()
     for i,p in enumerate(v):
-        n=noise.noise(Vector(p*1.1+seed*3.7))+.5*noise.noise(Vector(p*2.6+seed)); v[i]=p*(1+amp*n)
+        n=noise.noise(Vector(p*1.1+seed*3.7))+.5*noise.noise(Vector(p*2.6+seed))+(.22*noise.noise(Vector(p*6.+seed)) if sub>2 else 0); v[i]=p*(1+amp*n)
         v[i]=np.sign(v[i])*np.minimum(abs(v[i]),.86)
-    k.setdefault('smooth',False); P=Part(v*r*np.array(sq),f,c,jit=.1,**k)
+    k.setdefault('smooth',False); k.setdefault('mat','stone' if not moss else 'stone'); P=Part(v*r*np.array(sq),f,c,jit=.1,**k)
     if moss:
-        m=np.clip((v[:,2]-.35)*2.2,0,1)[:,None]; P.c=P.c*(1-m)+lin(moss)*m
+        nz=np.array([noise.noise(Vector(p*2.3+seed)) for p in v]);m=np.clip((v[:,2]-.3+nz*.5)*2.4,0,1)[:,None]; P.c=P.c*(1-m)+lin(moss)*m; P.mv=np.where(m[:,0]>.55,float(mid('moss')),float(P.m))
     return P
 def leaves(cen,rad,n,size,c1,c2,seed=0,droop=0.):
     """облако листвы со сферическими нормалями"""
@@ -112,9 +124,9 @@ def leaves(cen,rad,n,size,c1,c2,seed=0,droop=0.):
         d=r.normal(size=3); d/=np.linalg.norm(d); p=cen+d*rad*r.uniform(.72,1.05)
         t=np.cross(d,r.normal(size=3)); t/=np.linalg.norm(t); b=np.cross(d,t); t=t+d*r.uniform(-.5,.5); b=b+d*r.uniform(-.5,.2); b[2]-=droop
         s=size*r.uniform(.7,1.3); o=len(v)
-        for q in((-.55,-.1),(0,-.62),(.55,-.1),(.3,.6),(-.3,.6)): v.append(p+(t*q[0]+b*q[1])*s); nn.append(d*.8+np.array([0,0,.35]))
+        for q in((-.42,-.02),(0,-.72),(.42,-.02),(.24,.52),(-.24,.52)): v.append(p+(t*q[0]+b*q[1])*s); nn.append(d*.8+np.array([0,0,.35]))
         k=np.clip(.5+.5*d[2]+r.uniform(-.25,.25),0,1); cc+= [c1*(1-k)+c2*k]*5; f.append((o,o+1,o+2,o+3,o+4))
-    P=Part(v,f,'#fff',n=np.array(nn)); P.c=np.array(cc); return P
+    P=Part(v,f,'#fff',n=np.array(nn),mat='leaf'); P.c=np.array(cc); return P
 def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
     V=np.concatenate([p.v for p in parts]);C=np.concatenate([p.c for p in parts]);F=[];S=[];G=[];o=0;N=[];anyn=any(p.n is not None for p in parts)
     for p in parts:
@@ -137,6 +149,12 @@ def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
                 if r[0] is not None: h+=1-r[3]/aodist*.6
             C[i]*=1-.62*h/aorays
     a=me.color_attributes.new('Col','FLOAT_COLOR','POINT'); a.data.foreach_set('color',np.c_[C,np.ones(len(C))].ravel()); me.color_attributes.active_color=a; me.color_attributes.render_color_index=0
+    MI=np.concatenate([p.mv if hasattr(p,'mv') else np.full(len(p.v),p.m) for p in parts]);pid=np.concatenate([np.full(len(p.f),p.m) for p in parts]);hasv=np.concatenate([np.full(len(p.f),hasattr(p,'mv')) for p in parts])
+    li=np.zeros(len(me.loops),int);me.loops.foreach_get('vertex_index',li);u0=me.uv_layers.new(name='UVMap');u1=me.uv_layers.new(name='UV2')
+    ls=np.zeros(len(me.polygons),int);lt=np.zeros(len(me.polygons),int);me.polygons.foreach_get('loop_start',ls);me.polygons.foreach_get('loop_total',lt)
+    fm=np.repeat(np.array([MI[li[a]] for a in ls]),lt)
+    # glTF переворачивает V, поэтому заранее 1-v. Оси как в Godot: x, z=-y, y=z
+    u0.data.foreach_set('uv',np.c_[V[li,0],1+V[li,1]].ravel());u1.data.foreach_set('uv',np.c_[V[li,2],1-fm].ravel())
     for n_,e in(('vc',0),('glow',1)):
         m=bpy.data.materials.get(n_)
         if not m:
@@ -167,7 +185,7 @@ def fuse(parts,vox=.035,ratio=.35,smooth=4):
         fc=np.array([p.v[list(f)].mean(0) for f in p.f]);cc=np.array([p.c[list(f)].mean(0) for f in p.f])
         PV+=[p.v,fc];PC+=[p.c,cc];PB+=[p.bone]*(len(p.v)+len(fc))
     PV=np.concatenate(PV);PC=np.concatenate(PC);t=cKDTree(PV);dd,ii=t.query(V,k=10);w=1/(dd+.012)**2;w/=w.sum(1)[:,None]
-    P=Part(V,F,'#fff');w3=w[:,:4]/w[:,:4].sum(1)[:,None];P.c=(PC[ii[:,:4]]*w3[:,:,None]).sum(1)
+    PM=np.concatenate([np.full(len(p.v)+len(p.f),p.m) for p in parts]);P=Part(V,F,'#fff',mat='plain');P.mv=PM[ii[:,0]];w3=w[:,:4]/w[:,:4].sum(1)[:,None];P.c=(PC[ii[:,:4]]*w3[:,:,None]).sum(1)
     P.w=[]
     for i in range(len(V)):
         q={}
@@ -212,7 +230,7 @@ class Rig:
         for pb in s.o.pose.bones: pb.rotation_quaternion=(1,0,0,0);pb.location=(0,0,0)
 def export(name,anim=False):
     bpy.context.scene.render.fps=30
-    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,name+'.glb'),export_format='GLB',export_yup=True,export_apply=not anim,export_animations=anim,export_animation_mode='ACTIONS',export_vertex_color='ACTIVE',export_all_vertex_colors=False,export_materials='EXPORT',export_force_sampling=True,export_optimize_animation_size=True,export_skins=True,export_morph=False,export_tangents=False)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT,name+'.glb'),export_format='GLB',export_yup=True,export_apply=not anim,export_animations=anim,export_animation_mode='ACTIONS',export_texcoords=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False,export_materials='EXPORT',export_force_sampling=True,export_optimize_animation_size=True,export_skins=True,export_morph=False,export_tangents=False)
 def lerpk(t,ks):
     """ks: [(t,pose)...] плавная интерполяция поз"""
     for (a,p),(b,q) in zip(ks,ks[1:]):

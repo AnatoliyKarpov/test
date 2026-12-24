@@ -83,3 +83,13 @@ func _process(d: float) -> void:
 				if pr.size() and pr[3] > 0 and Vector2(game.world.px[j*2]-n.position.x, game.world.px[j*2+1]-n.position.z).length() < pr[3]: gone = true; Snd.play("arrow_hit", n.position, -5); break
 			if game.wall_at(n.position): gone = true
 		if gone: burst(n.position, Color(a[7]) if a[10] == "orb" else Color(.6,.5,.35), 8, .07, 2.5, .4, 6, a[10] == "orb"); n.queue_free(); projs.remove_at(i)
+
+# следы на земле: кольцевой буфер
+var pm: MultiMeshInstance3D
+var pmi := 0
+func print_(p: Vector3, yaw: float, a: float) -> void:
+	if pm == null:
+		pm = MultiMeshInstance3D.new(); var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.instance_count = 220; var q := PlaneMesh.new(); q.size = Vector2(.16,.34); m.mesh = q; pm.multimesh = m; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pm.custom_aabb = AABB(Vector3(-1100,-50,-1100),Vector3(2200,200,2200)); var s := ShaderMaterial.new(); s.shader = load("res://shaders/print.gdshader"); pm.material_override = s; add_child(pm)
+		for i in 220: m.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO))
+	var w = game.world; var h: float = w.h(p.x,p.z); var n := Vector3(w.h(p.x-.3,p.z)-w.h(p.x+.3,p.z), .6, w.h(p.x,p.z-.3)-w.h(p.x,p.z+.3)).normalized(); var f := Vector3(sin(yaw),0,cos(yaw)); var r := n.cross(f).normalized(); f = r.cross(n)
+	pm.multimesh.set_instance_transform(pmi, Transform3D(Basis(r,n,f), Vector3(p.x,h+.025,p.z))); pm.multimesh.set_instance_color(pmi, Color(0,0,0,a)); pmi = (pmi+1)%220

@@ -5,6 +5,15 @@ static var _s := {}
 static var _i := {}
 static var glow: StandardMaterial3D
 static var mats := {}
+static var _tex := {}
+static func arr(pre: String, n: int, suf: String) -> Texture2DArray:
+	var im: Array[Image] = []
+	for i in n:
+		var m := Image.new(); m.load_webp_from_buffer(FileAccess.get_file_as_bytes("res://tex/%s%02d_%s.dat" % [pre,i,suf])); m.convert(Image.FORMAT_RGBA8 if suf == "a" else Image.FORMAT_RGB8); m.generate_mipmaps(); im.append(m)
+	var t := Texture2DArray.new(); t.create_from_images(im); return t
+static func textures() -> void:
+	if _tex.size(): return
+	for q in [["mtA","m",17,"a"],["mtN","m",17,"n"],["grA","g",10,"a"],["grN","g",10,"n"]]: _tex[q[0]] = arr(q[1],q[2],q[3]); RenderingServer.global_shader_parameter_set(q[0],_tex[q[0]])
 static func gmat() -> StandardMaterial3D:
 	if glow == null:
 		glow = StandardMaterial3D.new(); glow.vertex_color_use_as_albedo = true; glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow.albedo_color = Color(1.9,1.9,1.9)
@@ -21,8 +30,8 @@ static func pmat(k := "") -> ShaderMaterial:
 	return mats[k]
 static func kind(n: String) -> String:
 	if n.begins_with("tree"): return "tree"
-	if n.begins_with("bush") or n in ["fern","reed","herb"]: return "small"
-	if n.begins_with("p_") or n in ["b_floor","b_rug","mushroom","mushroom_blue"]: return "low"
+	if n.begins_with("bush") or n in ["fern","reed","herb","kelp"]: return "small"
+	if n.begins_with("p_") or n.begins_with("sc_") or n in ["pier","kelp","glowshroom","crystal_small","b_floor","b_rug","mushroom","mushroom_blue"]: return "low"
 	return ""
 static func mesh(n: String, k := "*") -> Mesh:
 	var key := n + k
@@ -38,13 +47,14 @@ static func inst(n: String, k := "*") -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh(n, k); return m
 static func actor(n: String) -> Node3D:
 	if not _s.has(n): _s[n] = load("res://models/" + n + ".glb")
-	var o: Node3D = _s[n].instantiate(); var vm := ShaderMaterial.new(); vm.shader = load("res://shaders/vc.gdshader")
+	var o: Node3D = _s[n].instantiate(); var vm := ShaderMaterial.new(); var sk := ResourceLoader.exists("res://models/" + n + "_a.webp"); vm.shader = load("res://shaders/vct.gdshader" if sk else "res://shaders/vc.gdshader")
+	if sk: vm.set_shader_parameter("ta", load("res://models/" + n + "_a.webp")); vm.set_shader_parameter("tn", load("res://models/" + n + "_n.webp")); vm.set_shader_parameter("tr", load("res://models/" + n + "_r.webp"))
 	for mi in o.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			mi.set_surface_override_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else vm)
 	o.set_meta("mat", vm)
 	var ap: AnimationPlayer = o.find_child("AnimationPlayer", true, false); o.set_meta("ap", ap)
-	for a in ["idle","walk","run","sneak","sit","graze"]:
+	for a in ["idle","walk","trot","run","sneak","sit","graze","sleep"]:
 		if ap.has_animation(a): ap.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	return o
 static func icon(id: String) -> Texture2D:

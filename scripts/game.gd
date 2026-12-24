@@ -44,20 +44,49 @@ var boss: Mob
 var seen_poi := {}
 var ended := false
 var tscale := 1.0
+var life: Life
 
 static func fresh() -> Dictionary:
 	var r := {}; var kb := {}
 	for k in DB.R: if DB.R[k].how == "start": r[k] = 1
 	for k in DB.B: if DB.B[k].how == "start": kb[k] = 1
-	return {"t":DAY*.30,"stage":0,"flags":{},"dead":{},"boxes":{},"builds":{},"nid":1,"recipes":r,"kb":kb,"seen":{},"kills":{},"hush":DAY*1.55,"hush_n":0,"looted":{},"grow":{},"wid":str(randi()),"notes":[],"graves":[],"ways":{"camp":1},"deaths":0,"weather":"clear","wt":0.0,"diff":1}
+	return {"t":DAY*.30,"stage":0,"flags":{},"dead":{},"boxes":{},"builds":{},"nid":1,"recipes":r,"kb":kb,"seen":{},"kills":{},"hush":DAY*1.55,"hush_n":0,"looted":{},"grow":{},"wid":str(randi()),"notes":[],"graves":[],"ways":{"camp":1},"deaths":0,"weather":"clear","wt":0.0,"diff":1,"wv":2,"corpses":{}}
 
+# мир 1.0 -> 1.1: рельеф поднялся, мест стало больше
+func _up_world() -> void:
+	if int(S.get("wv",1)) >= 2: return
+	S["wv"] = 2; var sh := FileAccess.get_file_as_bytes("res://data/shift.bin"); var n: int = JSON.parse_string(FileAccess.get_file_as_string("res://data/world.json")).st.size()-358
+	for k in S.builds: var b: Dictionary = S.builds[k]; var q := sh.decode_s8(clampi(int((b.z+1024)/4),0,511)*512+clampi(int((b.x+1024)/4),0,511)); b.y += q/4.0
+	var nb := {}
+	for k in S.boxes: nb["s%d" % (int(k.substr(1))+n) if k.begins_with("s") and int(k.substr(1)) >= 358 else k] = S.boxes[k]
+	S.boxes = nb
+static func mig(L: Array) -> Array: # старая броня распадается на части
+	var o := []; var ex := []
+	for s in L:
+		if s and DB.SPLIT.has(s.get("id","")):
+			var k: int = DB.SPLIT[s.id]; var e: bool = s.get("e",false); o.append({"id":"b_%d" % k,"n":1,"q":int(s.get("q",1)),"e":e})
+			for p in "hl": ex.append({"id":"%s_%d" % [p,k],"n":1,"q":int(s.get("q",1)),"e":e})
+		else: o.append(s)
+	for s in ex:
+		var i := o.find(null)
+		if i >= 0: o[i] = s
+		else: o.append(s)
+	return o
 func start(data: Dictionary, char_data) -> void:
-	S = data; Net.game = self; diff = int(S.get("diff",1)); var dd := {}
+	S = data; for k in S.boxes: S.boxes[k] = mig(S.boxes[k])
+	for k in DB.SPLIT:
+		if not S.recipes.has(k): continue
+		S.recipes.erase(k)
+		for p in "hbl": S.recipes["%s_%d" % [p,DB.SPLIT[k]]] = 1
+	for k in DB.R: if DB.R[k].how == "start": S.recipes[k] = 1
+	Net.game = self; diff = int(S.get("diff",1)); var dd := {}
 	for k in S.dead: dd[int(k)] = S.dead[k]
 	S.dead = dd; var bb := {}
 	for k in S.builds: bb[int(k)] = S.builds[k]
-	S.builds = bb; weather = S.weather
-	world = World.new(); world.game = self; add_child(world); world.setup_visual(); fx = Fx.new(); fx.game = self; add_child(fx); env = Env.new(); env.game = self; add_child(env)
+	S.builds = bb; weather = S.weather; var cc := {}
+	for k in S.get("corpses",{}): cc[int(k)] = S.corpses[k]
+	S["corpses"] = cc; _up_world()
+	world = World.new(); world.game = self; add_child(world); world.setup_visual(); fx = Fx.new(); fx.game = self; add_child(fx); env = Env.new(); env.game = self; add_child(env); life = Life.new(); add_child(life)
 	for g in S.graves: add_bag(g[0], g[1])
 	cam = Camera3D.new(); cam.fov = 38; cam.far = 260; add_child(cam); cam.make_current(); ui = load("res://scripts/ui.gd").new(); ui.game = self; add_child(ui); ui.setup()
 	var my := multiplayer.get_unique_id(); add_player(my, {"name":Net.pname,"col":Net.pcol,"trait":Net.trait_}, true)
@@ -70,6 +99,7 @@ func start(data: Dictionary, char_data) -> void:
 		if st == "w_bow_wood": me.add("w_bow_wood",1,1,true); me.add("w_arrow_wood",30,1,true)
 		else: me.add(st, 8 if DB.I[st].st > 1 else 1, 1, true)
 	me.upd_eq(); for id in S.builds: _bnode(id)
+	life.setup(self)
 	if Net.is_host(): for z in world.info.zones: zones.append({"p":Vector3(z[0],0,z[1]),"r":z[2],"t":z[3],"n":int(z[4]),"ids":[],"next":0.0})
 	cam_snap(); env.tick(0.0, true)
 	if not char_data and S.stage == 0: ui.intro()
@@ -100,14 +130,17 @@ func cam_shake(p: Vector3, a: float) -> void: if me: shake = minf(.9, shake+a*cl
 func cam_snap() -> void: cam.position = me.position+_co(); cam.look_at(me.position+Vector3(0,.8,0))
 var bz := 0.0
 var bwait := false
-func _co() -> Vector3: return Vector3(0, .83, .558)*(zoom+bz)
+func _co() -> Vector3: return Vector3(0, .775, .632)*(zoom+bz)
 func hitstop(t: float) -> void:
 	if multiplayer.get_peers().size(): return
 	Engine.time_scale = .12; get_tree().create_timer(t, true, false, true).timeout.connect(func(): Engine.time_scale = tscale)
 func near_fire(p: Vector3, r: float) -> bool:
 	for id in _bnear(p, r): if DB.B[S.builds[id].t].has("fire"): return true
+	for i in 3: if S.flags.has("beac%d" % i): for q in world.info.st: if q[0] == "beacon" and q[5] == str(i) and Vector2(p.x-q[1],p.z-q[2]).length() < r+2: return true
+	if life and life.warm_at(p,r): return true
 	return Vector2(p.x+2, p.z-599).length() < r or false
 func safe(p: Vector3) -> bool:
+	if world.biome(p.x,p.z) == 7: return true
 	if near_fire(p, 6.5): return true
 	for id in _bnear(p, 22): if DB.B[S.builds[id].t].has("safe"): return true
 	return Vector2(p.x+64, p.z-593).length() < 22
@@ -211,7 +244,9 @@ func _place_calc() -> void:
 	else:
 		r = brot; y = gy(p.x,p.z)
 		for id in _bnear(p, 2.0): var q: Dictionary = S.builds[id]; if DB.B[q.t].rad > 0 and D.rad > 0 and Vector2(q.x-p.x,q.z-p.z).length() < DB.B[q.t].rad+D.rad-.1: ok = false
-	if y < -.2 or p.distance_to(me.position) > 11: ok = false
+	if btype == "b_boat": y = .0; ok = world.h(p.x,p.z) < -.55 and world.biome(p.x,p.z) != 7
+	elif y < -.2: ok = false
+	if world.biome(p.x,p.z) == 7 or p.distance_to(me.position) > 11: ok = false
 	for k in world.info.poi: var q: Dictionary = world.info.poi[k]; if k.begins_with("circle") and Vector2(q.x-p.x,q.z-p.z).length() < q.r: ok = false
 	for i in world.near_props(p, 1.3 if D.snap != "edge" else .7): if DB.P.has(world.ptype(i)) and DB.P[world.ptype(i)][3] > 0: ok = false
 	bok = {"x":p.x,"y":y,"z":p.z,"r":r,"ok":ok}
@@ -227,7 +262,7 @@ func try_place() -> void:
 	var D: Dictionary = DB.B[btype]
 	if not bok.get("ok",false): ui.toast("Здесь не встанет."); Snd.play("ui_fail",null,-6); return
 	if not can_pay(D.in): ui.toast("Не хватает материалов."); Snd.play("ui_fail",null,-6); return
-	pay(D.in); Net.ask("place", [btype, bok.x, bok.y, bok.z, bok.r, me.info.trait == "eng"]); me.play("gather",1.6); me.lock = .28; me.xp("craft", .6)
+	pay(D.in); Net.ask("place", [btype, bok.x, bok.y, bok.z, bok.r, me.info.trait == "eng"]); me._act("build",.42); me.lock = .28; me.xp("craft", .6)
 func try_unbuild() -> void:
 	var b := build_near(aim, 1.6)
 	if b > 0: Net.ask("unbuild", [b])
@@ -238,6 +273,7 @@ func _bnode(id: int) -> void:
 	bcell[k].append(id)
 	if b.t == "b_floor": floors[Vector2i(floori(b.x/2),floori(b.z/2))] = b.y
 	if b.t == "b_roof": roofs[Vector2i(floori(b.x/2),floori(b.z/2))] = id
+	if b.t == "b_boat": _light(n,"ffcf8a",1.2,5,1.1)
 	if D.snap == "edge": walls[_wkey(b)] = id
 	if b.t == "b_doorway": var dr := Lib.inst("b_door"); dr.name = "door"; dr.position.x = -.54; n.add_child(dr); dr.rotation.y = 1.7 if b.get("open",false) else 0.0
 	if b.t == "b_campfire": var f := Lib.inst("fx_fire"); f.set_script(load("res://scripts/flick.gd")); n.add_child(f); _light(n, "ff9440", 3.4, 11, 1.1); _loopsnd(n,"fire"); _sparks(n)
@@ -246,7 +282,7 @@ func _bnode(id: int) -> void:
 	if b.t == "b_lab": _light(n,"7ff5d0",1.4,5,1.5)
 	if b.t == "b_waystone": _light(n,"7fd8ff",1.8,5,1.6)
 func _light(n: Node3D, c: String, e: float, r: float, y: float) -> void:
-	var l := OmniLight3D.new(); l.light_color = Color(c); l.light_energy = e; l.omni_range = r; l.position.y = y; l.set_script(load("res://scripts/flick.gd")); n.add_child(l)
+	var l := OmniLight3D.new(); l.light_color = Color(c); l.light_energy = e; l.omni_range = r; l.position.y = y; l.omni_attenuation = 1.3; l.light_volumetric_fog_energy = 1.5; l.set_script(load("res://scripts/flick.gd")); n.add_child(l); l.add_to_group("fire")
 func _loopsnd(n: Node3D, s: String) -> void: var a := AudioStreamPlayer3D.new(); a.stream = Snd.st("sfx/"+s,true); a.bus = "Sfx"; a.max_distance = 16; a.unit_size = 4; n.add_child(a); a.play(randf()*5)
 func _sparks(n: Node3D) -> void:
 	var g := GPUParticles3D.new(); g.amount = 14; g.lifetime = 1.8; var m := ParticleProcessMaterial.new(); m.direction = Vector3.UP; m.spread = 18; m.initial_velocity_min = .7; m.initial_velocity_max = 1.8; m.gravity = Vector3(.2,.5,0); m.scale_min = .4; m.color = Color(1,.6,.2); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .2; g.process_material = m; var q := BoxMesh.new(); q.size = Vector3.ONE*.045; q.material = Lib.gmat(); g.draw_pass_1 = q; g.position.y = .4; n.add_child(g)
@@ -275,13 +311,29 @@ func craft(id: String) -> bool:
 	if r.at != "" and not stations().has(r.at): ui.toast("Нужен %s рядом." % STN[r.at]); return false
 	if not can_pay(r.in): ui.toast("Не хватает материалов."); return false
 	if not me.has_room(id): ui.toast("Нет места."); return false
-	pay(r.in); me.add(id, r.n); me.stats.crafted += 1; me.xp("craft", 2.0); Snd.play("craft", me.position); Net.ask("ev", ["craft", id]); me.play("gather",1.4); me.lock = .3; return true
+	pay(r.in); me.add(id, r.n); me.stats.crafted += 1; me.xp("craft", 2.0); Snd.play("craft", me.position); Net.ask("ev", ["craft", id]); me._act("build",.5); me.lock = .3; return true
+func fix_at(s) -> bool: var a: String = DB.R[s.id].at if DB.R.has(s.id) else ""; var st := stations(); return st.has(a if a != "" else "bench") or a == "bench" and st.has("forge")
+func repair(i: int, quiet := false) -> bool:
+	var s = me.inv[i]; var c := DB.fix_cost(s) if s else {}
+	if c.is_empty(): return false
+	if not fix_at(s) and not quiet: ui.toast("Нужен %s рядом." % STN[DB.R[s.id].at if DB.R[s.id].at != "" else "bench"])
+	if not fix_at(s): return false
+	if not can_pay(c) and not quiet: ui.toast("Не хватает материалов.")
+	if not can_pay(c): return false
+	pay(c); s.erase("d"); ui.dirty = true
+	if not quiet: Snd.play("repair", me.position); me._act("build",.9); me.xp("craft",1.5)
+	return true
+func repair_all() -> void:
+	var n := 0
+	for i in 36: if me.inv[i] and repair(i,true): n += 1
+	if n > 0: Snd.play("repair", me.position); me._act("build",.9); me.xp("craft",2.0*n); ui.toast("Починено вещей: %d" % n, "skill")
+	else: ui.toast("Здесь чинить нечего или не хватает материалов.")
 func upgrade(i: int) -> void:
 	var s: Dictionary = me.inv[i]; var c := up_cost(s)
 	if c.is_empty(): return
 	if not stations().has(DB.R[s.id].at) and DB.R[s.id].at != "": ui.toast("Нужен %s рядом." % STN[DB.R[s.id].at]); return
 	if not can_pay(c): ui.toast("Не хватает материалов."); return
-	pay(c); s.q += 1; Snd.play("craft"); Snd.play("skill"); me.xp("craft",4); ui.dirty = true; ui.toast("%s: качество %d" % [DB.nm(s.id), s.q], "skill")
+	pay(c); s.q += 1; s.erase("d"); Snd.play("craft"); Snd.play("skill"); me.xp("craft",4); ui.dirty = true; ui.toast("%s: качество %d" % [DB.nm(s.id), s.q], "skill")
 func up_cost(s) -> Dictionary:
 	if s == null or s.q >= 4 or not DB.R.has(s.id) or not DB.I[s.id].t in ["weapon","bow","shield","armor"]: return {}
 	var c := {}
@@ -296,7 +348,7 @@ func experiment(ids: Array) -> Dictionary:
 		var T: Dictionary = DB.B if bd else DB.R
 		for id in T:
 			var r: Dictionary = T[id]
-			if r.how in ["start","bench"] or (S.kb if bd else S.recipes).has(id): continue
+			if r.how in ["start","bench","set"] or (S.kb if bd else S.recipes).has(id): continue
 			var m := 0; for k in r.in: if set_.has(k): m += 1
 			if m == r.in.size() and m == set_.size():
 				if r.how == "scroll": near = "scroll"; continue
@@ -327,9 +379,12 @@ func saw(id: String) -> void: if not S.seen.has(id): S.seen[id] = 1; Net.ask("se
 func interact_target() -> Dictionary:
 	var p := me.position; var b := {}; var bd := 2.6
 	var s := world.near_static(p, 2.7)
-	if s >= 0: var q: Array = world.statics[s]; b = {"k":"s","i":s,"t":_sname(q)}; bd = Vector2(q[1]-p.x,q[2]-p.z).length()-(1.6 if q[4] in ["altar","bell","gate"] else .5); if b.t == "": b = {}; bd = 2.6
-	for id in _bnear(p, 2.6):
-		var q: Dictionary = S.builds[id]; var d := Vector2(q.x-p.x,q.z-p.z).length(); var t: String = {"b_chest":"Открыть сундук","b_bed":"Лечь спать","b_doorway":"Дверь","b_chair":"Сесть","b_waystone":"Камень-путь","b_garden":"Собрать урожай","b_drill":"Забрать добычу бура","b_campfire":"Посидеть у огня"}.get(q.t,"")
+	if s >= 0: var q: Array = world.statics[s]; b = {"k":"s","i":s,"t":_sname(q)}; bd = Vector2(q[1]-p.x,q[2]-p.z).length()-(1.6 if q[4] in ["altar","bell","gate","cave"] else .5); if b.t == "": b = {}; bd = 2.6
+	var nk := life.npc_near(p); if nk != "": return {"k":"n","i":nk,"t":"Поговорить: "+DB.story.npc[nk].n}
+	var co := life.corpse_near(p,1.9); if co > 0: var fr := life.corpse_age(S.corpses[co]); b = {"k":"c","i":co,"t":"Разделать тушу" if fr < .9 else "Собрать кости"}; bd = 1.4
+	for id in _bnear(p, 3.4):
+		var q: Dictionary = S.builds[id]; var d := Vector2(q.x-p.x,q.z-p.z).length(); if d > (3.4 if q.t == "b_boat" else 2.6): continue
+		var t: String = {"b_chest":"Открыть сундук","b_bed":"Лечь спать","b_doorway":"Дверь","b_chair":"Сесть","b_waystone":"Камень-путь","b_garden":"Собрать урожай","b_drill":"Забрать добычу бура","b_campfire":"Посидеть у огня","b_workbench":"Верстак: работать","b_forge":"Горн: работать","b_cauldron":"Котёл: готовить","b_lab":"Лаборатория: работать","b_boat":"Сесть в лодку"}.get(q.t,"")
 		if t != "" and d < bd: bd = d; b = {"k":"b","i":id,"t":t}
 	for i in world.near_props(p, 2.1): var t := world.ptype(i); if DB.TAKE.has(t): var d := Vector2(world.px[i*2]-p.x, world.px[i*2+1]-p.z).length(); if d < bd: bd = d; b = {"k":"p","i":i,"t":DB.TAKE_N[t]}
 	return b
@@ -345,20 +400,38 @@ func _sname(q: Array) -> String:
 		"gen": return "" if S.flags.has("gen"+q[5]) else "Вставить батарею"
 		"altar": return "" if boss else "Алтарь: положить подношение"
 		"gate": return "" if S.flags.has("gate") else "Повесить знак"
+		"cave": return ("Выйти наружу" if q[5].begins_with("out_") else ("Войти: "+DB.story.caves[q[5]] if q[5] != "c7" or cave_open() else "Завал. Камни сложены изнутри"))
+		"beacon": return "" if S.flags.has("beac"+q[5]) else "Зажечь огонь (5 дерева, 2 смолы)"
+		"gift": return "Взять: "+DB.nm(q[5])
 		"bell": return "Большой колокол" if S.flags.has("boss6") else ""
 	return ""
 const OFF := {"circle1":["o_1","boss1"],"circle2":["o_2","boss2"],"circle3":["o_3","boss3"],"circle4":["o_4","boss4"],"circle5":["o_5","boss5"],"circle6":["o_6","boss6"]}
+func cave_open() -> bool:
+	for k in ["c1","c2","c3","c5","c6"]: if not k in S.notes: return false
+	return true
+func enter(k: String) -> void:
+	var out := k.begins_with("out_"); var c: Dictionary = world.info.caves[k.trim_prefix("out_")]; var to: Array = c.at if out else c.to
+	if not out and k == "c7" and not cave_open(): ui.toast("Камни не поддаются. Тот, кто их сложил, просил собрать его записки."); Snd.play("break_stone",me.position,-6); return
+	me.lock = 1.2; me.vel = Vector3.ZERO; var tw := create_tween(); tw.tween_property(ui.over,"color",Color(0,0,0,1),.45)
+	tw.tween_callback(func(): me.position = Vector3(to[0],gy(to[0],to[1]),to[1]); me.yaw = PI if not out else 0.0; cam_snap(); world.update_view(me.position); world.update_view(me.position); world.update_view(me.position); env.tick(0,true); ui.banner(DB.story.caves[k] if not out else World.BN[world.biome(to[0],to[1])]); Snd.play("step_stone",me.position))
+	tw.tween_interval(.25); tw.tween_property(ui.over,"color",Color(0,0,0,0),.7)
+	if not out and not S.flags.has("cv_"+k): Net.ask("flagq",["cv_"+k])
 func interact() -> void:
 	if me.lock > 0 or me.roll_t > 0: return
 	if me.sleeping: me.sleeping = false; Net.ask("sleep",[false]); return
+	if me.boat != 0: me.leave_boat(); return
 	var b := interact_target()
 	if b.is_empty(): return
+	if b.k == "n": ui.talk(b.i); return
+	if b.k == "c": var cp: Array = S.corpses[b.i]; me.yaw = atan2(cp[1]-me.position.x,cp[2]-me.position.z); me._act("gather",.8); Snd.play("hit_flesh",me.position,-4); Net.ask("butcher",[b.i]); return
 	if b.k == "p":
 		me._act("gather", .42); me.yaw = atan2(world.px[b.i*2]-me.position.x, world.px[b.i*2+1]-me.position.z); Net.ask("take", [b.i]); Snd.play("step_grass", me.position); return
 	if b.k == "b":
 		var q: Dictionary = S.builds[b.i]
 		match q.t:
 			"b_chest": ui.open_box(str(b.i)); Snd.play("chest", me.position)
+			"b_workbench","b_forge","b_cauldron","b_lab": me.yaw = atan2(q.x-me.position.x, q.z-me.position.z); ui.open_station(DB.B[q.t].st)
+			"b_boat": me.enter_boat(b.i)
 			"b_doorway": Net.ask("door", [b.i])
 			"b_chair","b_campfire": me.sit = true; if q.t == "b_chair": me.position.x = q.x; me.position.z = q.z; me.yaw = q.r*PI/4
 			"b_waystone": ui.open_ways()
@@ -394,6 +467,12 @@ func interact() -> void:
 			var o: Array = OFF[q[5]]
 			if me.count(o[0]) > 0: me.remove(o[0],1); Net.ask("altar", [q[5]]); me._act("gather",.8)
 			else: ui.toast("Алтарь чего-то ждёт." if not S.recipes.has(o[0]) else "Нужно: %s." % DB.nm(o[0])); Snd.play("think", me.position)
+		"cave": enter(q[5])
+		"gift": Net.ask("gift",[q[5],b.i])
+		"beacon":
+			if S.flags.has("beac"+q[5]): return
+			if can_pay({"i_wood":5,"i_resin":2}): pay({"i_wood":5,"i_resin":2}); me._act("build",.8); Net.ask("ev",["beacon",q[5]])
+			else: ui.toast("Нужно 5 древесины и 2 смолы.")
 		"bell": ui.choice()
 func read_note(id: String) -> void:
 	ui.note(id); if not id in S.notes: Net.ask("ev", ["note", id])
@@ -431,12 +510,23 @@ func on_host(m: String, a: Array, from: int) -> void:
 			if mobs.has(a[0]) and not mobs[a[0]].dead: var mb: Mob = mobs[a[0]]; mb.set_meta("pr", mb.get_meta("pr",0)+1); if not mb.def.has("boss") or mb.get_meta("pr") >= 3: mb.set_meta("pr",0); Net.all("stun", [a[0], 1.6 if not mb.def.has("boss") else 3.0])
 		"arrow": for k in multiplayer.get_peers(): if k != from: Net.to(k, "arrow", a)
 		"arrow_": pass
+		"flagq": _flag(a[0])
+		"gift": if not S.flags.has("gift_"+a[0]): _flag("gift_"+a[0]); Net.to(from,"give",[a[0],1,1]); Net.all("rst",[a[1]])
+		"butcher":
+			if S.corpses.has(a[0]) and S.corpses[a[0]][5] > 0:
+				var c: Array = S.corpses[a[0]]; var ag: float = (S.t-c[4])/DAY; var L := DB.roll(DB.M[c[0]].drop)
+				if ag >= .9: L = [["i_bone",randi_range(1,3)]]
+				elif ag > .3: L = L.filter(func(e): return e[0] != "i_meat"); L.append(["i_bone",1])
+				for e in L: _drop(e[0],e[1],Vector3(c[1],0,c[2]))
+				if ag >= .9: Net.all("corpse-",a)
+				else: Net.all("corpse0",a)
+		"boat": if S.builds.has(a[0]): Net.all("boat",a+[from])
 		"bomb":
 			Net.all("bombfx", a); var tp := Vector3(a[2],0,a[3])
 			get_tree().create_timer(.6).timeout.connect(func():
 				for k in mobs.keys():
 					var mb: Mob = mobs[k]
-					if not mb.dead and Vector2(mb.position.x-tp.x,mb.position.z-tp.z).length() < 4.2+mb.def.r: var v := (mb.position-tp); v.y = 0; v = v.normalized(); on_host("mhit", [k, 120.0*mb.def.get("res",{}).get("sonic",1.0), v.x, v.z, false], from))
+					if not mb.dead and Vector2(mb.position.x-tp.x,mb.position.z-tp.z).length() < 4.2+mb.def.r: var v = (mb.position-tp); v.y = 0; v = v.normalized(); on_host("mhit", [k, 120.0*mb.def.get("res",{}).get("sonic",1.0), v.x, v.z, false], from))
 		"pick":
 			if drops.has(a[0]): var d: Dictionary = drops[a[0]]; Net.to(from, "give", [d.id, d.n, d.q]); Net.all("drop-", [a[0], from])
 		"drop": _drop(a[0], a[1], Vector3(a[2],0,a[3]), a[4], 2.0)
@@ -446,7 +536,7 @@ func on_host(m: String, a: Array, from: int) -> void:
 		"unbuild":
 			if S.builds.has(a[0]):
 				var b: Dictionary = S.builds[a[0]]; for k in DB.B[b.t].in: _drop(k, DB.B[b.t].in[k], Vector3(b.x,0,b.z))
-				if S.boxes.has(str(a[0])): for s in S.boxes[str(a[0])]: if s: _drop(s.id, s.n, Vector3(b.x,0,b.z), s.q)
+				if S.boxes.has(str(a[0])): for s in S.boxes[str(a[0])]: if s: _drop(s.id, s.n, Vector3(b.x,0,b.z), DB.enc(s))
 				Net.all("unbuild", a)
 		"door": if S.builds.has(a[0]): Net.all("door", [a[0], not S.builds[a[0]].get("open",false)])
 		"box_open":
@@ -457,12 +547,21 @@ func on_host(m: String, a: Array, from: int) -> void:
 			else: Net.to(from, "box", [a[0], S.boxes[a[0]]])
 		"box_put":
 			var b: Array = S.boxes.get(a[0], []); var s: Dictionary = a[1]
-			for q in b: if q and q.id == s.id and q.n < DB.I[s.id].st and s.n > 0: var k := mini(s.n, DB.I[s.id].st-q.n); q.n += k; s.n -= k
-			while s.n > 0 and b.find(null) >= 0: var k := mini(s.n, DB.I[s.id].st); b[b.find(null)] = {"id":s.id,"n":k,"q":s.q}; s.n -= k
-			if s.n > 0: Net.to(from, "give", [s.id, s.n, s.q])
+			if DB.I[s.id].st > 1:
+				for q in b: if q and q.id == s.id and q.n < DB.I[s.id].st and s.n > 0: var k := mini(s.n, DB.I[s.id].st-q.n); q.n += k; s.n -= k
+			var at: int = a[2] if a.size() > 2 else -1
+			while s.n > 0 and b.find(null) >= 0:
+				var k := mini(s.n, DB.I[s.id].st); var c := {"id":s.id,"n":k,"q":s.q}
+				if s.has("d"): c["d"] = s.d
+				if s.has("ch"): c["ch"] = s.ch
+				b[at if at >= 0 and at < b.size() and b[at] == null else b.find(null)] = c; s.n -= k
+			if s.n > 0: Net.to(from, "give", [s.id, s.n, DB.enc(s)])
 			Net.all("box", [a[0], b])
 		"box_take":
-			var b: Array = S.boxes.get(a[0], []); if a[1] < b.size() and b[a[1]]: var s: Dictionary = b[a[1]]; b[a[1]] = null; Net.to(from, "give", [s.id, s.n, s.q]); Net.all("box", [a[0], b])
+			var b: Array = S.boxes.get(a[0], []); if a[1] < b.size() and b[a[1]]: var s: Dictionary = b[a[1]]; b[a[1]] = null; Net.to(from, "give", [s.id, s.n, DB.enc(s)]); Net.all("box", [a[0], b])
+		"box_move":
+			var b: Array = S.boxes.get(a[0], []); if a[1] < b.size() and a[2] < b.size(): var t = b[a[1]]; b[a[1]] = b[a[2]]; b[a[2]] = t; Net.all("box", [a[0], b])
+		"box_sort": var b: Array = S.boxes.get(a[0], []); UI.sort_cells(b, 0); Net.all("box", [a[0], b])
 		"box_use":
 			var b: Array = S.boxes.get(a[0], []); var n: int = a[2]
 			for i in b.size(): if b[i] and b[i].id == a[1] and n > 0: var k := mini(n, b[i].n); b[i].n -= k; n -= k; if b[i].n <= 0: b[i] = null
@@ -475,6 +574,10 @@ func on_host(m: String, a: Array, from: int) -> void:
 		"learn":
 			var T: Dictionary = S.kb if a[1] else S.recipes
 			if not T.has(a[0]): Net.all("learn", a+[players[from].info.name if players.has(from) else ""])
+			if a[0].length() == 3 and a[0].begins_with("b_") and not a[1]:
+				for p in "hl":
+					var h: String = p+a[0].substr(1)
+					if not T.has(h): Net.all("learn", [h, false, ""])
 		"seen": S.seen[a[0]] = 1; Net.all("seen", a)
 		"power": Net.all("power", [from]+a)
 		"sleep":
@@ -490,12 +593,21 @@ func on_host(m: String, a: Array, from: int) -> void:
 			var o: Array = OFF[a[0]]; if boss: return
 			var q: Dictionary = world.info.poi[a[0]]; Net.all("snd", ["bell_big", q.x, q.z, 6, 200]); if o[1] == "boss5": Net.all("say", ["k1"])
 			if o[1] == "boss6": Net.all("say", ["l1"])
-			get_tree().create_timer(3.0 if o[1] != "boss5" else 9.0).timeout.connect(func(): var b := spawn(o[1], Vector3(q.x, 0, q.z-6)); b.mhp *= 1+.7*(players.size()-1); b.hp = b.mhp; b.enr = 30; Net.all("boss", [b.id, o[1]]))
+			get_tree().create_timer(3.0 if o[1] != "boss5" else 9.0).timeout.connect(func(): var b = spawn(o[1], Vector3(q.x, 0, q.z-6)); b.mhp *= 1+.7*(players.size()-1); b.hp = b.mhp; b.enr = 30; Net.all("boss", [b.id, o[1]]))
 		"ev": _event(a[0], a[1], from)
 		"choice": if S.stage == 15: S.flags["end"] = a[0]; Net.all("flag", ["end", a[0]]); _stage(16); Net.all("ending", [a[0]])
 func _drop(id: String, n: int, p: Vector3, q := 1, wait := 0.0) -> void:
 	var k := S.nid as int; S.nid += 1; var o := p; p += Vector3(randf_range(-.9,.9),0,randf_range(-.9,.9)); Net.all("drop+", [k, id, n, p.x, p.z, o.x, o.z, q, wait])
+func prey_die(mb: Mob) -> void:
+	Net.all("mdie",[mb.id,0]); _corpse(mb,1)
+	if mb.zone >= 0: zones[mb.zone].ids.erase(mb.id); if zones[mb.zone].ids.is_empty(): zones[mb.zone].next = S.t+DAY*1.2
+func _corpse(mb: Mob, loot: int) -> void:
+	if not mb.type in Life.CORP or gy(mb.position.x,mb.position.z) < -.3: return
+	if S.corpses.size() > 24: Net.all("corpse-",[S.corpses.keys()[0]])
+	S.nid += 1; Net.all("corpse+",[int(S.nid),mb.type,mb.position.x,mb.position.z,mb.yaw,S.t,loot])
 func _kill(mb: Mob, from: int) -> void:
+	_corpse(mb,0)
+	if mb.def.has("elite"): _flag(mb.type); Net.all("elite",[mb.type])
 	var mul := 1.0+(.5*(players.size()-1) if mb.def.has("boss") else 0.0); if players.has(from): mul += players[from].get_meta("loot",0.0)
 	S.kills[mb.type] = S.kills.get(mb.type,0)+1; Net.all("mdie", [mb.id, from]); for d in DB.roll(mb.def.drop, mul): _drop(d[0], d[1], mb.position)
 	if mb.zone >= 0: zones[mb.zone].ids.erase(mb.id); if zones[mb.zone].ids.is_empty(): zones[mb.zone].next = S.t+DAY*1.7
@@ -503,7 +615,7 @@ func _kill(mb: Mob, from: int) -> void:
 		for k in mobs.keys(): if mobs[k].get_meta("add",0) == mb.id and not mobs[k].dead: Net.all("mdie", [k, from])
 		_event("boss", mb.type, from)
 func spawn(t: String, p: Vector3, z := -1) -> Mob:
-	var m := Mob.new(); var id := nid; nid += 1; p.y = gy(p.x,p.z); add_child(m); m.setup(self, id, t, p); m.zone = z; m.mhp *= 1+.25*(players.size()-1); m.hp = m.mhp; mobs[id] = m; return m
+	var m = Mob.new(); var id := nid; nid += 1; p.y = gy(p.x,p.z); add_child(m); m.setup(self, id, t, p); m.zone = z; m.mhp *= 1+.25*(players.size()-1); m.hp = m.mhp; mobs[id] = m; return m
 
 # --- сюжетная машина ---
 const ST := ["radio","axe","fire","bench","village","boss1","relay","boss2","boss3","tape","power","boss4","boss5","gate","boss6","choice","end"]
@@ -520,6 +632,7 @@ func _event(n: String, v: String, from: int) -> void:
 		"tape": _flag("tape"); if not "t04" in S.notes: S.notes.append("t04"); Net.all("noted", ["t04"])
 		"way": S.ways[v] = 1; Net.all("way", [v])
 		"relay": if S.stage == 6: _flag("relay")
+		"beacon": _flag("beac"+v); for i in world.statics.size(): if world.statics[i][4] == "beacon" and world.statics[i][5] == v: Net.all("rst",[i]); Net.all("snd",["fire_start",world.statics[i][1],world.statics[i][2],6,80])
 		"gen": _flag("gen"+v); Net.all("snd", ["drill", players[from].position.x, players[from].position.z, 4, 60]); if S.flags.has("gen0") and S.flags.has("gen1") and S.flags.has("gen2"): _flag("power")
 		"gate":
 			var c := 0; for i in 5: if S.flags.has("boss%d" % (i+1)): c += 1
@@ -567,17 +680,18 @@ func _hush_spawn() -> void:
 		for m in mobs: if mobs[m].type in ["husk","echo"] and not mobs[m].dead and mobs[m].position.distance_to(p.position) < 26: near += 1
 		if safe(p.position) or near > 4: continue
 		var t := "husk" if S.stage < 11 else ("echo" if randf() < .45 else "husk"); var a := randf()*TAU; var q := p.position+Vector3(cos(a),0,sin(a))*13
-		if gy(q.x,q.z) > .1: var m := spawn(t, q); m.enr = 25; if t == "husk": m.mhp *= 1+.5*maxi(0,S.stage-6); m.hp = m.mhp; m.def = m.def.duplicate(); m.def.dmg = m.def.dmg*(1+.25*maxi(0,S.stage-6))
+		if gy(q.x,q.z) > .1: var m = spawn(t, q); m.enr = 25; if t == "husk": m.mhp *= 1+.5*maxi(0,S.stage-6); m.hp = m.mhp; m.def = m.def.duplicate(); m.def.dmg = m.def.dmg*(1+.25*maxi(0,S.stage-6))
 func _zones() -> void:
 	for i in zones.size():
 		var z: Dictionary = zones[i]; var bd := 1e9
 		for k in players: bd = minf(bd, Vector2(players[k].position.x-z.p.x, players[k].position.z-z.p.z).length())
-		if z.ids.is_empty() and bd < 62 and bd > 24 and S.t > z.next:
+		if z.ids.is_empty() and bd < 62 and (bd > 24 or bd > 9 and world.biome(z.p.x,z.p.z) == 7) and S.t > z.next:
 			var base: bool = _bnear(z.p, 22).size() > 2
 			if base: z.next = S.t+DAY; continue
-			for j in z.n+(1 if players.size() > 2 else 0):
+			if DB.M[z.t].has("elite") and S.flags.has(z.t): z.next = 1e12; continue
+			for j in z.n+(1 if players.size() > 2 and not DB.M[z.t].has("elite") else 0):
 				var a := randf()*TAU; var p: Vector3 = z.p+Vector3(cos(a),0,sin(a))*randf()*z.r*.7; p = world.push(p, .8)
-				if gy(p.x,p.z) > -.8: var m := spawn(z.t, p, i); m.home = p; z.ids.append(m.id)
+				if gy(p.x,p.z) > -.8: var m = spawn(z.t, p, i); m.home = p; z.ids.append(m.id)
 		elif not z.ids.is_empty() and bd > 105:
 			for id in z.ids: if mobs.has(id): mobs[id].queue_free(); mobs.erase(id)
 			z.ids.clear()
@@ -585,37 +699,39 @@ func _zones() -> void:
 	if night() > .7 and randf() < .055:
 		for k in players:
 			var p: Player = players[k]; var b := world.biome(p.position.x,p.position.z)
-			if near_fire(p.position,14) or _bnear(p.position,16).size() > 6 or b == 0: continue
+			if near_fire(p.position,14) or _bnear(p.position,16).size() > 6 or b in [0,7]: continue
 			var c := 0; for m in mobs: if not mobs[m].dead and mobs[m].position.distance_to(p.position) < 40: c += 1
 			if c < 4: var a := randf()*TAU; var q := p.position+Vector3(cos(a),0,sin(a))*24; if gy(q.x,q.z) > .2: spawn(["","husk","husk","drowned","hazmat","wolf2","echo"][b], q)
 	for id in mobs.keys():
 		var m: Mob = mobs[id]; if m.dead or m.zone >= 0 or m.def.has("boss"): continue
 		var bd := 1e9; for k in players: bd = minf(bd, players[k].position.distance_to(m.position))
-		if bd > 60 or (m.type == "husk" and night() < .1 and not hush_on and bd > 18): m.queue_free(); mobs.erase(id)
+		if bd > (60 if m.st != "hunt" and m.panic <= 0 else 85) or (m.type == "husk" and night() < .1 and not hush_on and bd > 18): m.queue_free(); mobs.erase(id)
 	if boss and is_instance_valid(boss) and not boss.dead:
 		var far := true; for k in players: if players[k].position.distance_to(boss.position) < 75 and not (players[k].has_meta("dead") and players[k].get_meta("dead")): far = false
 		if far: set_meta("bf", get_meta("bf",0.0)+.5)
 		else: set_meta("bf", 0.0)
-		if get_meta("bf",0.0) > 14: var id := boss.id; mobs[id].queue_free(); mobs.erase(id); Net.all("bossgone", [id])
+		if get_meta("bf",0.0) > 14: var id = boss.id; mobs[id].queue_free(); mobs.erase(id); Net.all("bossgone", [id])
 
 # ================= КЛИЕНТ =================
 func on_pstate(id: int, a: Array) -> void:
 	if not players.has(id): return
 	var p: Player = players[id]; p.tpos = Vector3(a[0], gy(a[0],a[1]), a[1]); p.yaw = a[2]; p.hp = a[5]
 	if p.position.distance_to(p.tpos) > 8: p.position = p.tpos
-	var n: String = Player.ANIMS[a[3]] if a[3] >= 0 else "idle"
-	if a[6] or n != p.anim: p.play(n, a[4] if a[4] > 0 else 1.0, .06 if a[6] else .15)
+	p.pstate = int(a[6]); if p.pstate & 128: p.tpos.y = .44
+	if a[3] >= 0: p.ax.play(Player.ANIMS[a[3]], a[4], Player.ANIMS[a[3]] in ["roll","gather","cheer"]); p.fight_t = 6.0
+	if a[3] >= 0 and (Player.ANIMS[a[3]].begins_with("sw") or Player.ANIMS[a[3]].begins_with("ax")): p.trail.start(a[4]*.2, a[4]*.62, Color(1,.95,.85))
+	p.fight_t = maxf(0, p.fight_t-.05)
 func on_mobs(b: PackedFloat32Array) -> void:
 	for i in range(0, b.size(), 7):
 		var id := int(b[i]); var t: String = DB.MOB_IDS[int(b[i+1])]
-		if not mobs.has(id): var m := Mob.new(); add_child(m); m.setup(self, id, t, Vector3(b[i+2], gy(b[i+2],b[i+3]), b[i+3])); mobs[id] = m
+		if not mobs.has(id): var m = Mob.new(); add_child(m); m.setup(self, id, t, Vector3(b[i+2], gy(b[i+2],b[i+3]), b[i+3])); mobs[id] = m
 		var q: Mob = mobs[id]
 		if q.dead: continue
-		q.tpos = Vector3(b[i+2], q.position.y, b[i+3]); q.tyaw = b[i+4]; q.frac = b[i+5]; q.seen = 0; q.st = "graze" if b[i+6] > 0 else ""
+		q.tpos = Vector3(b[i+2], q.position.y, b[i+3]); q.tyaw = b[i+4]; q.frac = b[i+5]; q.seen = 0; q.st = ["","graze","sleep","chase"][int(b[i+6])%10]; q.aware = int(b[i+6]/10)/10.0
 func on_client(m: String, a: Array) -> void:
 	match m:
 		"pjoin": if a[0] != multiplayer.get_unique_id(): add_player(a[0], a[1]); Snd.play("quest", null, -8)
-		"eq": if players.has(a[0]) and a[0] != me.pid: players[a[0]].set_eq([a[1],a[2],a[3]])
+		"eq": if players.has(a[0]) and a[0] != me.pid: players[a[0]].set_eq(a.slice(1))
 		"pshake": world.shake(a[0])
 		"pdie": _prop_die(a)
 		"prop+": S.dead.erase(a[0]); world.set_prop(a[0], true)
@@ -627,6 +743,14 @@ func on_client(m: String, a: Array) -> void:
 				if a[1] == me.pid: me.stats.kills += 1; me.xp("melee", 2)
 				if mb == boss: boss = null
 		"manim": if mobs.has(a[0]) and not Net.is_host(): mobs[a[0]].do_anim(a[1], a[2])
+		"corpse+": S.corpses[a[0]] = a.slice(1)
+		"corpse-": S.corpses.erase(a[0])
+		"corpse0": if S.corpses.has(a[0]): S.corpses[a[0]][5] = 0
+		"elite": Snd.sting("st_win"); ui.banner(DB.story.elites[a[0]][0].to_upper()+" ПОВЕРЖЕН" if a[0] != "e_weaver" and a[0] != "e_mother" else DB.story.elites[a[0]][0].to_upper()+" ПОВЕРЖЕНА","Во фляге стало больше места"); me.flask_fill()
+		"boat":
+			var bo: Dictionary = S.builds[a[0]]; bcell[Vector2i(floori(bo.x/4),floori(bo.z/4))].erase(a[0]); bo.x = a[1]; bo.z = a[2]; bo.r = a[3]; bo["drv"] = a[4]; var ck := Vector2i(floori(a[1]/4),floori(a[2]/4))
+			if not bcell.has(ck): bcell[ck] = []
+			bcell[ck].append(a[0])
 		"stun": if mobs.has(a[0]): var mb: Mob = mobs[a[0]]; mb.stun = a[1]; mb.do_anim("hurt", a[1]*.5); mb.st = "chase"; fx.num(mb.position+Vector3(0,2.4,0), "ОГЛУШЁН", Color("ffe2a0"), .8)
 		"tele": for q in a: fx.tele(q)
 		"proj": for q in a: fx.proj(q)
@@ -634,7 +758,7 @@ func on_client(m: String, a: Array) -> void:
 		"snd": Snd.play(a[0], Vector3(a[1], gy(a[1],a[2]), a[2]), a[3], .05, a[4])
 		"bphase": if mobs.has(a[0]): Snd.sting("st_boss"); cam_shake(me.position, .5); if mobs[a[0]].type == "boss6": Snd.say(["l2","l3"][clampi(a[1]-1,0,1)])
 		"boss":
-			if not Net.is_host() and not mobs.has(a[0]): var mb := Mob.new(); add_child(mb); var q: Dictionary = world.info.poi["circle"+a[1].right(1)]; mb.setup(self, a[0], a[1], Vector3(q.x,0,q.z-6)); mobs[a[0]] = mb
+			if not Net.is_host() and not mobs.has(a[0]): var mb = Mob.new(); add_child(mb); var q: Dictionary = world.info.poi["circle"+a[1].right(1)]; mb.setup(self, a[0], a[1], Vector3(q.x,0,q.z-6)); mobs[a[0]] = mb
 			boss = mobs[a[0]]; ui.boss_intro(a[1]); Snd.sting("st_boss"); Snd.play("boom", boss.position, 0, 0, 120); fx.smoke(boss.position, Color(.6,.6,.6), 4, 24); cam_shake(me.position, .7)
 		"bossgone":
 			if not Net.is_host() and mobs.has(a[0]): mobs[a[0]].queue_free(); mobs.erase(a[0])
@@ -665,7 +789,7 @@ func on_client(m: String, a: Array) -> void:
 		"noted": if not a[0] in S.notes: S.notes.append(a[0])
 		"way": S.ways[a[0]] = 1; ui.toast("Камень-путь отозвался: %s" % DB.story.places.get(a[0],"бункер"), "quest")
 		"weather": S.weather = a[0]; weather = a[0]
-		"wake": S.t = a[0]; me.sleeping = false; me.fx["rested"] = 720.0; me.hp = me.max_hp(); ui.fade_wake()
+		"wake": me.flask_fill(); S.t = a[0]; me.sleeping = false; me.fx["rested"] = 720.0; me.hp = me.max_hp(); ui.fade_wake()
 		"time": if not Net.is_host(): S.t = a[0]
 		"hush":
 			hush_on = a[0]; if hush_on: Snd.play("hush_in"); ui.banner("ТИШЬ", "Держись у огня или там, где звенит")
@@ -726,6 +850,12 @@ func _process(d: float) -> void:
 		_place_calc()
 		if not Input.is_action_pressed("atk"): bwait = false
 		if Input.is_action_pressed("atk") and not bwait and DB.B[btype].snap != "free" and me.lock <= 0 and bok.get("ok",false) and can_pay(DB.B[btype].in) and get_meta("lp",Vector3.ZERO) != Vector3(bok.x,bok.y,bok.z): set_meta("lp", Vector3(bok.x,bok.y,bok.z)); try_place()
+	# лодки качаются на воде
+	for id in bnodes:
+		if S.builds[id].t != "b_boat": continue
+		var bo: Dictionary = S.builds[id]; var bn: Node3D = bnodes[id]; var tt = tms+S.t*1.1+id; var by := Vector3(bo.x,sin(tt)*.06-.02,bo.z)
+		if me.boat == id: bn.position = Vector3(me.position.x,by.y,me.position.z); bn.rotation = Vector3(sin(tt*.9)*.03-me.bv*.010,me.byaw,cos(tt*.7)*.04+me.blean)
+		else: bn.position = bn.position.lerp(by,minf(1,d*8)); bn.rotation = Vector3(sin(tt*.9)*.03,lerp_angle(bn.rotation.y,bo.r*PI/4,minf(1,d*6)),cos(tt*.7)*.04)
 	# крыши
 	var in_ := roofs.has(Vector2i(floori(me.position.x/2), floori(me.position.z/2)))
 	for k in roofs: var n: Node3D = bnodes.get(roofs[k]); if n: n.visible = not (in_ and n.position.distance_to(me.position) < 16) or false
@@ -743,7 +873,7 @@ func _process(d: float) -> void:
 			for pid in multiplayer.get_peers():
 				if not players.has(pid): continue
 				var pp: Vector3 = players[pid].position; var b := PackedFloat32Array()
-				for id in mobs: var m: Mob = mobs[id]; if not m.dead and m.position.distance_to(pp) < 62: b.append_array([id, DB.MOB_IDS.find(m.type), m.position.x, m.position.z, m.yaw, m.frac, 1.0 if m.st == "graze" else 0.0])
+				for id in mobs: var m: Mob = mobs[id]; if not m.dead and m.position.distance_to(pp) < 62: b.append_array([id, DB.MOB_IDS.find(m.type), m.position.x, m.position.z, m.yaw, m.frac, {"graze":1.0,"eat":1.0,"sleep":2.0,"chase":3.0}.get(m.st,0.0)+10*int(m.aware*10)])
 				for q in range(0, maxi(1,b.size()), 175): if b.size(): Net.ms.rpc_id(pid, b.slice(q, q+175))
 			if randf() < .02: Net.all("time", [S.t])
 		if tsave > 60: tsave = 0; save()

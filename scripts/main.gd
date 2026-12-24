@@ -15,7 +15,7 @@ static func save_cfg() -> void:
 	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
 var ip := ""
 func _ready() -> void:
-	me_ = self; var K := {"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"roll":[KEY_SPACE],"use":[KEY_E]}
+	me_ = self; Lib.textures(); var K := {"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"roll":[KEY_SPACE],"use":[KEY_E],"sneak":[KEY_CTRL,KEY_C]}
 	for a in K: InputMap.add_action(a); for k in K[a]: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a,e)
 	for q in [["atk",1],["blk",2]]: InputMap.add_action(q[0]); var e := InputEventMouseButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0],e)
 	var c := ConfigFile.new()
@@ -31,10 +31,11 @@ func _notification(n: int) -> void:
 		if game: game.save()
 		get_tree().quit()
 static func gfx(q: int) -> void:
-	gq = q; Env.vol_fog = q == 2; var v := me_.get_viewport(); v.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][q]; v.scaling_3d_scale = [.7,1.0,1.0][q]; v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR
-	if me_.game and me_.game.env: var E: Environment = me_.game.env.E; E.volumetric_fog_enabled = q == 2; E.ssao_enabled = q > 0; E.glow_enabled = true; me_.game.env.sun.directional_shadow_max_distance = 60 if q == 0 else 85
-	if me_.game: me_.game.world.grass_q([.35,.7,1.0][q])
-	RenderingServer.directional_shadow_atlas_set_size([2048,4096,4096][q],true); save_cfg()
+	q = clampi(q,0,3); gq = q; Env.vol_fog = q >= 2; var v := me_.get_viewport(); v.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][q]; v.scaling_3d_scale = [.7,1.0,1.0,1.0][q]; v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if q == 0 else Viewport.SCALING_3D_MODE_BILINEAR; v.positional_shadow_atlas_size = [1024,2048,4096,8192][q]
+	RenderingServer.directional_soft_shadow_filter_set_quality([1,2,3,4][q]); RenderingServer.positional_soft_shadow_filter_set_quality([1,2,3,4][q])
+	if me_.game and me_.game.env: me_.game.env.quality(q)
+	if me_.game: me_.game.world.grass_q([.35,.7,1.0,1.0][q])
+	RenderingServer.directional_shadow_atlas_set_size([2048,4096,4096,8192][q],true); save_cfg()
 func to_menu(m: String) -> void:
 	msg = m; Engine.time_scale = 1.0; get_tree().paused = false
 	if game: game.queue_free(); game = null
@@ -44,16 +45,17 @@ func to_menu(m: String) -> void:
 	if stage3 == null: _backdrop()
 	_page_main()
 func _backdrop() -> void:
-	stage3 = Node3D.new(); add_child(stage3); w = World.new(); stage3.add_child(w); w.setup_visual(); cam = Camera3D.new(); cam.fov = 36; stage3.add_child(cam); cam.make_current(); var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-24,62,0); s.light_color = Color("ff9a62"); s.light_energy = 1.7; s.shadow_enabled = true; s.directional_shadow_max_distance = 90; stage3.add_child(s)
-	var we := WorldEnvironment.new(); var E := Environment.new(); E.background_mode = Environment.BG_COLOR; E.background_color = Color("6b7f96"); E.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; E.ambient_light_color = Color("7f98c0"); E.ambient_light_energy = .6; E.tonemap_mode = Environment.TONE_MAPPER_AGX; E.fog_enabled = true; E.fog_light_color = Color("8f93a8"); E.fog_density = .009; E.glow_enabled = true; E.ssao_enabled = true; E.adjustment_enabled = true; E.adjustment_saturation = 1.15; we.environment = E; stage3.add_child(we); RenderingServer.global_shader_parameter_set("gwet",0.0); RenderingServer.global_shader_parameter_set("gwind",.45)
+	stage3 = Node3D.new(); add_child(stage3); w = World.new(); stage3.add_child(w); w.setup_visual(); cam = Camera3D.new(); cam.fov = 36; stage3.add_child(cam); cam.make_current(); var s := DirectionalLight3D.new(); s.rotation_degrees = Vector3(-24,62,0); s.light_color = Color("ff9a62"); s.light_energy = 2.4; s.shadow_enabled = true; s.directional_shadow_max_distance = 90; stage3.add_child(s)
+	var we := WorldEnvironment.new(); var E := Environment.new(); var sm := ProceduralSkyMaterial.new(); sm.sky_top_color = Color("5a74b4"); sm.sky_horizon_color = Color("e0a888"); sm.ground_horizon_color = Color("8a7a68"); sm.ground_bottom_color = Color("4a4630"); var sk := Sky.new(); sk.sky_material = sm; E.sky = sk; E.background_mode = Environment.BG_SKY; E.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; E.ambient_light_energy = .85; E.tonemap_mode = Environment.TONE_MAPPER_ACES; E.tonemap_white = 6.0; E.volumetric_fog_enabled = true; E.volumetric_fog_density = .005; E.volumetric_fog_anisotropy = .5; E.volumetric_fog_ambient_inject = .1; s.light_volumetric_fog_energy = 2.5; s.light_angular_distance = .5; E.fog_enabled = true; E.fog_light_color = Color("8f93a8"); E.fog_density = .0035; E.glow_enabled = true; E.ssao_enabled = true; E.adjustment_enabled = true; E.adjustment_saturation = 1.15; we.environment = E; stage3.add_child(we); RenderingServer.global_shader_parameter_set("gwet",0.0); RenderingServer.global_shader_parameter_set("gwind",.45)
 func _process(d: float) -> void:
 	if stage3: t += d; var c := Vector3(-70+sin(t*.03)*16,0,604+cos(t*.025)*9); c.y = w.h(c.x,c.z); RenderingServer.global_shader_parameter_set("ppos",c+Vector3(0,0,6)); cam.look_at_from_position(c+Vector3(5,15,21),c+Vector3(5,1,0)); w.update_view(c)
 func _clear() -> VBoxContainer:
 	if cl: cl.queue_free()
 	cl = CanvasLayer.new(); add_child(cl); menu = Control.new(); menu.set_anchors_preset(Control.PRESET_FULL_RECT); menu.theme = Th.make(); cl.add_child(menu); var sh := TextureRect.new(); var g := GradientTexture2D.new(); var gr := Gradient.new(); gr.set_color(0,Color(.02,.03,.04,.93)); gr.set_color(1,Color(.02,.03,.04,.05)); g.gradient = gr; g.fill_to = Vector2(.75,0); sh.texture = g; sh.set_anchors_preset(Control.PRESET_FULL_RECT); sh.stretch_mode = TextureRect.STRETCH_SCALE; menu.add_child(sh)
-	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 110; v.offset_right = 560; v.offset_top = 80; v.offset_bottom = -40; v.add_theme_constant_override("separation",12); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v); v.add_child(Th.lab("ТИШЬ",104,Color("f3e3c3"),true)); v.add_child(Th.lab("Остров слушает. Не молчи.",22,Color("b9ae99"))); v.add_child(HSeparator.new()); return v
+	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 110; v.offset_right = 560; v.offset_top = 24; v.offset_bottom = -24; v.add_theme_constant_override("separation",8); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v); v.add_child(Th.lab("ТИШЬ",88,Color("f3e3c3"),true)); v.add_child(Th.lab("Остров слушает. Не молчи.",22,Color("b9ae99"))); v.add_child(HSeparator.new()); return v
 func _page_main() -> void:
 	var v := _clear()
+	if not Snd.ok: var no := Th.lab("Не найден файл sound.pck. Скачай второй архив и распакуй его рядом с Tish.exe, иначе звука не будет.",18,Color("ff9a7a")); no.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(no)
 	if msg != "": var m := Th.lab(msg,19,Color("ff9a7a")); m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(m)
 	var h := HBoxContainer.new(); v.add_child(h); var n := LineEdit.new(); n.text = Net.pname; n.max_length = 16; n.custom_minimum_size.x = 210; n.text_changed.connect(func(x): Net.pname = x.strip_edges() if x.strip_edges() != "" else "Гость"; save_cfg()); h.add_child(Th.lab("Имя  ",18)); h.add_child(n)
 	var cb := HBoxContainer.new(); v.add_child(cb); cb.add_child(Th.lab("Цвет  ",18))

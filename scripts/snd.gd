@@ -11,10 +11,12 @@ var vo_id := ""
 var vol := {"Master":.9,"Music":.55,"Amb":.8,"Sfx":.9,"Voice":1.0}
 var lp: Array[AudioEffectLowPassFilter] = []
 var hush := 0.0
+var ok := true
 signal said(id: String)
 signal quiet()
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not ResourceLoader.exists("res://audio/music/menu.ogg"): ok = ProjectSettings.load_resource_pack(OS.get_executable_path().get_base_dir().path_join("sound.pck")) # звук лежит рядом с игрой отдельным файлом
 	for b in ["Music","Amb","Sfx","Voice"]:
 		var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, b); AudioServer.set_bus_send(i, "Master")
 		if b != "Voice": var f := AudioEffectLowPassFilter.new(); f.cutoff_hz = 20500; AudioServer.add_bus_effect(i, f); lp.append(f)
@@ -28,7 +30,7 @@ func st(p: String, loop := false) -> AudioStream:
 		if not ResourceLoader.exists("res://audio/"+p+".ogg"): push_warning("нет звука "+p); cache[p] = null
 		else: cache[p] = load("res://audio/"+p+".ogg"); cache[p].loop = loop
 	return cache[p]
-const VAR := {"step_grass":3,"step_dirt":3,"step_snow":3,"step_wood":3,"step_stone":3,"step_water":3,"swing":3,"hit_flesh":3,"chop":3,"mine":3,"thunder":3,"hit_metal":2,"hurt":2,"growl":2}
+const VAR := {"drip":4,"chop":4,"growl":3,"hit_flesh":4,"hit_metal":2,"hurt":4,"mine":4,"step_dirt":5,"step_grass":5,"step_snow":5,"step_stone":5,"step_water":4,"step_wood":5,"swing":4,"thunder":3}
 func play(n: String, pos = null, db := 0.0, pv := .08, far := 38.0) -> void:
 	if VAR.has(n): n += str(randi_range(1, VAR[n]))
 	var s := st("sfx/"+n)

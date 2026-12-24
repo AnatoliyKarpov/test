@@ -1,0 +1,227 @@
+class_name Life extends Node3D
+# Живой мир: птицы, бабочки, рыбы, туши и кости, путник на дороге, лодки, рыбалка, редкие чудеса
+var game
+var flies := []
+var fish := []
+var flocks := []
+var ft := 0.0
+var skyt := 90.0
+var npcs := {}
+var cnodes := {}          # туша -> узел
+var wh: Node3D
+var wt := -1.0
+var wyaw := 0.0
+var dript := 3.0
+var bob: MeshInstance3D   # поплавок
+var fst := 0              # 0 нет, 1 ждём, 2 клюёт, 3 тянем
+var ftm := 0.0
+var fpos := Vector3.ZERO
+var line: MeshInstance3D
+var wlen := []
+var wtot := 0.0
+var fires := {}
+var huntt := 70.0
+
+func setup(g) -> void:
+	game = g
+	for i in 9: var b := Lib.inst("butterfly","low"); b.visible = false; b.scale = Vector3.ONE*1.5; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b); flies.append({"n":b,"c":Vector3(9999,0,0),"a":randf()*9})
+	for i in 7: var f := Lib.inst("fish","low"); f.visible = false; f.scale = Vector3.ONE*randf_range(.8,1.5); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(f); fish.append({"n":f,"p":Vector3(9999,0,0),"y":randf()*TAU,"t":0.0,"j":randf_range(6,30)})
+	var W: Array = game.world.info.get("walk",[]); wlen = [0.0]
+	for i in range(1,W.size()): wtot += Vector2(W[i][0]-W[i-1][0],W[i][1]-W[i-1][1]).length(); wlen.append(wtot)
+	for s in game.world.info.st: if s[4] == "npc": _npc(s[5],{"name":DB.story.npc[s[5]].n,"col":Color("4f7f8f"),"trait":"cook"},["","","h_1","","l_1",""]); npcs[s[5]].home = Vector3(s[1],0,s[2])
+	if wtot > 0: _npc("trader",{"name":DB.story.npc.trader.n,"col":Color("8a6a2f"),"trait":"scout"},["","w_lantern","h_1","b_1","l_1","t_cape"])
+func _npc(k: String, inf: Dictionary, e: Array) -> void:
+	var p := Player.new(); add_child(p); p.setup(game,-10-npcs.size(),inf); p.set_process(false); p.set_eq(e); p.label.text = inf.name; p.label.font_size = 30; p.label.modulate = Color("e8d9b0"); npcs[k] = {"n":p,"home":Vector3.ZERO,"say":0.0}
+
+# ---------- путник: где он сейчас, решает только время ----------
+func trader_at(t: float) -> Array: # [позиция, угол, идёт ли]
+	var D := Game.DAY; var day := floorf(t/D); var f := t/D-day; var on := f > .28 and f < .76; var s := (day*.48+clampf(f-.28,0,.48))*D*1.25; s = fposmod(s,wtot*2); var back := s > wtot; if back: s = wtot*2-s
+	var W: Array = game.world.info.walk; var i := 1
+	while i < wlen.size()-1 and wlen[i] < s: i += 1
+	var k: float = (s-wlen[i-1])/maxf(.01,wlen[i]-wlen[i-1]); var a := Vector2(W[i-1][0],W[i-1][1]); var b := Vector2(W[i][0],W[i][1]); var p := a.lerp(b,k); var u := (b-a).normalized()*(-1 if back else 1); p += Vector2(-u.y,u.x)*sin(s*.05)*1.2
+	return [Vector3(p.x,0,p.y),atan2(u.x,u.y),on]
+func _npc_tick(d: float) -> void:
+	var me: Player = game.me
+	for k in npcs:
+		var q: Dictionary = npcs[k]; var n: Player = q.n; var tp: Vector3; var yw := 0.0; var go := false
+		if k == "trader": var r := trader_at(game.S.t); tp = r[0]; yw = r[1]; go = r[2]; tp = game.world.push(game.push_builds(tp,.4),.45)
+		else: tp = q.home; yw = .4; go = false
+		var dist := tp.distance_to(Vector3(me.position.x,0,me.position.z)); n.visible = dist < 60
+		if not n.visible: n.position = tp; _campfire(k,false,tp); continue
+		var near := dist < 4.2; tp.y = game.gy(tp.x,tp.z)
+		var o := n.position; if o.distance_to(tp) > 12: o = tp; n.position = tp
+		if near and go: yw = atan2(me.position.x-o.x,me.position.z-o.z); tp = o
+		elif go: tp = o.move_toward(tp,d*(2.4 if o.distance_to(tp) > 1 else 1.3))
+		tp.y = game.gy(tp.x,tp.z); n.vel = n.vel.lerp((tp-o)/maxf(d,.001),minf(1,d*8)); n.position = tp
+		n.yaw = lerp_angle(n.yaw,yw if not near else atan2(me.position.x-o.x,me.position.z-o.z),minf(1,d*5)); n.pstate = 0 if go or near else 4; n._animate(d); _campfire(k,k == "trader" and not go,tp)
+func _campfire(k: String, on: bool, p: Vector3) -> void:
+	if fires.has(k) == on: return
+	if not on: fires[k].queue_free(); fires.erase(k); return
+	var f := Lib.inst("b_campfire"); add_child(f); f.position = Vector3(p.x+1.5,game.gy(p.x+1.5,p.z+.8),p.z+.8); var fr := Lib.inst("fx_fire"); fr.set_script(load("res://scripts/flick.gd")); f.add_child(fr); game._light(f,"ff9440",3.2,11,1.1); game._loopsnd(f,"fire"); game._sparks(f); fires[k] = f
+func npc_near(p: Vector3) -> String:
+	for k in npcs: if npcs[k].n.visible and npcs[k].n.position.distance_to(p) < 3.0: return k
+	return ""
+func warm_at(p: Vector3, r: float) -> bool:
+	for k in fires: if fires[k].position.distance_to(p) < r: return true
+	return false
+
+# ---------- туши ----------
+const CORP := ["boar","deer","hare","wolf","wolf2","bear","e_boar","e_bear","e_wolf","e_mother"]
+func corpse_age(c: Array) -> float: return (game.S.t-c[4])/Game.DAY
+func _corpses(d: float) -> void:
+	var me: Player = game.me; var C: Dictionary = game.S.get("corpses",{})
+	for id in C.keys():
+		var c: Array = C[id]; var a := corpse_age(c); var st := 0 if a < .3 else (1 if a < .9 else 2); var dist := Vector2(c[1]-me.position.x,c[2]-me.position.z).length()
+		if Net.is_host() and a > 2.1: Net.all("corpse-",[id]); continue
+		var n: Node3D = cnodes.get(id); if n and (dist > 75 or n.get_meta("st") != st): n.queue_free(); cnodes.erase(id); n = null
+		if n == null and dist < 65 and game.S.t-c[4] > 1.15: n = _cnode(c,st); cnodes[id] = n
+		if n and st < 2 and n.has_meta("mat"): n.get_meta("mat").set_shader_parameter("rot",clampf(a/.9,0,1)); n.position.y = game.gy(c[1],c[2])-.16*clampf((a-.3)/.6,0,1)
+	for id in cnodes.keys(): if not C.has(id): cnodes[id].queue_free(); cnodes.erase(id)
+func _cnode(c: Array, st: int) -> Node3D:
+	var D: Dictionary = DB.M[c[0]]; var s: float = D.get("scl",1.0); var n: Node3D; var hold := Node3D.new(); add_child(hold)
+	if st == 2: n = Lib.inst("ribs","low"); n.scale = Vector3.ONE*maxf(.35,D.r*1.45); n.rotation.x = 0
+	else:
+		n = Lib.actor(D.get("mdl",c[0])); var ap: AnimationPlayer = n.get_meta("ap"); ap.play("death"); ap.seek(ap.current_animation_length-.01,true); ap.pause(); n.scale = Vector3.ONE*s
+		if st == 1:
+			var g := GPUParticles3D.new(); g.amount = 14; g.lifetime = 2.2; var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .5; m.gravity = Vector3.ZERO; m.initial_velocity_min = .4; m.initial_velocity_max = 1.1; m.spread = 180; m.turbulence_enabled = true; m.turbulence_noise_strength = 3.0; m.turbulence_noise_scale = 1.4; m.color = Color(.05,.05,.05); g.process_material = m; var b := BoxMesh.new(); b.size = Vector3(.025,.02,.03); var k := StandardMaterial3D.new(); k.albedo_color = Color(.06,.06,.05); b.material = k; g.draw_pass_1 = b; g.position.y = .6; hold.add_child(g); game._loopsnd(hold,"flies"); hold.get_child(hold.get_child_count()-1).volume_db = -12
+	hold.add_child(n); if n.has_meta("mat"): hold.set_meta("mat",n.get_meta("mat"))
+	n = hold; n.position = Vector3(c[1],game.gy(c[1],c[2]),c[2]); n.rotation.y = c[3]; n.set_meta("st",st); return n
+func corpse_near(p: Vector3, r: float) -> int:
+	var C: Dictionary = game.S.get("corpses",{}); var b := 0; var bd := r
+	for id in C: var c: Array = C[id]; var dd := Vector2(c[1]-p.x,c[2]-p.z).length(); if dd < bd and c[5] > 0 and game.S.t-c[4] > 1.3: bd = dd; b = id
+	return b
+
+# ---------- птицы на земле ----------
+func _flock(d: float) -> void:
+	ft -= d; var me: Player = game.me; var bio: int = game.world.biome(me.position.x,me.position.z); var day: bool = game.night() < .45 and not game.hush_on
+	if ft < 0:
+		ft = randf_range(7,16)
+		if day and flocks.size() < 3 and bio in [1,2,3,5] and game.weather != "storm":
+			var a := randf()*TAU; var c: Vector3 = me.position+Vector3(cos(a),0,sin(a))*randf_range(13,20); var dark := false
+			for id in game.S.get("corpses",{}): var q: Array = game.S.corpses[id]; if Vector2(q[1]-me.position.x,q[2]-me.position.z).length() < 40 and corpse_age(q) < .9: c = Vector3(q[1],0,q[2]); dark = true
+			if game.gy(c.x,c.z) > .4 and (dark or c.distance_to(me.position) > 11):
+				var L := []
+				for i in randi_range(3,6): var b := Lib.inst("bird","low"); add_child(b); var p := c+Vector3(randf_range(-2,2),0,randf_range(-2,2)); p.y = game.gy(p.x,p.z)+.1; b.position = p; b.scale = Vector3(.12,.5,.5); b.rotation.y = randf()*TAU; L.append({"n":b,"t":randf()*3,"v":Vector3.ZERO})
+				flocks.append({"L":L,"c":c,"f":0.0,"dark":dark}); if dark: Snd.play("raven",c,-6,.1,45)
+	for fl in flocks.duplicate():
+		if fl.f <= 0:
+			var scare := 3.2 if me.pstate & 32 else (9.0 if me.anim == "run" else 6.0); var dd: float = Vector2(fl.c.x-me.position.x,fl.c.z-me.position.z).length(); var hit := dd < scare or dd > 48 or not day
+			for id in game.mobs: if game.mobs[id].position.distance_to(fl.c) < 5 and game.mobs[id].vel.length() > 3: hit = true
+			if hit:
+				fl.f = .01; Snd.play("flutter",fl.c,0,.12,40)
+				for b in fl.L: var u: Vector3 = b.n.position-me.position; u.y = 0; b.v = (u.normalized().rotated(Vector3.UP,randf_range(-.6,.6))*randf_range(4,7))+Vector3(0,randf_range(2.6,4.4),0); b.t = -randf()*.25; b.n.scale = Vector3.ONE*.55
+			else:
+				for b in fl.L:
+					b.t -= d
+					if b.t < 0: b.t = randf_range(.5,2.6); if randf() < .4: var np: Vector3 = b.n.position+Vector3(randf_range(-.4,.4),0,randf_range(-.4,.4)); np.y = game.gy(np.x,np.z)+.1; b.n.look_at(np+Vector3(.001,0,0),Vector3.UP); b.n.rotate_y(PI); create_tween().tween_property(b.n,"position",np,.16)
+					b.n.rotation.x = .5*maxf(0,sin(b.t*9)) if b.t < .8 else 0.0
+		else:
+			fl.f += d
+			for b in fl.L: b.t += d; if b.t > 0: b.n.position += b.v*d; b.v.y = lerpf(b.v.y,1.4,d*.7); b.n.rotation = Vector3(0,atan2(b.v.x,b.v.z),sin(b.t*3)*.2); b.n.scale.x = .55*(1.0-.75*absf(sin(b.t*17)))
+			if fl.f > 6: for b in fl.L: b.n.queue_free()
+			if fl.f > 6: flocks.erase(fl)
+
+func _small(d: float) -> void:
+	var me: Player = game.me; var bio: int = game.world.biome(me.position.x,me.position.z); var t := Time.get_ticks_msec()*.001; var day: bool = game.night() < .3 and game.env.wet < .3 and bio in [1,2] and not game.hush_on
+	for q in flies:
+		q.n.visible = day
+		if not day: continue
+		if q.c.distance_to(me.position) > 18: q.c = me.position+Vector3(randf_range(-12,12),0,randf_range(-10,10)); q.c.y = game.gy(q.c.x,q.c.z); q.a = randf()*9
+		var p: Vector3 = q.c+Vector3(sin(t*.7+q.a)*1.3+sin(t*2.1+q.a*2)*.4,.7+.35*sin(t*1.7+q.a),cos(t*.6+q.a*1.3)*1.3); if me.position.distance_to(p) < 1.6: q.c += (p-me.position).normalized()*d*4
+		var v: Vector3 = p-q.n.position; q.n.position = p; if v.length() > .001: q.n.rotation.y = lerp_angle(q.n.rotation.y,atan2(-v.x,-v.z),.2)
+		q.n.scale.x = 1.5*(.2+.8*absf(sin(t*13+q.a*5)))
+	for q in fish:
+		if q.p.distance_to(me.position) > 22:
+			q.n.visible = false; q.t -= d
+			if q.t < 0:
+				q.t = 1.0; var a := randf()*TAU; var p := me.position+Vector3(cos(a),0,sin(a))*randf_range(5,17); var h: float = game.world.h(p.x,p.z); if h < -.75 and h > -7.5: q.p = p; q.n.visible = true
+			continue
+		var h2: float = game.world.h(q.p.x+sin(q.y)*1.4,q.p.z+cos(q.y)*1.4); var sc: float = q.p.distance_to(Vector3(me.position.x,q.p.y,me.position.z)); var sp := .5
+		if h2 > -.65: q.y += d*4.5
+		elif sc < 3.0: q.y = lerp_angle(q.y,atan2(q.p.x-me.position.x,q.p.z-me.position.z),d*7); sp = 3.4
+		else: q.y += sin(t*.5+q.j)*d*.9
+		if fst == 1 and fpos.distance_to(q.p) < 7 and sc > 2: q.y = lerp_angle(q.y,atan2(fpos.x-q.p.x,fpos.z-q.p.z),d*1.5)
+		q.p += Vector3(sin(q.y),0,cos(q.y))*sp*d; q.p.y = -.32; q.n.position = q.p; q.n.rotation = Vector3(0,q.y+PI+sin(t*(7+sp*3)+q.j)*.18,0); q.j -= d
+		if q.j < 0: q.j = randf_range(14,50); game.fx.ring(Vector3(q.p.x,.02,q.p.z),1.3,Color(.7,.85,.95,.6),.7); game.fx.burst(Vector3(q.p.x,.1,q.p.z),Color(.7,.85,.92),7,.05,2.6,.5,9); Snd.play("splash",q.p,-9,.2,26); var n: Node3D = q.n; var tw := create_tween(); tw.tween_method(func(k: float): if is_instance_valid(n): n.position.y = -.2+sin(k*PI)*.75; n.rotation.x = cos(k*PI)*1.1,0.0,1.0,.5)
+# ---------- одиночные голоса округи ----------
+var ot := 6.0
+func _voices(d: float) -> void:
+	ot -= d; if ot > 0: return
+	var me: Player = game.me; var bio: int = game.world.biome(me.position.x,me.position.z); var n: float = game.night(); ot = randf_range(6,18)
+	if game.hush_on: return
+	var L := []
+	if bio == 7: L = ["drip","drip","drip","drip","creak"]; ot = randf_range(.8,4)
+	elif n > .5: L = {1:["owl","twig","howl"],2:["owl","owl","twig","creak","howl"],3:["gurgle","twig"],5:["howl"]}.get(bio,[])
+	elif game.env.wet < .5: L = {1:["raven","flutter"],2:["woodpecker","raven","twig","woodpecker","creak"],3:["gurgle","raven"],4:["creak","raven"],5:["raven"],0:["gulls"]}.get(bio,[])
+	if bio in [0,1] and n < .5 and game.world.h(me.position.x,me.position.z+22) < -.8: L = ["gulls","gulls","splash"]
+	if L.size(): var s: String = L.pick_random(); var a := randf()*TAU; Snd.play(s,me.position+Vector3(cos(a),.2,sin(a))*randf_range(12,26),-6 if s != "howl" else -10,.12,70)
+# ---------- тень в небе и песня в море ----------
+func _wonders(d: float) -> void:
+	var me: Player = game.me; skyt -= d; var bio: int = game.world.biome(me.position.x,me.position.z)
+	if skyt < 0:
+		skyt = randf_range(420,900)
+		if game.night() < .4 and bio in [1,2,3,4,5] and not game.boss: sky_shadow()
+	if game.S.flags.has("beac0") and game.S.flags.has("beac1") and game.S.flags.has("beac2") and wh == null and wt < 0 and bio == 0 and (not game.S.flags.has("whale") or randf() < d/900.0): whale()
+	if wh:
+		wt += d; var f := Vector3(sin(wyaw),0,cos(wyaw)); wh.position += f*d*2.2; wh.position.y = lerpf(-6.5,-.75,smoothstep(0,7,wt))*(1-smoothstep(21,29,wt))-9*smoothstep(21,29,wt)+sin(wt*.5)*.18; wh.rotation = Vector3(.10*sin(wt*.5)+.35*smoothstep(20,26,wt),wyaw,.04*sin(wt*.3))
+		if fmod(wt,6.0) < d and wt > 6 and wt < 20: var hp_ := wh.position+f*3.2+Vector3(0,2.0,0); game.fx.smoke(hp_,Color(.85,.93,1),2.2,16); game.fx.burst(hp_,Color(.8,.9,1),26,.05,6,1.0,7); Snd.play("splash",hp_,2,.1,70); game.cam_shake(me.position,.15)
+		if wt > 30: wh.queue_free(); wh = null; wt = -1; if Net.is_host(): Net.all("flag",["whale",1]); game.S.flags["whale"] = 1
+		if wt > 13 and not get_meta("wg",false): set_meta("wg",true); if not game.S.flags.has("whale"): me.add("t_ring",1); me.hp = me.max_hp(); me.fx["rested"] = 1200.0; Net.ask("ev",["note","m4"]); game.ui.banner("ОНА ВЕРНУЛАСЬ","Кто-то всё-таки зажёг огни")
+func sky_shadow() -> void:
+	var me: Player = game.me; var b := Lib.inst("bird","low"); add_child(b); b.scale = Vector3(17,14,17); b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; var a := randf()*TAU; var u := Vector3(cos(a),0,sin(a)); var o := me.position-u*46+Vector3(0,19,0); Snd.play("roar4",o,-9,.05,140); game.cam_shake(me.position,.08)
+	var tw := create_tween(); tw.tween_method(func(k: float): b.position = o+u*92*k; b.rotation = Vector3(0,atan2(u.x,u.z),sin(k*7)*.12); b.scale.x = 17*(.78+.22*cos(k*19)),0.0,1.0,7.5); tw.tween_callback(b.queue_free)
+	for f in flocks: f.c = me.position
+	for id in game.mobs: var m = game.mobs[id]; if m.def.ai == "flee": m.panic = 5.0
+func whale() -> void:
+	var me: Player = game.me; wyaw = me.yaw; var s := Vector3(cos(wyaw),0,-sin(wyaw))
+	for k in [1,-1]:
+		var p = me.position+s*k*8.5-Vector3(sin(wyaw),0,cos(wyaw))*20
+		if game.world.h(p.x,p.z) < -3 and game.world.h(p.x+sin(wyaw)*40,p.z+cos(wyaw)*40) < -3: wh = Lib.inst("whale","low"); add_child(wh); wh.position = Vector3(p.x,-7,p.z); wt = 0; set_meta("wg",false); Snd.play("whale",null,4,0); Snd.music("",3); return
+
+# ---------- удочка ----------
+func cast_rod() -> void:
+	var me: Player = game.me
+	if fst == 2: fst = 3; ftm = 0; me._act("cast",.9); Snd.play("splash",fpos,-2); return
+	if fst > 0: reel(false); return
+	var v: Vector3 = game.aim-me.position; v.y = 0; v = v.limit_length(9.5); fpos = me.position+v; me.yaw = atan2(v.x,v.z)
+	if game.world.h(fpos.x,fpos.z) > -.45: game.ui.toast("Нужна вода поглубже."); return
+	fpos.y = 0; fst = 1; ftm = randf_range(3.5,11)*(.7 if game.weather in ["rain","fog"] else 1.0)*(1-.01*me.skill("gather")); me._act("throw",.7); Snd.play("swing",me.position,-6); get_tree().create_timer(.45).timeout.connect(func(): if fst == 1: Snd.play("splash",fpos,-10,.2); game.fx.ring(fpos,.9,Color(.8,.9,1,.6),.5))
+	if bob == null: bob = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = .07; s.height = .16; bob.mesh = s; var k := StandardMaterial3D.new(); k.albedo_color = Color("d8493a"); bob.material_override = k; add_child(bob); line = MeshInstance3D.new(); var im := ImmediateMesh.new(); line.mesh = im; var lm := StandardMaterial3D.new(); lm.shading_mode = 0; lm.albedo_color = Color(.92,.9,.82,.8); lm.transparency = 1; line.material_override = lm; add_child(line)
+func reel(ok: bool) -> void:
+	fst = 0; if bob: bob.visible = false; line.visible = false
+	if not ok: return
+	var me: Player = game.me; var r := randf(); var h: float = -game.world.h(fpos.x,fpos.z); var id := "i_fish"
+	if r < .035+.012*minf(h,4): id = "i_pearl"
+	elif r < .13: id = ["i_kelp","i_bone","i_chain" if h > 2 else "i_kelp"].pick_random()
+	elif game.night() > .5 and r < .55 or game.world.biome(me.position.x,me.position.z) == 7: id = "i_fish_glow"
+	elif h > 2.2 and r < .6: id = "i_fish_red"
+	me.add(id,1); me.xp("gather",3); me.hurt_item(me.eq("r"),2); Snd.play("pickup"); game.fx.burst(fpos,Color(.8,.9,1),12,.05,3.4,.6,9)
+func _rod(d: float) -> void:
+	if fst == 0: return
+	var me: Player = game.me; var t := Time.get_ticks_msec()*.001
+	if me.eqv[0] != "w_rod" or me.vel.length() > .8 and me.boat == 0 or me.dead_t > 0 or me.position.distance_to(fpos) > 17: reel(false); return
+	ftm -= d; bob.visible = true; line.visible = true; bob.position = fpos+Vector3(0,.03+sin(t*2)*.02,0)
+	if fst == 1 and ftm < 0: fst = 2; ftm = 1.15; Snd.play("splash",fpos,-2,.1); Snd.play("think",null,-6); game.fx.ring(fpos,1.2,Color("ffe2a0"),.4); game.fx.num(fpos+Vector3(0,.6,0),"!",Color("ffe2a0"),1.3)
+	elif fst == 1 and ftm < 1.4 and fmod(ftm,.5) < d: game.fx.ring(fpos,.5,Color(.8,.9,1,.5),.35)
+	elif fst == 2:
+		bob.position.y = -.12+sin(t*30)*.05
+		if ftm < 0: game.ui.toast("Сорвалась."); reel(false); return
+	elif fst == 3: ftm += d*2; bob.position = fpos.lerp(me.position,ftm*.55); if ftm > .9: reel(true); return
+	var im: ImmediateMesh = line.mesh; im.clear_surfaces(); im.surface_begin(Mesh.PRIMITIVE_LINE_STRIP); var a: Vector3 = me.hand["hand.R"].global_position+Vector3(sin(me.yaw)*1.0,1.0,cos(me.yaw)*1.0)
+	for i in 11: var k := i/10.0; im.surface_add_vertex(a.lerp(bob.position,k)-Vector3(0,sin(k*PI)*.45,0))
+	im.surface_end()
+
+# ---------- охота на глазах у игрока ----------
+func _hunts(d: float) -> void:
+	if not Net.is_host(): return
+	huntt -= d; if huntt > 0: return
+	huntt = randf_range(150,330); if game.boss or game.hush_on or game.mobs.size() > 34: return
+	for pid in game.players:
+		var p: Vector3 = game.players[pid].position; var bio: int = game.world.biome(p.x,p.z); if not bio in [1,2,5]: continue
+		var a := randf()*TAU; var o := p+Vector3(cos(a),0,sin(a))*30; if game.gy(o.x,o.z) < .6 or game._bnear(o,20).size() > 2 or game.world.slope(o.x,o.z) > .7: huntt = 12; return
+		var pr = game.spawn("deer",o); var u: Vector3 = (p-o).normalized().rotated(Vector3.UP,.75); pr.panic = 12.0; pr.goal = o+u*60; pr.home = pr.goal; pr.yaw = atan2(u.x,u.z)
+		for i in randi_range(2,3): var w = game.spawn("wolf" if bio != 5 else "wolf2",o-u*(7+i*2.4)+Vector3(u.z,0,-u.x)*(i-1)*2.6); w.prey = pr; w.st = "hunt"; w.stt = 16.0; w.home = pr.goal; w.yaw = pr.yaw; if i == 0: Net.all("snd",["howl",w.position.x,w.position.z,-4,80])
+		return
+func _process(d: float) -> void:
+	if game == null or game.me == null: return
+	_npc_tick(d); _corpses(d); _flock(d); _small(d); _voices(d); _wonders(d); _rod(d); _hunts(d)

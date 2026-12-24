@@ -1,384 +1,318 @@
-import sys;sys.path.insert(0,__file__.rsplit('/',1)[0])
-from mk import *
-S=lambda t,p=0:math.sin(2*math.pi*(t+p))
-def add(*ps):
-    r={}
-    for p in ps:
-        for k,v in p.items():
-            a=np.zeros(6);b=np.zeros(6);a[:len(r.get(k,()))]=r.get(k,());b[:len(v)]=v;r[k]=tuple(a+b)
-    return r
-# ---------- гуманоид ----------
-def hum_bones(h=1.8,w=1.,arm=1.,leg=1.,hunch=0.):
-    k=h/1.8;hip=.92*k*leg;sh=hip+.50*k;y=-hunch
-    B={'root':(None,(0,0,0),(0,0,.2)),'hips':('root',(0,0,hip),(0,0,hip+.14*k)),'spine':('hips',(0,0,hip+.14*k),(0,y*.4,hip+.32*k)),'chest':('spine',(0,y*.4,hip+.32*k),(0,y,sh+.06*k)),'head':('chest',(0,y*1.15,sh+.1*k),(0,y*1.3,sh+.42*k))}
-    for s,x in(('L',1),('R',-1)):
-        ax=.21*w*k*x
-        B['armU.'+s]=('chest',(ax,y,sh),(ax+.05*k*x,y,sh-.30*k*arm));B['armL.'+s]=('armU.'+s,(ax+.05*k*x,y,sh-.30*k*arm),(ax+.07*k*x,y-.02,sh-.58*k*arm));B['hand.'+s]=('armL.'+s,(ax+.07*k*x,y-.02,sh-.58*k*arm),(ax+.075*k*x,y-.03,sh-.70*k*arm))
-        lx=.105*w*k*x
-        B['legU.'+s]=('hips',(lx,0,hip),(lx*1.1,-.01,hip*.53));B['legL.'+s]=('legU.'+s,(lx*1.1,-.01,hip*.53),(lx*1.1,.02,.08*k));B['foot.'+s]=('legL.'+s,(lx*1.1,.02,.08*k),(lx*1.1,-.17*k,.03))
-    return B
-def hum_body(B,h,c,w=1.,bulk=1.):
-    k=h/1.8*bulk;P=[];g=lambda n:(np.array(B[n][1]),np.array(B[n][2]))
-    a,b=g('hips');P.append(ell((.165*w*k,.125*k,.14*k),c['pants'],bone='hips').tr(a+[0,0,.02]))
-    a,b=g('spine');P.append(ell((.16*w*k,.12*k,.18*k),c['top'],bone='spine').tr((a+b)/2))
-    a,b=g('chest');P.append(ell((.205*w*k,.145*k,.2*k),c['top'],bone='chest').tr((a+b)/2+[0,0,.02]))
-    a,b=g('head');P.append(limb(a-[0,0,.08*k],a+[0,0,.05],.065*k,.06*k,c['skin'],bone='head'));P.append(ell((.115*k,.13*k,.15*k),c['skin'],bone='head').tr((a+b)/2+[0,-.015*k,.02*k]))
-    for s in'LR':
-        a,b=g('armU.'+s);P.append(limb(a,b,.075*k,.055*k,c['top'],bone='armU.'+s))
-        a,b=g('armL.'+s);P.append(limb(a,b,.056*k,.042*k,c.get('sleeve',c['skin']),bone='armL.'+s))
-        a,b=g('hand.'+s);P.append(ell((.036*k,.055*k,.075*k),c.get('glove',c['skin']),bone='hand.'+s).tr((a+b)/2))
-        a,b=g('legU.'+s);P.append(limb(a,b,.092*k,.066*k,c['pants'],bone='legU.'+s))
-        a,b=g('legL.'+s);P.append(limb(a,b,.068*k,.05*k,c.get('boots',c['pants']),bone='legL.'+s))
-        a,b=g('foot.'+s);P.append(ell((.055*k,.125*k,.055*k),c.get('boots',c['pants']),bone='foot.'+s).tr((a+b)/2+[0,.0,0.02]))
-    return P
-def hum_anims(R,style='man',kh=1.):
-    z=style=='zombie';br=style=='brute'
-    base={'armU.L':(0,-6,0),'armU.R':(0,6,0),'armL.L':(-14,0,0),'armL.R':(-14,0,0)}
-    if z: base={'spine':(12,0,0),'chest':(12,0,4),'head':(-8,0,12),'armU.L':(-24,-6,0),'armU.R':(-38,8,0),'armL.L':(-34,0,0),'armL.R':(-22,0,0),'legU.L':(-6,0,0),'legL.L':(10,0,0)}
-    if br: base={'spine':(8,0,0),'chest':(8,0,0),'head':(-12,0,0),'armU.L':(-8,-14,0),'armU.R':(-8,14,0),'armL.L':(-24,0,0),'armL.R':(-24,0,0)}
-    R.anim('idle',2.6,lambda t:add(base,{'chest':(1.6*S(t),0,0),'head':(-1.2*S(t,.1),0,3*S(t,.3)*(3 if z else 1)),'hips':(0,0,0,0,0,-.008*kh*(1+S(t))),'armU.L':(1.5*S(t,.2),0,0),'armU.R':(1.5*S(t,.25),0,0)}))
-    def gait(amp,knee,armk,bob,lean,tw):
-        def f(t):
-            p=dict(base) if (z or br) else {}
-            q={'hips':(0,0,tw*S(t),0,0,bob*kh*(abs(math.cos(2*math.pi*t))-.8)),'spine':(lean*.6,0,0),'chest':(lean*.5,0,-tw*1.7*S(t)),'head':(-lean*.8,0,tw*.8*S(t))}
-            for s,ph in(('L',0),('R',.5)):
-                a=S(t,ph);q['legU.'+s]=(-amp*a-lean*.35,0,0);q['legL.'+s]=(knee*max(0,S(t,ph+.22+.0))+6,0,0);q['foot.'+s]=(-10*S(t,ph+.1),0,0)
-                sg=-6 if s=='L' else 6;q['armU.'+s]=(amp*armk*a,sg,0);q['armL.'+s]=(-16-armk*lean*3.5-armk*12*max(0,-a),0,0)
-            if z or br:
-                for s in'LR': q['armU.'+s]=tuple(np.array(q['armU.'+s])*(.35 if z else .7));q['armL.'+s]=(0,0,0)
-            return add(p,q)
-        return f
-    if z: R.anim('walk',1.5,gait(17,22,.5,.02,2,5));R.anim('run',.8,gait(32,50,.6,.05,14,8))
-    elif br: R.anim('walk',1.35,gait(22,28,.8,.04,3,8));R.anim('run',.85,gait(36,52,1.,.08,12,10))
-    else: R.anim('walk',1.,gait(26,38,.8,.03,3,5));R.anim('run',.64,gait(44,78,.95,.06,13,8));R.anim('sneak',1.2,lambda t:add(gait(20,30,.4,.02,22,4)(t),{'hips':(0,0,0,0,0,-.13*kh),'legU.L':(-28,0,0),'legU.R':(-28,0,0),'legL.L':(48,0,0),'legL.R':(48,0,0),'foot.L':(-18,0,0),'foot.R':(-18,0,0)}))
-    def K(name,L,ks): R.anim(name,L,lambda t:lerpk(t,[(a,add(base,p)) for a,p in ks]))
-    st={'legU.L':(-24,0,0),'legL.L':(22,0,0),'legU.R':(16,0,0),'legL.R':(12,0,0)}
-    K('attack1',.62,[(0,{}),(.3,{'chest':(-4,0,-38),'spine':(0,0,-16),'head':(0,0,42),'armU.R':(-62,58,0),'armL.R':(-62,0,0),'armU.L':(-30,-20,0),'legU.R':(12,0,0)}),(.48,{**st,'chest':(14,0,42),'spine':(8,0,18),'head':(-8,0,-46),'armU.R':(-82,-10,40),'armL.R':(-8,0,0),'armU.L':(24,-20,0)}),(.62,{**st,'chest':(16,0,56),'spine':(8,0,22),'head':(-8,0,-54),'armU.R':(-58,-34,58),'armL.R':(-18,0,0),'armU.L':(28,-20,0)}),(1,{})])
-    K('attack2',.62,[(0,{}),(.3,{'chest':(4,0,46),'spine':(0,0,14),'head':(0,0,-46),'armU.R':(-66,-40,50),'armL.R':(-70,0,0)}),(.5,{**st,'chest':(12,0,-26),'spine':(6,0,-12),'head':(-6,0,30),'armU.R':(-78,34,-14),'armL.R':(-6,0,0),'armU.L':(-20,-30,0)}),(.66,{**st,'chest':(12,0,-40),'spine':(6,0,-16),'head':(-6,0,40),'armU.R':(-54,58,-20),'armL.R':(-12,0,0)}),(1,{})])
-    K('chop',.8,[(0,{}),(.38,{'chest':(-20,0,-14),'spine':(-10,0,0),'head':(14,0,8),'armU.R':(-172,14,0),'armL.R':(-52,0,0),'armU.L':(-140,-10,0),'armL.L':(-60,0,0)}),(.54,{**st,'chest':(34,0,8),'spine':(22,0,0),'head':(-20,0,0),'armU.R':(-58,-6,0),'armL.R':(-10,0,0),'armU.L':(-60,10,0),'armL.L':(-14,0,0),'hips':(0,0,0,0,0,-.08*kh)}),(.7,{**st,'chest':(32,0,8),'spine':(20,0,0),'head':(-20,0,0),'armU.R':(-46,-6,0),'armL.R':(-14,0,0),'armU.L':(-48,10,0),'armL.L':(-18,0,0),'hips':(0,0,0,0,0,-.08*kh)}),(1,{})])
-    K('stab',.6,[(0,{}),(.34,{'chest':(0,0,-34),'spine':(0,0,-14),'head':(0,0,40),'armU.R':(28,18,0),'armL.R':(-104,0,0),'armU.L':(-50,0,0)}),(.52,{**st,'chest':(12,0,34),'spine':(8,0,12),'head':(-8,0,-38),'armU.R':(-88,-8,0),'armL.R':(-4,0,0),'armU.L':(20,-16,0)}),(.68,{**st,'chest':(12,0,34),'spine':(8,0,12),'head':(-8,0,-38),'armU.R':(-86,-8,0),'armL.R':(-6,0,0)}),(1,{})])
-    K('hurt',.36,[(0,{}),(.3,{'chest':(-18,0,14),'spine':(-10,0,0),'head':(-16,0,-12),'armU.L':(-30,-28,0),'armU.R':(-24,26,0),'hips':(0,0,0,0,.05,-.04*kh)}),(1,{})])
-    K('death',1.1,[(0,{}),(.3,{'chest':(-14,0,18),'head':(-18,0,0),'legU.L':(-30,0,0),'legL.L':(60,0,0),'legU.R':(-10,0,0),'legL.R':(50,0,0),'hips':(-10,0,0,0,.05,-.28*kh)}),(.68,{'hips':(-84,0,8,0,.1,-.80*kh),'chest':(-6,0,8),'head':(6,0,20),'armU.L':(-20,-64,0),'armU.R':(-10,58,0),'legU.L':(-16,-8,0),'legL.L':(30,0,0),'legU.R':(4,8,0)}),(1,{'hips':(-88,0,8,0,.1,-.82*kh),'chest':(-3,0,8),'head':(2,0,26),'armU.L':(-10,-72,0),'armU.R':(-4,66,0),'legU.L':(-10,-8,0),'legL.L':(18,0,0),'legU.R':(4,8,0)})])
-    if style=='man':
-        K('block',.3,[(0,{}),(1,{'chest':(8,0,-22),'head':(0,0,22),'armU.L':(-78,24,0),'armL.L':(-76,0,24),'armU.R':(-20,20,0),'armL.R':(-60,0,0),'legU.L':(-22,0,0),'legL.L':(28,0,0),'hips':(0,0,0,0,0,-.05*kh)})])
-        K('bow',.7,[(0,{}),(.35,{'chest':(0,0,-60),'head':(0,0,60),'armU.L':(-86,0,56),'armL.L':(-4,0,0),'armU.R':(-80,20,60),'armL.R':(-60,0,0)}),(1,{'chest':(-2,0,-66),'head':(0,0,64),'armU.L':(-88,0,62),'armL.L':(-2,0,0),'armU.R':(-86,60,30),'armL.R':(-128,0,0)})])
-        R.anim('roll',.55,lambda t:{'hips':(360*t if t<1 else 360,0,0,0,0,-.45*kh*math.sin(math.pi*min(1,t*1.05))),'spine':(48*math.sin(math.pi*t),0,0),'chest':(40*math.sin(math.pi*t),0,0),'head':(40*math.sin(math.pi*t),0,0),'legU.L':(-112*math.sin(math.pi*t),0,0),'legU.R':(-104*math.sin(math.pi*t),0,0),'legL.L':(118*math.sin(math.pi*t),0,0),'legL.R':(112*math.sin(math.pi*t),0,0),'armU.L':(-80*math.sin(math.pi*t),0,0),'armU.R':(-80*math.sin(math.pi*t),0,0),'armL.L':(-80*math.sin(math.pi*t),0,0),'armL.R':(-80*math.sin(math.pi*t),0,0)},keys=[i/14 for i in range(15)])
-        crouch={'hips':(6,0,0,0,.02,-.42*kh),'spine':(22,0,0),'chest':(18,0,0),'head':(-14,0,0),'legU.L':(-98,0,0),'legL.L':(108,0,0),'foot.L':(-14,0,0),'legU.R':(-22,0,0),'legL.R':(112,0,0),'foot.R':(36,0,0)}
-        R.anim('gather',.8,lambda t:lerpk(t,[(0,base),(.4,add(crouch,{'armU.L':(-54,10,0),'armU.R':(-66,-8,0),'armL.L':(-24,0,0),'armL.R':(-20,0,0)})),(.65,add(crouch,{'armU.L':(-62,10,0),'armU.R':(-54,-8,0),'armL.L':(-14,0,0),'armL.R':(-34,0,0)})),(1,base)]))
-        sit={'hips':(-6,0,0,0,.05,-.80*kh),'spine':(12,0,0),'chest':(10,0,0),'legU.L':(-104,-14,0),'legU.R':(-98,14,0),'legL.L':(66,0,0),'legL.R':(58,0,0),'armU.L':(-50,10,0),'armU.R':(-50,-10,0),'armL.L':(-30,0,0),'armL.R':(-30,0,0)}
-        R.anim('sit',3.,lambda t:add(sit,{'chest':(1.5*S(t),0,0),'head':(-6+2*S(t,.2),0,4*S(t))}))
-        K('eat',.9,[(0,{}),(.3,{'armU.R':(-58,-14,0),'armL.R':(-112,0,0),'head':(10,0,0)}),(.5,{'armU.R':(-52,-14,0),'armL.R':(-104,0,0),'head':(4,0,0)}),(.7,{'armU.R':(-58,-14,0),'armL.R':(-112,0,0),'head':(10,0,0)}),(1,{})])
-        K('jump',.5,[(0,{}),(.3,{'legU.L':(-52,0,0),'legL.L':(70,0,0),'legU.R':(-18,0,0),'legL.R':(56,0,0),'armU.L':(-40,-30,0),'armU.R':(-40,30,0)}),(1,{'legU.L':(-30,0,0),'legL.L':(36,0,0)})])
-    else:
-        K('slam',1.3,[(0,{}),(.42,{'chest':(-26,0,0),'spine':(-14,0,0),'head':(20,0,0),'armU.R':(-172,10,0),'armU.L':(-172,-10,0),'armL.R':(-30,0,0),'armL.L':(-30,0,0)}),(.54,{'chest':(42,0,0),'spine':(30,0,0),'head':(-34,0,0),'armU.R':(-66,0,0),'armU.L':(-66,0,0),'legU.L':(-34,0,0),'legL.L':(44,0,0),'legU.R':(-10,0,0),'legL.R':(40,0,0),'hips':(0,0,0,0,0,-.16*kh)}),(.74,{'chest':(40,0,0),'spine':(30,0,0),'head':(-34,0,0),'armU.R':(-62,0,0),'armU.L':(-62,0,0),'legU.L':(-34,0,0),'legL.L':(44,0,0),'legU.R':(-10,0,0),'legL.R':(40,0,0),'hips':(0,0,0,0,0,-.16*kh)}),(1,{})])
-        K('cast',1.2,[(0,{}),(.45,{'chest':(-16,0,0),'head':(-22,0,0),'armU.R':(-70,70,0),'armU.L':(-70,-70,0),'armL.R':(-40,0,0),'armL.L':(-40,0,0)}),(.62,{'chest':(16,0,0),'head':(4,0,0),'armU.R':(-92,-6,0),'armU.L':(-92,6,0),'armL.R':(-4,0,0),'armL.L':(-4,0,0)}),(.8,{'chest':(14,0,0),'armU.R':(-90,-6,0),'armU.L':(-90,6,0)}),(1,{})])
-def eyes(B,k,c,dx=.045,y=-.135,z=.03,r=.018,bone='head'):
-    a,b=np.array(B[bone][1]),np.array(B[bone][2]);m=(a+b)/2;return [ell(r*k,c,6,4,bone=bone,glow=True).tr(m+[x*dx*k,y*k,z*k]) for x in(-1,1)]
-def at(B,n,off=(0,0,0),t=.5):
-    a,b=np.array(B[n][1]),np.array(B[n][2]);return a+(b-a)*t+np.array(off)
-def player():
-    reset();B=hum_bones();R=Rig(B);c=dict(skin='#d9a787',top='#cfc8b4',pants='#5a4a3a',boots='#3d2c20',sleeve='#cfc8b4')
-    H=at(B,'head',(0,-.015,.02))
-    body=[fuse(hum_body(B,1.8,c),.026,.5,3)]
-    body+=[ell((.012,.012,.016),'#1c1a1a',6,4,bone='head').tr(H+[x*.045,-.122,.02]) for x in(-1,1)]
-    body+=[ell((.02,.03,.026),'#cf9a7b',6,4,bone='head').tr(H+[0,-.135,-.02])]
-    body+=[lathe([(.172,-.03),(.178,0),(.172,.03)],12,'#3d2c20',bone='hips').tr(at(B,'hips',(0,0,.03)),sc=(1,.78,1)),box((.05,.03,.05),'#b98a3a',.008,bone='hips').tr(at(B,'hips',(0,-.14,.03)))]
-    R.skin(body,'body')
-    # волосы и борода
-    hair=[ell((.125,.138,.12),'#5b3b22',10,7,bone='head').tr(H+[0,.022,.055]).noise(.02,9),ell((.085,.05,.09),'#5b3b22',8,6,bone='head').tr(H+[0,-.095,-.1]).noise(.015,12)]
-    R.skin(hair,'hair')
-    # туника-накидка (красится в цвет игрока)
-    tun=[lathe([(.25,-.36),(.215,-.2),(.185,-.02),(.19,.06)],12,'#ffffff',cap=False,bone='hips',jit=.03).tr(at(B,'hips'),sc=(1,.8,1)),lathe([(.205,-.02),(.225,.1),(.232,.2),(.17,.3),(.09,.345)],12,'#ffffff',cap=False,bone='chest',jit=.03).tr(at(B,'spine',(0,0,-.02)),sc=(1,.76,1))]
-    R.skin(tun,'tunic')
-    def pauld(col,r,edge):
-        o=[]
-        for s,x in(('L',1),('R',-1)): o+=[ell((r,r*.95,r*.72),col,9,5,bone='armU.'+s).tr(at(B,'armU.'+s,(x*.015,0,.01),0)),limb(at(B,'armL.'+s,t=.15),at(B,'armL.'+s,t=.85),.066,.056,col,bone='armL.'+s),limb(at(B,'legL.'+s,t=.12),at(B,'legL.'+s,t=.8),.082,.066,col,bone='legL.'+s)]
-        return o
-    # 1 — шкуры
-    fur=[lathe([(.2,-.05),(.255,.06),(.25,.12),(.15,.16)],11,'#7b5a3c',cap=False,bone='chest').tr(at(B,'chest',(0,0,.03),.6),sc=(1,.85,1)).noise(.03,11),lathe([(.215,-.15),(.205,.0),(.2,.18)],11,'#6d4a2f',cap=False,bone='spine').tr(at(B,'spine'),sc=(1,.78,1))]+pauld('#6d4a2f',.1,'#')
-    fur+=[lathe([(.158,-.1),(.165,.0),(.13,.1),(.05,.15)],10,'#7b5a3c',cap=False,bone='head').tr(H+[0,.03,.04]).noise(.02,10)]
-    R.skin(fur,'armor1')
-    br=[lathe([(.19,-.16),(.225,.02),(.24,.16),(.19,.25),(.11,.29)],12,'#a9743a',cap=False,bone='chest').tr(at(B,'spine',(0,0,.04)),sc=(1,.8,1)),lathe([(.24,-.24),(.2,-.02)],12,'#5d3d28',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.82,1))]+pauld('#b5803f',.115,'')
-    br+=[lathe([(.15,-.03),(.152,.05),(.115,.13),(.03,.18)],10,'#b5803f',cap=False,bone='head').tr(H+[0,.01,.02]),box((.03,.02,.13),'#8a5b2a',.005,bone='head').tr(H+[0,-.15,.01])]
-    br+=[cone(.03,.16,'#d8cfb8',6,bone='head').tr(H+[x*.14,.01,.08],(0,x*50,0)) for x in(-1,1)]
-    R.skin(br,'armor2')
-    ir=[lathe([(.2,-.16),(.235,.02),(.252,.16),(.2,.26),(.12,.3)],12,'#6f7881',cap=False,bone='chest').tr(at(B,'spine',(0,0,.04)),sc=(1,.82,1)),lathe([(.27,-.34),(.225,-.16),(.205,-.02)],12,'#4c545c',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.84,1)),lathe([(.25,-.02),(.265,.05),(.17,.1)],11,'#3b342c',cap=False,bone='chest').tr(at(B,'chest',(0,.02,.05),.6),sc=(1,.88,1)).noise(.03,12)]+pauld('#7f8993',.125,'')
-    ir+=[lathe([(.155,-.1),(.16,.04),(.12,.14),(.02,.2)],10,'#7f8993',cap=False,bone='head').tr(H+[0,.015,.02]),box((.2,.03,.03),'#4c545c',.006,bone='head').tr(H+[0,-.145,.035])]
-    R.skin(ir,'armor3')
-    su=[lathe([(.2,-.18),(.235,.02),(.25,.17),(.2,.26),(.13,.3)],12,'#c9ced1',cap=False,bone='chest').tr(at(B,'spine',(0,0,.04)),sc=(1,.84,1)),lathe([(.25,-.26),(.215,-.02)],12,'#3a4a52',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.84,1)),box((.24,.13,.32),'#3a4a52',.03,bone='chest').tr(at(B,'chest',(0,.2,-.02))),box((.05,.02,.2),'#7ff5e6',.005,bone='chest',glow=True).tr(at(B,'chest',(0,.27,-.02)))]+pauld('#3a4a52',.12,'')
-    su+=[ell((.165,.17,.18),'#c9ced1',11,8,bone='head').tr(H+[0,.01,.03]),ell((.12,.06,.075),'#7ff5e6',9,6,bone='head',glow=True).tr(H+[0,-.135,.02])]
-    R.skin(su,'armor4')
-    hum_anims(R,'man');export('player',True)
-def husk():  # Тихий
-    reset();B=hum_bones(1.85,.86,1.15,1.,.06);R=Rig(B);c=dict(skin='#b9bdb9',top='#8d918c',pants='#6b6e6b',sleeve='#a9ada9')
-    P=[fuse(hum_body(B,1.85,c,.86,.86),.028,.45,3)];H=at(B,'head')
-    P+=[ell((.055,.03,.085),'#0c0c10',9,6,bone='head').tr(H+[0,-.115,-.035])]
-    P+=[lathe([(.22,-.42),(.17,-.15),(.16,.02)],9,'#77796f',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.8,1)).noise(.05,7)]
-    P+=[tube([at(B,'chest',(x*.12,-.1,.12)),at(B,'chest',(x*.05,-.17,-.02)),at(B,'spine',(x*.02,-.17,-.12))],[.012,.012,.01],'#5b5d55',5,bone='chest') for x in(-1,1)]
-    R.skin(P,'body');hum_anims(R,'zombie');export('husk',True)
-def wood():  # лесной страж
-    reset();B=hum_bones(2.15,1.15,1.2,.95,.08);R=Rig(B);c=dict(skin='#5d4a35',top='#4d3d2b',pants='#463726')
-    P=[fuse(hum_body(B,2.15,c,1.15,1.0),.04,.4,2).noise(.035,6)];H=at(B,'head')
-    for i in range(9):
-        a=i/9*6.28;P.append(tube([H+[.06*math.cos(a),.05*math.sin(a),.1],H+[.17*math.cos(a),.15*math.sin(a),.28],H+[.22*math.cos(a+.4),.2*math.sin(a+.4),.45+.1*(i%3)]],[.03,.02,.005],'#4a3a28',5,bone='head'))
-    P+=[leaves(at(B,'chest',(0,.1,.14)),(.3,.2,.13),60,.12,'#33501f','#6f8f35',3)]
-    P[-1].bone='chest'
-    P+=[leaves(at(B,'armU.'+s,(0,0,0),0),(.13,.13,.1),26,.1,'#33501f','#7a9a3b',4+i) for i,s in enumerate('LR')]
-    P[-1].bone='armU.R';P[-2].bone='armU.L'
-    for s in'LR':
-        for j in(-1,0,1):P.append(tube([at(B,'hand.'+s,(j*.03,0,0),.6),at(B,'hand.'+s,(j*.05,-.03,-.12),1)],[.018,.004],'#3d2f20',5,bone='hand.'+s))
-    P+=eyes(B,1.2,'#ffb347',.05,-.14,.02,.022);R.skin(P,'body');hum_anims(R,'brute',1.2);export('wood',True)
-def drowned():
-    reset();B=hum_bones(1.8,1.05,1.1,.95,.1);R=Rig(B);c=dict(skin='#5f7d6c',top='#4c6458',pants='#3e4a3c',sleeve='#5f7d6c')
-    P=[fuse(hum_body(B,1.8,c,1.05,1.05),.032,.45,3).noise(.012,8)];H=at(B,'head')
-    P+=[tube([H+[.09*math.cos(a),.07*math.sin(a)+.03,.1],H+[.15*math.cos(a),.14*math.sin(a)+.03,-.05],H+[.15*math.cos(a),.15*math.sin(a)+.03,-.32]],[.025,.02,.006],'#2f3f28',5,bone='head') for a in np.linspace(-.3,3.4,8)]
-    P+=[lathe([(.25,-.4),(.2,-.1),(.18,.04)],9,'#3b4230',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.8,1)).noise(.05,6)]
-    P+=eyes(B,1,'#b6ff7a');R.skin(P,'body');hum_anims(R,'zombie');export('drowned',True)
-def hazmat():
-    reset();B=hum_bones(1.85,1.1);R=Rig(B);c=dict(skin='#c28a2c',top='#c9922f',pants='#b5822a',boots='#2a2a2c',glove='#2a2a2c',sleeve='#c9922f')
-    P=[fuse(hum_body(B,1.85,c,1.1,1.12),.032,.45,3)];H=at(B,'head')
-    P+=[ell((.155,.16,.18),'#c9922f',11,8,bone='head').tr(H+[0,.01,.02]),ell((.11,.06,.085),'#15181c',10,6,bone='head').tr(H+[0,-.125,.03]),box((.28,.16,.4),'#3f4448',.03,bone='chest').tr(at(B,'chest',(0,.21,-.02))),cyl(.05,.4,8,'#6d7478',bone='chest').tr(at(B,'chest',(.09,.32,-.2))),cyl(.05,.4,8,'#6d7478',bone='chest').tr(at(B,'chest',(-.09,.32,-.2))),ell((.035,.05,.035),'#6d7478',8,5,bone='head').tr(H+[0,-.17,-.09])]
-    # из шлема растут кристаллы
-    P+=[cone(.035,.28+.1*i,'#6ff0e0',5,bone='head',glow=True,smooth=False).tr(H+[.05*i-.04,.04,.12],(10-20*i,25*i-20,0)) for i in range(3)]
-    P+=[cone(.03,.2,'#6ff0e0',5,bone='armU.L',glow=True,smooth=False).tr(at(B,'armU.L',(0,0,0),0),(0,30,0))]
-    R.skin(P,'body');hum_anims(R,'zombie');export('hazmat',True)
-def brute(name,fur,skin,eye,h=2.7,horn=True):
-    reset();B=hum_bones(h,1.45,1.25,.82,.22);R=Rig(B);c=dict(skin=skin,top=fur,pants=fur,sleeve=fur);k=h/1.8
-    P=[fuse(hum_body(B,h,c,1.4,1.15),.055,.4,2).noise(.05,5)];H=at(B,'head')
-    for i in range(46):
-        a=rng.uniform(0,6.28);z=rng.uniform(-.25,.22)*k;p=at(B,'chest',(math.cos(a)*.27*k,math.sin(a)*.19*k,z));d=np.array([math.cos(a),math.sin(a),-.9])*.13*k;P.append(tube([p,p+d*.6+[0,0,.02],p+d],[.045*k,.03*k,.004],fur,4,bone='chest'))
-    if horn:P+=[tube([H+[x*.1*k,0,.07*k],H+[x*.24*k,-.02,.1*k],H+[x*.3*k,-.12*k,.26*k]],[.045*k,.035*k,.006],'#d9d2c0',6,bone='head') for x in(-1,1)]
-    P+=[box((.13*k,.05*k,.05*k),skin,.01,bone='head').tr(H+[0,-.15*k,-.06*k])]+[cone(.014*k,.06*k,'#eee6d0',5,bone='head').tr(H+[x*.045*k,-.17*k,-.05*k]) for x in(-1,1)]
-    P+=eyes(B,k*1.1,eye,.05,-.125,.03,.02);R.skin(P,'body');hum_anims(R,'brute',h/1.8);export(name,True)
-def echo():
-    reset();B=hum_bones(1.8);R=Rig(B);c=dict(skin='#15171f',top='#0e1018',pants='#0b0c12')
-    P=[fuse(hum_body(B,1.8,c),.028,.45,3)];H=at(B,'head')
-    P+=[lathe([(.25,-.36),(.2,-.1),(.185,.05)],10,'#12141d',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.8,1)),lathe([(.16,-.1),(.165,0),(.13,.1),(.04,.16)],10,'#12141d',cap=False,bone='head').tr(H+[0,.025,.03])]
-    for i in range(7):
-        p=[(0,-.14,.05),(.08,-.13,-.02),(-.07,-.13,.08),(.16,0,.1),(-.17,0,.02),(.03,-.13,-.1),(-.1,.12,.05)][i];P.append(box((.012,.012,.13),'#9fd8ff',0,bone='chest',glow=True).tr(at(B,'chest',p),(0,rng.uniform(-60,60),0)))
-    P+=eyes(B,1,'#cfeaff');R.skin(P,'body');hum_anims(R,'man');export('echo',True)
-# ---------- четвероногие ----------
-def quad(name,L=1.1,H=.62,leg=.05,body=(.17,.2),head=(.1,.17,.11),neck=.25,neckup=.25,c1='#7a5a3e',c2='#a98a66',eye='#1a1512',extra=None,glow=False,tail=.35,vox=.03,rat=.45,nz=.0,spread=1.):
-    reset();bz=H;hy=-L*.5;ry=L*.5;w=body[0]*.62*spread
-    B={'root':(None,(0,0,0),(0,0,.2)),'body':('root',(0,ry*.6,bz),(0,0,bz)),'chest':('body',(0,0,bz),(0,hy*.8,bz+.02)),'neck':('chest',(0,hy*.85,bz+.06),(0,hy-neck*.75,bz+neckup)),'head':('neck',(0,hy-neck*.75,bz+neckup),(0,hy-neck*.75-head[1]*1.7,bz+neckup-.05)),'tail':('body',(0,ry*.95,bz+.05),(0,ry*.95+tail,bz-.05))}
-    for n,x,y,p in(('fL',1,hy*.75,'chest'),('fR',-1,hy*.75,'chest'),('bL',1,ry*.8,'body'),('bR',-1,ry*.8,'body')):
-        B[n+'U']=(p,(x*w,y,bz-.02),(x*w*1.05,y+(.03 if n[0]=='f' else -.05)*H*2,bz*.5));B[n+'L']=(n+'U',B[n+'U'][2],(x*w*1.05,y,.03))
-    R=Rig(B);g=lambda n,t=.5,o=(0,0,0):np.array(B[n][1])*(1-t)+np.array(B[n][2])*t+np.array(o)
-    P=[ell((body[0],L*.3,body[1]*.95),c1,14,9,bone='body').tr((0,ry*.45,bz)),ell((body[0]*1.08,L*.32,body[1]*1.1),c1,14,9,bone='chest').tr((0,hy*.45,bz+.01)),limb(g('neck',0),g('neck',1),body[0]*.68,head[0]*.85,c1,bone='neck'),ell(head,c1,11,8,bone='head').tr(g('head',.35)),ell((head[0]*.55,head[1]*.62,head[2]*.55),c2,9,7,bone='head').tr(g('head',.95,(0,0,-head[2]*.25))),limb(g('tail',0),g('tail',1),leg*.8,leg*.3,c1,bone='tail')]
-    for p in P[:2]: p.grad(c2,bz-body[1]*.3,bz-body[1]*1.1)
-    for n in('fL','fR','bL','bR'):
-        P+=[limb(g(n+'U',0),g(n+'U',1),leg*(1.9 if n[0]=='b' else 1.6),leg*1.05,c1,bone=n+'U'),limb(g(n+'L',0),g(n+'L',.97),leg,leg*.75,c2 if not extra or 'sock' not in extra else extra['sock'],bone=n+'L'),ell((leg*1.05,leg*1.4,leg*.7),'#2a221c',8,5,bone=n+'L').tr(g(n+'L',1,(0,-leg*.4,leg*.3)))]
-    M=[fuse(P,vox,rat,3)]
-    if nz:M[0].noise(nz,7)
-    M+=[ell(head[0]*.16,eye,6,4,bone='head',glow=glow).tr(g('head',.45,(x*head[0]*.78,-.01,head[2]*.38))) for x in(-1,1)]
-    M+=[ell((head[0]*.28,head[0]*.2,head[0]*.2),'#1a1512',7,5,bone='head').tr(g('head',1.0,(0,-head[1]*.6,-head[2]*.1)))]
-    if extra and 'fn' in extra:M+=extra['fn'](B,g)
-    R.skin(M,'body');quad_anims(R,H,L);export(name,True)
-def quad_anims(R,H,L):
-    legs=('fL','fR','bL','bR')
-    R.anim('idle',2.8,lambda t:{'chest':(1.2*S(t),0,0),'neck':(3*S(t,.1),0,5*S(t,.4)),'head':(2*S(t,.3),0,3*S(t,.6)),'tail':(0,0,14*S(2*t))})
-    R.anim('graze',3.2,lambda t:{'neck':(52+3*S(2*t),0,3*S(t)),'head':(14+6*S(3*t),0,0),'tail':(0,0,16*S(2*t))})
-    def g(ph,amp,kn,bob,pitch):
-        def f(t):
-            q={'body':(pitch*S(t),0,0,0,0,bob*H*S(2*t if bob<.08 else t)),'neck':(-pitch*S(t,.1),0,0),'head':(-pitch*.5*S(t),0,0),'tail':(-10,0,8*S(t))}
-            for n,p in zip(legs,ph):q[n+'U']=(-amp*S(t,p),0,0);q[n+'L']=(kn*max(0,S(t,p+.25))*(1 if n[0]=='f' else -1)*(-1 if n[0]=='f' else -1),0,0)
-            return q
-        return f
-    R.anim('walk',1.,g((0,.5,.75,.25),24,34,.03,1));R.anim('run',.5,g((0,.1,.5,.6),46,56,.12,7))
-    def K(n,L_,ks):R.anim(n,L_,lambda t:lerpk(t,ks))
-    K('attack1',.7,[(0,{}),(.35,{'body':(-6,0,0,0,.14*L,-.08*H),'neck':(-24,0,0),'head':(-10,0,0),'fLU':(20,0,0),'fRU':(20,0,0)}),(.52,{'body':(4,0,0,0,-.3*L,.05*H),'neck':(26,0,0),'head':(14,0,0),'fLU':(-34,0,0),'fRU':(-26,0,0),'bLU':(26,0,0),'bRU':(26,0,0)}),(.7,{'body':(4,0,0,0,-.24*L,0),'neck':(20,0,10),'head':(10,0,14)}),(1,{})])
-    K('slam',1.3,[(0,{}),(.42,{'body':(-34,0,0,0,.05,.22*H),'neck':(-14,0,0),'fLU':(-60,0,0),'fRU':(-50,0,0),'fLL':(70,0,0),'fRL':(70,0,0),'bLU':(30,0,0),'bRU':(30,0,0)}),(.55,{'body':(8,0,0,0,-.1,-.1*H),'neck':(24,0,0),'fLU':(-14,0,0),'fRU':(-14,0,0)}),(.72,{'body':(8,0,0,0,-.1,-.1*H),'neck':(22,0,0)}),(1,{})])
-    K('cast',1.2,[(0,{}),(.45,{'neck':(-40,0,0),'head':(-26,0,0),'body':(-6,0,0)}),(.8,{'neck':(-36,0,6),'head':(-30,0,-6),'body':(-6,0,0)}),(1,{})])
-    K('hurt',.36,[(0,{}),(.3,{'body':(0,0,8,0,.08,-.04),'neck':(-16,0,14),'head':(0,0,12)}),(1,{})])
-    K('death',1.,[(0,{}),(.35,{'body':(0,18,0,0,0,-.2*H),'neck':(-20,0,0),'fLU':(-30,0,0),'bRU':(-20,0,0)}),(.8,{'body':(0,86,0,0,0,-.72*H),'neck':(16,0,10),'fLU':(-20,0,0),'fRU':(-6,0,0),'bLU':(16,0,0)}),(1,{'body':(0,88,0,0,0,-.72*H),'neck':(22,0,10),'fLU':(-14,0,0),'bLU':(10,0,0)})])
-def antlers(sc=1.,c='#d6c7a4',bells=False,glow=False):
-    def f(B,g):
-        o=[];H=g('head',.15)
-        for x in(-1,1):
-            m=[H+np.array(q)*sc for q in([x*.05,0,.08],[x*.16,.08,.24],[x*.3,.1,.44],[x*.3,.02,.68])];o.append(tube(m,[.03*sc,.024*sc,.018*sc,.005],c,6,bone='head'))
-            for (a,d) in((1,(x*.02,-.18,.12)),(2,(x*.16,-.04,.14)),(2,(x*.05,.16,.12))):
-                o.append(tube([m[a],m[a]+np.array(d)*sc*.6+[0,0,.02],m[a]+np.array(d)*sc],[.019*sc,.014*sc,.004],c,5,bone='head'))
-                if bells:
-                    e=m[a]+np.array(d)*sc*.9;o+=[lathe([(.0,0),(.03*sc,-.01*sc),(.045*sc,-.07*sc),(.065*sc,-.11*sc)],8,'#b5803f',cap=False,bone='head').tr(e-[0,0,.03*sc])]
-        return o
-    return f
-def ears(c,s=1.,z=.1,up=.12):
-    return lambda B,g:[cone(.035*s,up*s,c,5,bone='head').tr(g('head',.05,(x*.06*s,0,z*s*.7)),(12,x*18,0)) for x in(-1,1)]
-def boar_x(B,g):
-    o=[cone(.018,.11,'#eee3c8',5,bone='head').tr(g('head',1,(x*.05,-.03,-.03)),(-28,x*24,0)) for x in(-1,1)]+ears('#4a3527',1,.12,.1)(B,g)
-    for i in range(11):
-        y=-.42+i*.075;o.append(cone(.028,.15-.006*abs(i-4),'#2e2018',4,bone='chest' if y<0 else 'body').tr((rng.uniform(-.02,.02),y,.70),(-28,0,0)))
+from rig import *
+def H_(B,k=1.):return at(B,'head',(0,-.015*k,.02*k))
+def ring(n,f):return [f(i/n*6.2832,i) for i in range(n)]
+def flat(L):
+    o=[]
+    for x in L:o+=x if isinstance(x,list) else [x]
     return o
-def bear_x(B,g): return [ell((.045,.025,.045),'#3a281b',7,5,bone='head').tr(g('head',.05,(x*.11,0,.12))) for x in(-1,1)]
-def crystals(c,n=14,s=1.,zz=.2):
-    def f(B,g):
+def torso(B,prof,c,bone='chest',sc=(1,.72,1),o=(0,0,0),seg=16,mat=None,nz=0,cap=False,base='spine'):
+    p=lathe(prof,seg,c,cap=cap,bone=bone,mat=mat).tr(at(B,base,o,0),sc=sc);return p.noise(nz,9) if nz else p
+def scales(cy,rx,ry,z0,z1,rows,n,w,h,c,bone,mat='metal',taper=lambda z:1.,skip=None,tilt=10):
+    """чешуя/ламелляр: ряды пластин вокруг тела"""
+    o=[]
+    for r in range(rows):
+        z=z0+(z1-z0)*r/max(1,rows-1)
+        for i in range(n):
+            a=(i+.5*(r%2))/n*6.2832;t=taper(z)
+            if skip and skip(a,z):continue
+            p=Part([(-w/2,0,h/2),(w/2,0,h/2),(w/2,0,-h*.25),(0,-.004,-h/2),(-w/2,0,-h*.25),(0,-.012,h*.1)],[(0,5,1),(1,5,2),(2,5,3),(3,5,4),(4,5,0)],c,bone=bone,mat=mat,smooth=False,jit=.14).tr((0,0,0),(-tilt,0,0)).tr((rx*t*math.sin(a),cy-ry*t*math.cos(a),z),(0,0,D(a)));o.append(p)
+    return o
+def strap(pts,c='#3b2a1e',w=.018,bone='chest',mat='leather'):return tube(pts,[w]*len(pts),c,5,bone=bone,mat=mat)
+def rivets(pts,bone,c='#b98a3a',r=.009):return [ell(r,c,6,4,bone=bone,mat='metal').tr(p) for p in pts]
+def cloth_skin(R,parts,name,body,lift=0.):
+    """одежда берёт веса с тела, поэтому гнётся вместе с ним"""
+    t=cKDTree(body.v)
+    for p in parts:
+        if hasattr(p,'w') or p.bone=='rigid':continue
+        if getattr(p,'soft',False):
+            d,i=t.query(p.v,k=4);w=1/(d+.02)**2;w/=w.sum(1)[:,None];p.w=[]
+            for a,b in zip(i,w):
+                q={}
+                for j,x in zip(a,b):
+                    for bn,y in body.w[j].items():
+                        if bn[:3] in('arm','han','fin','cla'):bn='chest'
+                        q[bn]=q.get(bn,0)+x*y
+                p.w.append(q)
+    return R.skin(parts,name)
+def soft(p):p.soft=True;return p
+def fin(name,R):
+    export(name,True);P=os.path.join(OUT,'..','data','anims.json');J=json.load(open(P)) if os.path.exists(P) else {};J[name]={k[1]:round(v,3) for k,v in SPEED.items()};SPEED.clear();json.dump(J,open(P,'w'),sort_keys=True)
+def limbguard(B,s,u,l0,l1,r0,r1,c,mat,seg=11,flare=0):return lathe([(r0*1.0,0),(r0,.02),((r0+r1)/2*1.02,.5),(r1,.96),(r1*(1.12+flare),1)],seg,c,cap=False,bone=u,mat=mat).tr(sc=(1,1,1)) if 0 else limb(at(B,u,t=l0),at(B,u,t=l1),r0,r1,c,seg,bone=u,mat=mat)
+def cutf(p,pred):
+    p.f=[f for f in p.f if not pred(p.v[list(f)].mean(0))];return p
+def player():
+    reset();B=hbones();R=Rig(B);c=dict(skin='#cf9b7c',top='#d6cfba',pants='#5b4c3d',boots='#4a3526',sleeve='#d6cfba')
+    body=fuse(hbody(B,1.8,c,1.0,1.0),.0135,.34,2);H=H_(B)
+    ex=face_eyes(B,1.)+[ell((.022,.012,.007),'#a8695a',8,5,bone='jaw',mat='skin').tr(H+[0,-.105,-.052])]
+    # пояс, сумка, ремешки, обмотки
+    ex+=[torso(B,[(.168,-.03),(.176,-.012),(.176,.014),(.168,.03)],'#4a3323','hips',(1,.76,1),(0,.004,-.05),20,'leather'),box((.05,.022,.052),'#b98a3a',.008,bone='hips').tr(at(B,'hips',(0,-.136,-.012),.6)),ell((.05,.036,.055),'#6d4a2f',9,7,bone='hips').tr(at(B,'hips',(.145,-.02,-.075),.6)),ell((.036,.03,.042),'#7b5a3c',9,7,bone='hips').tr(at(B,'hips',(-.13,.065,-.07),.6))]
+    for s,x in(('L',1),('R',-1)):
+        ex+=[limb(at(B,'legL.'+s,t=.18+.13*i),at(B,'legL.'+s,t=.24+.13*i),.0665-.0052*i,.063-.0052*i,['#6b5744','#5f4c3b'][i%2],10,bone='legL.'+s,mat='cloth') for i in range(4)];ex+=[limb(at(B,'armL.'+s,t=.62+.12*i),at(B,'armL.'+s,t=.68+.12*i),.043-.003*i,.041-.003*i,'#6d4a2f',9,bone='armL.'+s,mat='leather') for i in range(3)]
+        ex+=[torso(B,[(.057,-.012),(.064,.0),(.057,.012)],'#3d2c20','foot.'+s,(1,1,1),(0,0,0),10,'leather',base='foot.'+s)]
+    ob=R.skin([body]+ex,'body')
+    q=np.random.default_rng(4)
+    # волосы прядями и борода
+    hp=[];hn=[];hf=[]
+    for i in range(330):
+        a=q.uniform(0,6.28);e=q.uniform(-.25,1.45);d=np.array([math.cos(a)*math.cos(e),math.sin(a)*math.cos(e),math.sin(e)])
+        if d[1]<-.42 and d[2]<.62:continue
+        hp.append(H+[0,.02,.048]+d*[.1,.12,.122]);hn.append(d);hf.append([d[0]*.2,.5+.3*d[1],-.8-.3*max(0,-d[2])])
+    hair=[ell((.1,.12,.12),'#4a2f1c',14,10,bone='head',mat='fur').tr(H+[0,.024,.05]),tufts(hp,hn,hf,.07,.02,'#4a2f1c','#6e4a2b','head',q,jit=.14,curl=.12)]
+    bp=[];bn=[];bf=[]
+    for i in range(120):
+        a=q.uniform(-1.25,1.25);z=q.uniform(-.115,-.045);d=np.array([math.sin(a),-math.cos(a),-.35]);
+        if abs(a)<.33 and z>-.066:continue
+        bp.append(H+[.072*math.sin(a),-.02-.082*math.cos(a),z]);bn.append(d);bf.append([.1*d[0],-.25,-1])
+    hair+=[tufts(bp,bn,bf,.06,.015,'#4a2f1c','#83582f','jaw',q,jit=.2,curl=.2)]+[tube([H+[x*.014,-.098,.047],H+[x*.036,-.1,.055],H+[x*.057,-.082,.047]],[.007,.008,.004],'#4a2f1c',5,bone='head',mat='fur') for x in(-1,1)]
+    R.skin(hair,'hair')
+    # туника со складками, цвет игрока
+    def folds(p,n,a,z0,z1):
+        for i,v in enumerate(p.v):
+            t=np.clip((z0-v[2])/(z0-z1),0,1);an=math.atan2(v[1],v[0]);p.v[i,:2]*=1+a*t*math.sin(an*n)+a*.4*t*math.sin(an*n*2.3+1)
+        return p
+    zz=at(B,'hips',t=0)[2];sk=folds(lathe([(.216,-.335),(.21,-.33),(.2,-.22),(.192,-.1),(.176,-.01),(.17,.05)],40,'#ffffff',cap=False,bone='hips',jit=.03,mat='cloth').tr((0,.004,zz),sc=(1,.8,1)),9,.055,zz,zz-.33);ch=lathe([(.168,-.02),(.19,.09),(.21,.2),(.212,.27),(.17,.335),(.1,.36),(.082,.375)],28,'#ffffff',cap=False,bone='chest',jit=.03,mat='cloth').tr(at(B,'spine',(0,0,-.03),0),sc=(1,.76,1))
+    tr=[lathe([(.218,-.338),(.2195,-.315)],40,'#c9a24e',cap=False,bone='hips',mat='cloth').tr((0,.004,zz),sc=(1,.8,1))];folds(tr[0],9,.055,zz,zz-.33);tr+=[strap([at(B,'chest',(-.135,-.085,.11)),at(B,'chest',(-.03,-.155,.0)),at(B,'spine',(.09,-.135,-.03)),at(B,'hips',(.15,-.05,.03),.9)],'#4a3323',.014)]
+    for s,x in(('L',1),('R',-1)):tr.append(lathe([(.078,0),(.075,.06),(.088,.1)],12,'#ffffff',cap=False,bone='armU.'+s,mat='cloth',jit=.03).tr(at(B,'armU.'+s,(0,0,-.085),0)))
+    cloth_skin(R,[soft(sk),soft(ch),soft(tr[0])]+[t for t in tr[1:]],'tunic',body)
+    zs=at(B,'spine',t=0)[2];zc=at(B,'chest',t=1)[2]
+    def each(f):return flat([f(s,x) for s,x in(('L',1),('R',-1))])
+    # ---- шлемы ----
+    hc=H+np.array([0,.012,.03])
+    fc=lathe([(.128,-.11),(.137,-.03),(.13,.06),(.09,.125),(.02,.15)],14,'#6b4a30',cap=False,bone='head',mat='leather').tr(hc,sc=(1,1.08,1));cutf(fc,lambda v:v[1]<hc[1]-.05 and v[2]<hc[2]+.045);qp=np.random.default_rng(9);A=[(qp.uniform(-2.2,2.2),qp.uniform(-.1,.1)) for _ in range(150)]
+    h1=[fc,tufts([hc+[.136*math.sin(a),.146*math.cos(a),z-.02] for a,z in A],[[math.sin(a),math.cos(a),.2] for a,z in A],[[.2*math.sin(a),.3*math.cos(a),-1] for a,z in A],.07,.02,'#7a5a3c','#b08a5c','head',qp),tufts([hc+[.12*math.sin(a),-.125*math.cos(a),.045+.01*math.sin(5*a)] for a in np.linspace(-1.3,1.3,34)],[[math.sin(a),-math.cos(a),.3] for a in np.linspace(-1.3,1.3,34)],[[.3*math.sin(a),-.2,.9] for a in np.linspace(-1.3,1.3,34)],.05,.018,'#8c6a46','#c49d6c','head',qp)]+[cone(.02,.07,'#7a5a3c',5,bone='head',mat='fur').tr(hc+[x*.09,.02,.11],(8,x*24,0)) for x in(-1,1)]
+    dome=lambda c,r=.132:[lathe([(r,-.02),(r*1.01,.03),(r*.9,.085),(r*.62,.127),(r*.3,.147),(.0,.153)],18,c,cap=False,bone='head',mat='metal').tr(hc,sc=(1,1.12,1)),lathe([(r*1.02,-.032),(r*1.07,-.018),(r*1.07,.006),(r*1.02,.018)],18,c,cap=False,bone='head',mat='metal').tr(hc,sc=(1,1.12,1))]
+    band=lambda c,ax:tube([hc+np.array([(0,-.15+.0,.0),(0,-.128,.075),(0,-.06,.142),(0,.04,.153),(0,.12,.09),(0,.15,.0)][i] if ax else [(-.138,0,0),(-.115,0,.08),(-.05,0,.142),(.05,0,.142),(.115,0,.08),(.138,0,0)][i]) for i in range(6)],[.014]*6,c,5,bone='head',mat='metal')
+    h2=dome('#b0823a')+[band('#8a5b2a',1),band('#8a5b2a',0),box((.026,.012,.12),'#8a5b2a',.005,bone='head',mat='metal').tr(hc+[0,-.15,-.055])]+flat([[Part([(x*.128,-.07,-.02),(x*.128,.05,-.02),(x*.112,.03,-.13),(x*.08,-.075,-.145),(x*.092,-.1,-.05)],[(0,1,2,3,4)],'#b0823a',bone='head',mat='metal',smooth=False).tr(hc),tube([hc+[x*.13,.0,.04],hc+[x*.2,-.01,.06],hc+[x*.235,-.03,.13],hc+[x*.225,-.05,.2]],[.026,.024,.015,.003],'#e0d6bd',8,bone='head',mat='bone'),lathe([(.03,0),(.034,.012),(.028,.024)],9,'#8a5b2a',bone='head',mat='metal').tr(hc+[x*.12,0,.035],(0,x*72,0))] for x in(-1,1)])+rivets([hc+[.143*math.sin(a),-.158*math.cos(a),-.006] for a in np.linspace(0,6.1,15)],'head','#d8ab5c')
+    h3=dome('#79838c',.134)+[band('#565f67',1),band('#565f67',0)]+flat([[tube([hc+[x*.012,-.152,-.012],hc+[x*.05,-.156,-.002],hc+[x*.082,-.135,-.022],hc+[x*.075,-.143,-.058],hc+[x*.035,-.158,-.062],hc+[x*.012,-.16,-.038]],[.0085]*6,'#565f67',5,bone='head',mat='metal')] for x in(-1,1)])+[box((.024,.012,.1),'#565f67',.004,bone='head',mat='metal').tr(hc+[0,-.16,-.052])]+scales(hc[1],.135,.15,hc[2]-.16,hc[2]-.045,5,26,.036,.034,'#69737b','head',taper=lambda z:1.,skip=lambda a,z:abs((a+3.1416)%6.2832-3.1416)<.62,tilt=2)+rivets([hc+[.145*math.sin(a),-.16*math.cos(a),-.006] for a in np.linspace(0,6.1,15)],'head','#a2acb5')
+    h4=[ell((.15,.165,.172),'#d2d7d9',20,14,bone='head',mat='plain').tr(H+[0,.012,.02]),ell((.118,.07,.082),'#12181c',16,10,bone='head',mat='ice').tr(H+[0,-.118,.018]),lathe([(.112,-.012),(.122,0),(.112,.012)],20,'#3a4a52',cap=False,bone='head',mat='metal').tr(H+[0,-.112,.018],(90,0,0),(1,1,.72)),lathe([(.12,-.04),(.142,-.02),(.142,.02),(.128,.03)],18,'#3a4a52',cap=False,bone='chest',mat='metal').tr(at(B,'neck',t=.5)),box((.05,.03,.02),'#7ff5e6',.004,bone='head',glow=True).tr(H+[0,-.13,.125])]+flat([[cyl(.042,.035,12,'#3a4a52',bone='head',mat='metal').tr(H+[x*.135,.01,.01],(0,x*90,0)),cyl(.024,.05,10,'#7ff5e6',bone='head',glow=True).tr(H+[x*.13,.01,.01],(0,x*90,0))] for x in(-1,1)])
+    h5=dome('#d3e0ee',.136)+[band('#b5803f',1),band('#b5803f',0)]+[Part([(x*.13,-.09,-.02),(x*.135,.05,-.02),(x*.118,.03,-.13),(x*.06,-.118,-.155),(x*.05,-.14,-.06)],[(0,1,2,3,4)],'#d3e0ee',bone='head',mat='metal',smooth=False).tr(hc) for x in(-1,1)]+flat([[Part([(x*.135,-.02,.02),(x*.15,.05,.03),(x*.2,.13,.2),(x*.175,.03,.13),(x*.19,.06,.26),(x*.155,-.01,.12)],[(0,1,3),(1,2,3),(3,2,4),(0,3,5),(5,3,4)],'#e8f2ff',bone='head',mat='metal',smooth=False).tr(hc),box((.006,.05,.012),'#8fdcff',0,bone='head',glow=True).tr(hc+[x*.14,-.03,.0])] for x in(-1,1)])+[bell(.075,'#b5803f',bone='head').tr(hc+[0,.0,.14])]
+    for i,h in enumerate((h1,h2,h3,h4,h5)):R.skin(h,'h%d'%(i+1))
+    # ---- тело ----
+    tz=lambda z:.9+.55*np.clip((z-zs)/(zc-zs),0,.75)-(1.4*max(0,(z-zs)/(zc-zs)-.78))
+    def paul(s,x,r,c,mat,n=3,edge=None):
         o=[]
         for i in range(n):
-            y=rng.uniform(-.5,.45);b='chest' if y<0 else 'body';o.append(cone(.04*s,rng.uniform(.15,.4)*s,c,5,bone=b,glow=True,smooth=False).tr(g(b,.5,(rng.uniform(-.1,.1)*s,y*.5,zz)),(rng.uniform(-35,35),rng.uniform(-35,35),0)))
+            t=i/n;p=lathe([(r*(1.02+.02*i),-.035),(r*(1.0+.02*i),.0),(r*.8,.045),(r*.42,.07),(0,.078)],14,c,cap=False,bone='armU.'+s if i else 'clav.'+s,mat=mat).tr((0,0,0),(0,x*(16+20*i),0)).tr(at(B,'armU.'+s,(x*(.0+.016*i),.0,.012-.045*i),0));o.append(p)
+            if edge:o.append(lathe([(r*1.04+.02*r*i,-.04),(r*1.09+.02*r*i,-.034),(r*1.03+.02*r*i,-.026)],14,edge,cap=False,bone='armU.'+s if i else 'clav.'+s,mat='metal').tr((0,0,0),(0,x*(16+20*i),0)).tr(at(B,'armU.'+s,(x*(.0+.016*i),.0,.012-.045*i),0)))
+        return o
+    brac=lambda s,x,c,mat,edge=None:[limb(at(B,'armL.'+s,t=.3),at(B,'armL.'+s,t=.93),.06,.044,c,12,bone='armL.'+s,mat=mat)]+([torso(B,[(.062,-.01),(.067,0),(.062,.01)],edge,'armL.'+s,(1,1,1),at(B,'armL.'+s,t=.3)-at(B,'armL.'+s,t=0),12,'metal',base='armL.'+s),torso(B,[(.045,-.008),(.05,0),(.045,.008)],edge,'armL.'+s,(1,1,1),at(B,'armL.'+s,t=.9)-at(B,'armL.'+s,t=0),12,'metal',base='armL.'+s)] if edge else [])
+    vest=soft(torso(B,[(.196,-.17),(.183,-.05),(.182,.06),(.212,.17),(.222,.25),(.19,.33),(.12,.37)],'#7b5a3c',seg=26,mat='leather',sc=(1,.78,1)));qv=np.random.default_rng(12)
+    ruff=[(qv.uniform(0,6.28),qv.uniform(-.03,.05)) for _ in range(210)];rp=[at(B,'chest',(.175*math.sin(a),-.135*math.cos(a)+.01,.07+z-.02*math.cos(a)),1.) for a,z in ruff]
+    fr=lambda c1,c2,L=.1:tufts(rp,[[math.sin(a),-math.cos(a),.7] for a,z in ruff],[[.8*math.sin(a),-.8*math.cos(a),-.55] for a,z in ruff],L,.026,c1,c2,'chest',np.random.default_rng(5))
+    hem=[(a,) for a in np.linspace(0,6.28,54)]
+    b1=[vest,fr('#8a6846','#c39a68'),tufts([at(B,'spine',(.2*math.sin(a),-.158*math.cos(a),-.165),0) for a, in hem],[[math.sin(a),-math.cos(a),0] for a, in hem],[[.15*math.sin(a),-.15*math.cos(a),-1] for a, in hem],.075,.024,'#7a5a3c','#b08a5c','hips',qv),strap([at(B,'chest',(.13,-.1,.12)),at(B,'chest',(.0,-.176,-.02)),at(B,'spine',(-.13,-.13,-.03))],'#3b2a1e',.013)]+[strap([at(B,'chest',(-.028,-.172,z)),at(B,'chest',(.028,-.172,z-.02))],'#d9c7a0',.005) for z in(-.02,-.06,-.1,.02)]+each(lambda s,x:brac(s,x,'#6d4a2f','leather')+[tufts([at(B,'armU.'+s,(x*.03+.07*math.cos(a),.07*math.sin(a),-.0),.05) for a in np.linspace(0,6.28,26)],[[math.cos(a),math.sin(a),.6] for a in np.linspace(0,6.28,26)],[[.4*math.cos(a),.4*math.sin(a),-1]for a in np.linspace(0,6.28,26)],.085,.026,'#8a6846','#c39a68','armU.'+s,qv)])
+    skirt=lambda c,n,mat='leather',L=.2,rr=.2,edge=None:flat([[Part([(-.034,0,0),(.034,0,0),(.04,-.018,-L*.6),(.036,-.02,-L),(-.036,-.02,-L),(-.04,-.018,-L*.6)],[(0,1,2,5),(5,2,3,4)],c,bone='hips',mat=mat,smooth=False,jit=.12).tr((0,0,0),(-6,0,0)).tr(at(B,'hips',(rr*math.sin(a),-rr*.8*math.cos(a)+.005,-.02),.3),(0,0,D(a)))]+([box((.066,.012,.014),edge,.003,bone='hips',mat='metal').tr((0,-.02-.1*L,-L+.008)).tr(at(B,'hips',(rr*math.sin(a),-rr*.8*math.cos(a)+.005,-.02),.3),(0,0,D(a)))] if edge else []) for a in np.linspace(0,6.28,n,endpoint=False)])
+    b2=[soft(torso(B,[(.196,-.17),(.19,-.05),(.188,.06),(.212,.17),(.22,.25),(.185,.33),(.115,.37)],'#5d3d28',seg=24,sc=(1,.78,1)))]+scales(0,.204,.16,zs-.13,zs+.31,9,21,.066,.074,'#b0823a','chest',taper=lambda z:.96+.16*np.clip((z-zs)/.3,0,1)-(.5*max(0,(z-zs-.24)/.1)*.4))+skirt('#5d3d28',14,edge='#c99a48')+each(lambda s,x:paul(s,x,.112,'#b0823a','metal',2,'#d8ab5c')+brac(s,x,'#b0823a','metal','#d8ab5c'))+[torso(B,[(.1,.35),(.13,.36),(.12,.385),(.095,.38)],'#c99a48',sc=(1,.85,1),seg=16,mat='metal')]
+    plate=lambda c,e:[soft(torso(B,[(.2,-.02),(.208,.05),(.228,.15),(.236,.23),(.205,.31),(.13,.362)],c,seg=26,sc=(1,.8,1),mat='metal')),torso(B,[(.203,-.035),(.213,-.022),(.213,.0),(.204,.01)],e,'spine',seg=26,sc=(1,.8,1),mat='metal'),tube([at(B,'chest',(0,-.19,.13)),at(B,'chest',(0,-.202,.02)),at(B,'spine',(0,-.178,-.02))],[.006,.011,.006],e,5,bone='chest',mat='metal')]
+    b3=plate('#79838c','#565f67')+scales(0,.21,.168,zs-.2,zs-.02,6,30,.044,.042,'#69737b','hips',tilt=3)+[fr('#4a4038','#8a7a66',.12)]+each(lambda s,x:paul(s,x,.12,'#79838c','metal',3,'#a2acb5')+brac(s,x,'#79838c','metal','#a2acb5')+[limb(at(B,'armU.'+s,t=.3),at(B,'armU.'+s,t=.98),.07,.058,'#59626a',11,bone='armU.'+s,mat='metal')])
+    b4=[soft(torso(B,[(.198,-.2),(.196,-.06),(.196,.06),(.22,.17),(.226,.25),(.19,.33),(.12,.375)],'#cdd2d4',seg=26,sc=(1,.82,1),mat='cloth')),box((.25,.14,.33),'#3a4a52',.035,bone='chest',mat='metal').tr(at(B,'chest',(0,.205,-.02))),box((.05,.018,.21),'#7ff5e6',.005,bone='chest',glow=True).tr(at(B,'chest',(0,.278,-.02))),box((.15,.05,.12),'#3a4a52',.018,bone='chest',mat='metal').tr(at(B,'chest',(0,-.172,.0))),box((.09,.012,.035),'#7ff5e6',.004,bone='chest',glow=True).tr(at(B,'chest',(0,-.199,.02)))]+[cyl(.045,.34,12,'#8f989c',bone='chest',mat='metal').tr(at(B,'chest',(x*.09,.29,-.2))) for x in(-1,1)]+[tube([at(B,'chest',(x*.06,-.19,-.03)),at(B,'chest',(x*.19,-.13,-.1)),at(B,'chest',(x*.2,.06,-.12)),at(B,'chest',(x*.11,.18,-.12))],[.015]*4,'#2a2d31',7,bone='chest',mat='leather') for x in(-1,1)]+each(lambda s,x:[limb(at(B,'armU.'+s,t=.0),at(B,'armU.'+s,t=1),.084,.064,'#cdd2d4',12,bone='armU.'+s,mat='cloth'),limb(at(B,'armL.'+s,t=.0),at(B,'armL.'+s,t=.8),.064,.05,'#cdd2d4',12,bone='armL.'+s,mat='cloth'),ell((.045,.055,.07),'#2a2d31',10,8,bone='hand.'+s,mat='leather').tr(at(B,'hand.'+s))]+paul(s,x,.1,'#3a4a52','metal',1)+[torso(B,[(.058,-.014),(.066,0),(.058,.014)],'#3a4a52','armL.'+s,(1,1,1),at(B,'armL.'+s,t=.8)-at(B,'armL.'+s,t=0),12,'metal',base='armL.'+s)])
+    b5=plate('#d3e0ee','#b5803f')+scales(0,.212,.17,zs-.19,zs-.02,5,22,.062,.064,'#c3d3e6','hips',tilt=4)+[fr('#cfd6da','#ffffff',.13),tufts([at(B,'chest',(.17*math.sin(a),.1+.05*math.cos(a),.08),1.) for a in np.linspace(-1.5,1.5,90)],[[math.sin(a)*.5,1,.3]for a in np.linspace(-1.5,1.5,90)],[[.3*math.sin(a),.5,-1] for a in np.linspace(-1.5,1.5,90)],.17,.034,'#cfd6da','#ffffff','chest',np.random.default_rng(6))]+[box((.01,.006,.06),'#8fdcff',0,bone='chest',glow=True).tr(at(B,'chest',(x*.05,-.19+abs(x)*.02,.03+.02*abs(x))),(0,x*28,0)) for x in(-1.5,-.5,.5,1.5)]+each(lambda s,x:paul(s,x,.13,'#d3e0ee','metal',3,'#b5803f')+brac(s,x,'#d3e0ee','metal','#b5803f')+[limb(at(B,'armU.'+s,t=.3),at(B,'armU.'+s,t=.98),.07,.058,'#8f9fb2',11,bone='armU.'+s,mat='metal'),bell(.05,'#b5803f',bone='clav.'+s).tr(at(B,'armU.'+s,(x*.02,-.1,.0),0))])
+    for i,b in enumerate((b1,b2,b3,b4,b5)):cloth_skin(R,b,'b%d'%(i+1),body)
+    # ---- ноги ----
+    def grv(s,x,c,mat,e=None,th=None,knee=True):
+        o=[limb(at(B,'legL.'+s,(0,-.004,0),.1),at(B,'legL.'+s,(0,-.004,0),.96),.078,.058,c,13,bone='legL.'+s,mat=mat)]
+        if knee:o+=[ell((.062,.05,.062),e or c,11,8,bone='legL.'+s,mat=mat).tr(at(B,'legL.'+s,(0,-.045,0),.0)),]
+        if e:o+=[torso(B,[(.08,-.01),(.086,0),(.08,.01)],e,'legL.'+s,(1,1,1),at(B,'legL.'+s,(0,-.004,0),.12)-at(B,'legL.'+s,t=0),13,'metal',base='legL.'+s),tube([at(B,'legL.'+s,(0,-.083,0),.14),at(B,'legL.'+s,(0,-.066,0),.9)],[.007,.006],e,5,bone='legL.'+s,mat='metal')]
+        o+=[limb(at(B,'foot.'+s,(0,.02,-.028),0),at(B,'foot.'+s,(0,.0,.02),1),.052,.049,c if mat=='metal' else '#4a3526',11,bone='foot.'+s,mat=mat),ell((.054,.07,.04),c if mat=='metal' else '#4a3526',11,7,bone='toe.'+s,mat=mat).tr(at(B,'toe.'+s,(0,.012,.016),.4))]
+        if th:o+=[limb(at(B,'legU.'+s,(0,-.004,0),.1),at(B,'legU.'+s,(0,-.004,0),.92),.104,.074,th[0],13,bone='legU.'+s,mat=th[1])]
+        return o
+    l1=each(lambda s,x:[limb(at(B,'legU.'+s,(0,0,0),.06),at(B,'legU.'+s,(0,0,0),.96),.1,.071,'#6d4a2f',12,bone='legU.'+s,mat='leather'),limb(at(B,'legL.'+s,t=.02),at(B,'legL.'+s,t=.95),.073,.056,'#7b5a3c',12,bone='legL.'+s,mat='leather'),tufts([at(B,'legL.'+s,(.075*math.cos(a),.075*math.sin(a),0),.12) for a in np.linspace(0,6.28,26)],[[math.cos(a),math.sin(a),.3]for a in np.linspace(0,6.28,26)],[[.3*math.cos(a),.3*math.sin(a),-1]for a in np.linspace(0,6.28,26)],.075,.024,'#8a6846','#c39a68','legL.'+s,qv)]+[strap([at(B,'legL.'+s,(.068*math.cos(a+t*.5),.068*math.sin(a+t*.5),0),.35+.4*t) for a in np.linspace(0,6.28,9)],'#3b2a1e',.007,'legL.'+s) for t in(0,.5,1)])
+    l2=each(lambda s,x:grv(s,x,'#b0823a','metal','#d8ab5c',('#5d3d28','leather')));l3=each(lambda s,x:grv(s,x,'#79838c','metal','#a2acb5',('#59626a','metal'))+scales(0,.102,.102,0,.0,1,1,.01,.01,'#69737b','legU.'+s)[:0]);l4=each(lambda s,x:grv(s,x,'#cdd2d4','cloth',None,('#cdd2d4','cloth'),False)+[ell((.066,.052,.07),'#3a4a52',11,8,bone='legL.'+s,mat='metal').tr(at(B,'legL.'+s,(0,-.045,0),.0)),torso(B,[(.066,-.016),(.074,0),(.066,.016)],'#3a4a52','legL.'+s,(1,1,1),at(B,'legL.'+s,t=.92)-at(B,'legL.'+s,t=0),12,'metal',base='legL.'+s),limb(at(B,'foot.'+s,(0,.02,-.028),0),at(B,'foot.'+s,(0,.0,.022),1),.058,.055,'#2a2d31',11,bone='foot.'+s,mat='leather'),ell((.06,.076,.045),'#2a2d31',11,7,bone='toe.'+s,mat='leather').tr(at(B,'toe.'+s,(0,.012,.018),.4))])
+    l5=each(lambda s,x:grv(s,x,'#d3e0ee','metal','#b5803f',('#8f9fb2','metal'))+[box((.008,.006,.1),'#8fdcff',0,bone='legL.'+s,glow=True).tr(at(B,'legL.'+s,(x*.04,-.074,0),.45))])+skirt('#c3d3e6',12,'metal',.17,.2,'#b5803f')
+    for i,l in enumerate((l1,l2,l3,l4,l5)):R.skin(l,'l%d'%(i+1))
+    # плащ-оберег
+    cp=Part(*(lambda n,m:([(math.sin((i/n-.5)*1.9)*(.17+.1*j/m),.085+.075*math.cos((i/n-.5)*1.9)+.06*(j/m)+.012*math.sin(i*2.1)*j/m,zc+.02-.86*j/m) for j in range(m+1) for i in range(n+1)],[(j*(n+1)+i,j*(n+1)+i+1,(j+1)*(n+1)+i+1,(j+1)*(n+1)+i) for j in range(m) for i in range(n)]))(16,12),'#5b5d63',mat='fur')
+    cp.w=[]
+    for v in cp.v:
+        t=np.clip((zc-v[2])/.86,0,1);q_={'chest':max(0,1-2.2*t),'spine':max(0,1-abs(t-.35)*3),'hips':max(.0,min(1,(t-.3)*2.2)*(1-.55*max(0,t-.5)*2))}
+        if t>.5:q_['legU.L' if v[0]>0 else 'legU.R']=(t-.5)*.8*min(1,abs(v[0])*9)
+        cp.w.append(q_)
+    qf=np.random.default_rng(8);a2=qf.uniform(-1.6,1.6,130);cape=[cp,tufts([at(B,'chest',(.18*math.sin(a),.03+.1*math.cos(a),.075),1.) for a in a2],[[math.sin(a),math.cos(a),.6]for a in a2],[[.7*math.sin(a),.7*math.cos(a),-.7]for a in a2],.12,.03,'#4d4f55','#9a9b9f','chest',qf)];R.skin(cape,'cape')
+    human_anims(R,B,'man');fin('player',R)
+def mob_h(name,h,w,arm,leg,hunch,bulk,c,m,style,extra,vox=.018,ratio=.32,nz=0,fingers=4,face=True,sm_=2):
+    reset();B=hbones(h,w,arm,leg,hunch);R=Rig(B);k=h/1.8;body=fuse(hbody(B,h,c,w,bulk,m,face,True,fingers),vox*k,ratio,sm_)
+    if nz:body.noise(nz,6)
+    P=[body]+extra(B,k,body);R.skin(P,'body');human_anims(R,B,style);fin(name,R)
+def rag(B,k,c,z0,L,n=26,mat='cloth',bone='hips',r=.17,seed=1,sy=.8):
+    q=np.random.default_rng(seed);o=[]
+    for i in range(n):
+        a=i/n*6.283+q.uniform(-.1,.1);l=L*q.uniform(.55,1.15)*k;w=.05*k*q.uniform(.7,1.3);d=np.array([math.sin(a),-math.cos(a)*sy,0]);t=np.array([math.cos(a),math.sin(a)*sy,0]);p=at(B,bone,(0,0,z0*k))+d*r*k;v=[p-t*w,p+t*w,p+t*w*1.1+d*.03*k-[0,0,l*.55],p-t*w*.9+d*.035*k-[0,0,l*.55],p+t*w*q.uniform(-.6,.6)+d*.05*k-[0,0,l]];P=Part(v,[(0,1,2,3),(3,2,4)],c,bone=bone,mat=mat,jit=.2);o.append(P)
+    return o
+def husk():
+    def x(B,k,body):
+        H=H_(B,k);o=[ell(np.array((.047,.03,.062))*k,'#07070a',12,9,bone='jaw',mat='plain').tr(at(B,'jaw',(0,-.018*k,-.0),.75))];o+=[ell(np.array((.021,.014,.018))*k,'#07070a',9,6,bone='head',mat='plain').tr(H+np.array([s*.037,-.1,.02])*k) for s in(-1,1)]
+        o+=rag(B,k,'#6b6d66',.0,.55,24)+rag(B,k,'#7b7d75',.1,.4,18,bone='chest',r=.18,seed=3)
+        o+=[tube([at(B,'chest',(s*.12,-.1,.1)),at(B,'chest',(s*.04,-.155,z)),at(B,'chest',(-s*.03,-.15,z-.04))],[.007,.008,.005],'#4f514a',5,bone='chest',mat='leather') for s in(-1,1) for z in(.02,-.07)]
+        q=np.random.default_rng(2);A=q.uniform(.4,5.9,70);o+=[tufts([H+np.array([.1*math.sin(a),-.115*math.cos(a)+.02,.06])*k for a in A],[[math.sin(a),-math.cos(a),.5]for a in A],[[.15*math.sin(a),-.1*math.cos(a),-1]for a in A],.24*k,.012*k,'#8f918c','#c9cbc6','head',q,jit=.15,curl=.1)];return o
+    mob_h('husk',1.86,.86,1.14,1.,.07,.84,dict(skin='#b4b8b3',top='#9a9e98',pants='#6f726c',sleeve='#aeb2ad',boots='#a3a7a2'),dict(top='skin',sleeve='skin',boots='skin'),'zombie',x)
+def branchy(H,k,n,c,bone='head',L=.45,seed=1,up=1.,r=.03,spread=.17):
+    q=np.random.default_rng(seed);o=[]
+    for i in range(n):
+        a=i/n*6.28+q.uniform(-.2,.2);d=np.array([math.cos(a),math.sin(a),0]);p=[H+d*.06*k+[0,0,.08*k],H+d*spread*k+[0,0,(.08+L*.42*up)*k],H+(d*(spread+.06)+np.array([-d[1],d[0],0])*q.uniform(-.09,.09))*k+[0,0,(.08+L*q.uniform(.75,1.2)*up)*k]];o.append(tube(p,[r*k,r*.62*k,.004],c,6,bone=bone,mat='bark'))
+        for j in range(2):b=p[1]+(p[2]-p[1])*q.uniform(.1,.7);e=b+np.array([q.uniform(-.12,.12),q.uniform(-.12,.12),q.uniform(.06,.16)])*k;o.append(tube([b,e],[r*.36*k,.003],c,4,bone=bone,mat='bark'))
+    return o
+def barkplates(body,n,c,seed=0,s=1.):
+    """щепа и наросты по поверхности"""
+    return furcover(body,lambda p:True,n,.13*s,.035*s,c,'#8a7050',lambda p:[0,0,-1],seed,mat='bark',curl=.16,seg=2,jit=.25)
+def wood():
+    def x(B,k,body):
+        H=H_(B,k);o=branchy(H,k,10,'#4a3a28',L=.36)+barkplates(body,420,'#3f3122',3,k)+eyes(B,k,'#ffb347',.034,-.112,.02,.016)
+        for b,of,r,n in(('chest',(0,.09,.16),(.27,.17,.12),130),('clav.L',(.08,0,.05),(.12,.12,.09),50),('clav.R',(-.08,0,.05),(.12,.12,.09),50),('hips',(0,.08,.02),(.16,.1,.08),40)):l=leaves(at(B,b,np.array(of)*k),np.array(r)*k,n,.085*k,'#2c4a1c','#86a63e',n);l.bone=b;o.append(l)
+        o+=[ell(np.array((.04,.03,.03))*k*q_,'#b5552f',9,6,bone=b,mat='skin').tr(at(B,b,np.array(p)*k)) for b,p,q_ in(('chest',(.13,-.1,.05),1),('chest',(.16,-.07,.0),.7),('armU.L',(.06,-.03,0),.8),('legU.R',(-.08,-.05,0),.9))]
+        for s,x_ in(('L',1),('R',-1)):
+            for j in(-1.5,-.5,.5,1.5):r0=at(B,'fing.'+s,(0,j*.02*k,0),0);o.append(tube([r0,r0+np.array([0,j*.01,-.08])*k,r0+np.array([-x_*.03,j*.012-.02,-.17])*k],[.014*k,.011*k,.003],'#3d2f20',5,bone='fing.'+s,mat='bark'))
+        return o
+    mob_h('wood',2.15,1.12,1.2,.95,.09,1.0,dict(skin='#5d4a35',top='#54442f',pants='#4a3a28',sleeve='#5d4a35',boots='#463726'),{a:'bark' for a in('skin','top','pants','sleeve','boots')},'brute',x,nz=.018,fingers=0)
+def drowned():
+    def x(B,k,body):
+        H=H_(B,k);q=np.random.default_rng(3);A=q.uniform(.5,5.8,90);o=[tufts([H+np.array([.1*math.sin(a),-.115*math.cos(a)+.02,q.uniform(.02,.11)])*k for a in A],[[math.sin(a),-math.cos(a),.4]for a in A],[[.12*math.sin(a),-.08*math.cos(a),-1]for a in A],.34*k,.02*k,'#1f2c1a','#4f6334','head',q,mat='leaf',jit=.2,curl=.12)]
+        o+=rag(B,k,'#3b4230',.0,.5,22,seed=5)+rag(B,k,'#4a5238',.1,.42,14,bone='chest',r=.19,seed=6)+eyes(B,k,'#b6ff7a',.036,-.113,.02,.013)
+        o+=furcover(body,lambda p:p[2]>.4,60,.12,.02,'#2f4022','#6f8a3a',lambda p:[0,-.1,-1],4,mat='leaf',curl=.2)
+        for i in range(26):a=q.uniform(0,6.28);o.append(ell(q.uniform(.012,.032)*k,['#8b8a72','#a39f88','#6f7a62'][i%3],7,5,bone='chest',mat='stone').tr(at(B,'chest',np.array([.17*math.sin(a),.12*math.cos(a)+.03,q.uniform(-.14,.14)])*k)))
+        o+=[tube([at(B,'chest',np.array([.17*math.cos(a),.13*math.sin(a),-.1+.05*math.sin(a*2)])*k) for a in np.linspace(0,6.28,17)],[.013*k]*17,'#6a4a38',6,bone='chest',mat='rusty')];return o
+    mob_h('drowned',1.8,1.06,1.08,.95,.1,1.06,dict(skin='#6d8a78',top='#5a7364',pants='#454f3f',sleeve='#66826f',boots='#5f7a6a'),dict(top='skin',sleeve='skin',boots='skin'),'zombie',x,nz=.007)
+def hazmat():
+    def x(B,k,body):
+        H=H_(B,k);o=[ell(np.array((.145,.155,.175))*k,'#c9922f',18,12,bone='head',mat='cloth').tr(H+[0,.01,.02]),ell(np.array((.108,.06,.085))*k,'#0e1216',14,9,bone='head',mat='ice').tr(H+[0,-.118*k,.025]),lathe([(.1,-.012),(.112,0),(.1,.012)],18,'#3f4448',cap=False,bone='head',mat='metal').tr(H+[0,-.112*k,.025],(90,0,0),(1,1,.78)),box((.28,.15,.4),'#4b5a44',.03,bone='chest',mat='metal').tr(at(B,'chest',(0,.2,-.02)))]
+        o+=[cyl(.052,.42,12,'#7d868b',bone='chest',mat='rusty').tr(at(B,'chest',(s*.085,.31,-.21))) for s in(-1,1)]+[cyl(.03,.05,10,'#3f4448',bone='head',mat='metal').tr(H+[s*.055,-.15,-.075],(90,0,s*20)) for s in(-1,1)]+[tube([H+[.055,-.19,-.08],at(B,'chest',(.13,-.16,.08)),at(B,'chest',(.19,.04,.02)),at(B,'chest',(.09,.24,.05))],[.018]*4,'#1c1e20',8,bone='chest',mat='leather')]
+        q=np.random.default_rng(4)
+        for i in range(9):o.append(cone(q.uniform(.02,.04),q.uniform(.12,.42),'#6ff0e0',5,bone='head',glow=i%2==0,smooth=False,mat='ice').tr(H+[q.uniform(-.09,.09),q.uniform(-.02,.09),.12],(q.uniform(-34,26),q.uniform(-34,34),0)))
+        for b,p in(('clav.L',(.1,.0,.05)),('armL.R',(-.03,.02,0)),('spine',(.13,-.05,0)),('legU.L',(.08,-.03,0))):
+            for i in range(3):o.append(cone(.02,q.uniform(.08,.22),'#6ff0e0',5,bone=b,glow=i==0,smooth=False,mat='ice').tr(at(B,b,p),(q.uniform(-60,60),(1 if p[0]>0 else -1)*q.uniform(20,80),0)))
+        o+=[torso(B,[(.18,-.02),(.188,0),(.18,.02)],'#2a2a2c','hips',(1,.8,1),(0,0,.06),18,'leather',base='hips')]+flat([[limb(at(B,'legL.'+s,t=.5),at(B,'legL.'+s,t=1),.066,.056,'#26282a',11,bone='legL.'+s,mat='leather')] for s in'LR']);return o
+    mob_h('hazmat',1.86,1.08,1.02,1.,.05,1.14,dict(skin='#c9922f',top='#cf9a38',pants='#bd8a30',boots='#26282a',glove='#26282a',sleeve='#cf9a38'),dict(skin='cloth'),'zombie',x,face=False)
+def brute(name,fur,skin,eye,h=2.7,horn=True,c2='#ffffff'):
+    def x(B,k,body):
+        H=H_(B,k);o=furcover(body,lambda p:p[2]>.5*k and not(p[1]<H[1]-.05*k and p[2]>H[2]-.12*k and abs(p[0])<.09*k) and not(abs(p[0])>.33*k and p[2]<.62*k),1900,.13*k,.03*k,fur,c2,lambda p:[np.sign(p[0])*.15,.05,-1],5,curl=.35)
+        if horn:o+=flat([[tube([H+np.array(q)*k for q in((s*.08,.0,.07),(s*.17,.02,.11),(s*.24,-.03,.17),(s*.25,-.1,.27),(s*.21,-.14,.34))],[.044*k,.04*k,.03*k,.017*k,.003],'#d9d2c0',10,bone='head',mat='bone')] for s in(-1,1)])
+        o+=[tube([at(B,'jaw',np.array((s*.04,-.01,.0))*k,.8),at(B,'jaw',np.array((s*.052,-.035,.055))*k,.8)],[.012*k,.002],'#eee6d0',6,bone='jaw',mat='bone') for s in(-1,1)]+eyes(B,k,eye,.036,-.114,.02,.014)
+        for s in'LR':
+            for j in range(4):r0=at(B,'fing.'+s,(0,(j-1.5)*.021*k,-.055*k),0);o.append(cone(.011*k,.05*k,'#3a3a40',5,bone='fing.'+s,mat='bone').tr(r0,(190,0,0)))
+        o+=rag(B,k,'#4a3a30' if horn else '#23252f',.0,.4,18,mat='leather',r=.21,seed=2);return o
+    mob_h(name,h,1.42,1.22,.82,.21,1.12,dict(skin=skin,top=fur,pants=fur,sleeve=fur,boots=fur),dict(top='fur',pants='fur',sleeve='fur',boots='fur'),'brute',x,vox=.019,ratio=.3)
+def echo():
+    reset();B=hbones(1.8);R=Rig(B);c=dict(skin='#171a24',top='#10131c',pants='#0d0f16',sleeve='#12151f',boots='#0b0c12');body=fuse(hbody(B,1.8,c,1.,1.),.0165,.34,2);H=H_(B);q=np.random.default_rng(5);P=[body]
+    P+=rag(B,1,'#141722',.0,.42,26,r=.18,seed=4)+[lathe([(.13,-.13),(.142,-.03),(.13,.07),(.085,.13),(.0,.155)],18,'#11141e',cap=False,bone='head',mat='cloth').tr(H+[0,.03,.03],sc=(1,1.1,1))]+eyes(B,1,'#cfeaff',.036,-.112,.018,.012)
+    for i in range(38):
+        j=q.integers(0,len(body.v));p=body.v[j]
+        if p[2]<.5:continue
+        w=max(body.w[j],key=body.w[j].get);P.append(box((.006,.006,q.uniform(.04,.15)),'#9fd8ff',0,bone=w,glow=True).tr(p*1.004,(q.uniform(-50,50),q.uniform(-60,60),0)))
+    R.skin(P,'body');human_anims(R,B,'man');fin('echo',R)
+# ================= звери =================
+def beast(name,L,H,o,c1,c2,c3,kind,ex=None,vox=.02,rat=.34,fur=900,fl=.09,fw=.022,eye='#1a1512',glow=False,hoof=False,leg=.035,body=(.13,.17),hd=(.075,.1),snout=.55,dark=None,mat='fur'):
+    reset();B=qbones(L,H,o);R=Rig(B);hl=o.get('head',.3);g=lambda n,t=.5,q=(0,0,0):at(B,n,q,t);P=[];w,hh=body;z=lambda s:mat+'>' if mat=='fur' else mat
+    def e(n,r,c,t=.5,off=(0,0,0),m=None,rot=(0,0,0),seg=13):P.append(ell(r,c,seg,9,bone=n,mat=m or z(1)).tr((0,0,0),rot).tr(g(n,t,off)))
+    e('chest',(w,L*.27,hh*1.05),c1,.35,(0,0,-.02*H));e('chest',(w*.8,L*.16,hh*.8),c1,1.,(0,.03*L,-.06*H));e('spine',(w*.93,L*.24,hh*.86),c1,.5,(0,0,.0));e('body',(w*.92,L*.24,hh*.86),c1,.45,(0,0,.0));e('spine',(w*.75,L*.26,hh*.5),c2,.5,(0,0,-hh*.55));e('chest',(w*.72,L*.2,hh*.5),c2,.6,(0,0,-hh*.62))
+    e('chest',(w*.5,L*.2,hh*.4),dark or c1,.4,(0,0,hh*.75))
+    n0,n1,n2=g('neck',0),g('neck',1),g('neck2',1);P+=[limb(n0+[0,.03*L,-.03*H],n1,hh*.72,hh*.56,c1,12,bone='neck',mat=z(1)),limb(n1,n2,hh*.55,hd[1]*.92,c1,12,bone='neck2',mat=z(1)),limb(n0+[0,-.0,-hh*.35],n1+[0,0,-hh*.25],hh*.5,hh*.36,c2,10,bone='neck',mat=z(1))]
+    hx,hy=hd;P+=[ell((hx,hl*.36,hy),c1,14,10,bone='head',mat=z(1)).tr(g('head',.22)),limb(g('head',.4,(0,0,-hy*.12)),g('head',.96,(0,0,-hy*.02)),hx*.72,hx*snout*.8,c1 if kind!='bear' else c2,11,bone='head',mat=z(1)),limb(g('jaw',.1,(0,0,hy*.1)),g('jaw',.94,(0,0,hy*.12)),hx*.55,hx*snout*.5,c2,9,bone='jaw',mat=z(1))]+[ell((hx*.4,hl*.14,hy*.42),c1,9,7,bone='head',mat=z(1)).tr(g('head',.3,(s*hx*.55,0,hy*.42))) for s in(-1,1)]+[ell((hx*.5,hl*.2,hy*.5),c2,9,7,bone='head',mat=z(1)).tr(g('head',.3,(s*hx*.5,0,-hy*.4))) for s in(-1,1)]
+    for s,x in(('L',1),('R',-1)):
+        lc=dark or c1;P+=[ell((leg*1.9,leg*3.,H*.17),c1,10,8,bone='f%sU'%s,mat=mat).tr(g('f%sU'%s,.12,(-x*leg*.4,0,.0))),limb(g('f%sU'%s,.1),g('f%sU'%s,1),leg*2.1,leg*1.25,c1,10,bone='f%sU'%s,mat=mat),limb(g('f%sL'%s,0),g('f%sL'%s,1),leg*1.25,leg*.72,lc,9,bone='f%sL'%s,mat=mat),limb(g('f%sF'%s,0),g('f%sF'%s,.85),leg*.74,leg*.72,lc,8,bone='f%sF'%s,mat=mat)]
+        P+=[ell((leg*2.3,leg*4.,H*.2),c1,11,9,bone='b%sU'%s,mat=mat).tr(g('b%sU'%s,.28,(-x*leg*.5,leg*.8,0))),limb(g('b%sU'%s,.15),g('b%sU'%s,1),leg*2.9,leg*1.6,c1,10,bone='b%sU'%s,mat=mat),limb(g('b%sL'%s,0),g('b%sL'%s,1),leg*1.7,leg*.74,lc,9,bone='b%sL'%s,mat=mat),limb(g('b%sF'%s,0),g('b%sF'%s,.9),leg*.8,leg*.7,lc,8,bone='b%sF'%s,mat=mat)]
+        if not hoof:
+            for f in('f','b'):P.append(ell((leg*1.15,leg*1.7,leg*.75),lc,9,6,bone=f+s+'F',mat=mat).tr(g(f+s+'F',1,(0,-leg*.7,leg*.25))))
+    for i in(1,2,3):P.append(limb(g('tail%d'%i,0),g('tail%d'%i,1),leg*(.9-.2*i)*o.get('tw',1),leg*(.75-.2*i)*o.get('tw',1),c1,8,bone='tail%d'%i,mat=mat))
+    bodym=fuse(P,vox,rat,2);M=[bodym]
+    for s,x in(('L',1),('R',-1)):
+        a,b=g('ear'+s,0),g('ear'+s,1);d=b-a;ew=o.get('ew',.3)*np.linalg.norm(d)*1.25;f=np.array([0,-1,.2]);sd=np.cross(d,f);sd/=np.linalg.norm(sd);bk=np.array([0,.35,0])*ew
+        ear=Part([a-sd*ew*.8,a+sd*ew*.8,a+bk-d*.05,a+d*.55-sd*ew*.62,a+d*.55+sd*ew*.62,a+d*.5+bk*1.3,b],[(0,2,5,3),(2,1,4,5),(3,5,6),(5,4,6),(0,3,4,1),(3,6,4)],c1,bone='ear'+s,mat='fur');ear.c[[0,1,3,4]]*=.8;M.append(ear);ex_=g('head',.34,(x*hx*.74,-hl*.05,hy*.3));M+=[ell((hx*.15,hx*.17,hx*.17),eye,9,7,bone='head',glow=glow,mat='plain').tr(ex_)]
+        if not glow:M.append(ell(hx*.045,'#ffffff',5,4,bone='head',glow=True).tr(ex_+[x*hx*.1,-hx*.08,hx*.09]))
+        for f in('f','b'):
+            q=g(f+s+'F',1)
+            if hoof:M+=[box((leg*.75,leg*1.5,leg*1.1),'#211a15',leg*.25,bone=f+s+'F',mat='bone').tr(q+[y*leg*.42,-leg*.5,leg*.1]) for y in(-1,1)]
+            else:M+=[tube([q+[y*leg*.65,-leg*1.9,leg*.3],q+[y*leg*.7,-leg*2.6,leg*.22],q+[y*leg*.7,-leg*3.,-leg*.1]],[leg*.24,leg*.17,.001],'#1c1815',5,bone=f+s+'F',mat='bone') for y in(-1,0,1)]
+    M+=[ell((hx*snout*.46,hx*snout*.34,hx*snout*.36),'#171310',9,7,bone='head',mat='skin').tr(g('head',1.,(0,-hx*snout*.5,hx*snout*.18)))]
+    if kind in('dog','bear'):
+        for s in(-1,1):M+=[cone(hx*.075,hx*.36,'#efe8d6',6,bone='head',mat='bone').tr(g('head',.88,(s*hx*snout*.42,0,-hx*snout*.45)),(180,0,0)),cone(hx*.06,hx*.28,'#efe8d6',6,bone='jaw',mat='bone').tr(g('jaw',.9,(s*hx*snout*.34,0,hx*snout*.4)))]
+        M.append(ell((hx*snout*.36,hl*.24,hx*.07),'#a04a4a',9,5,bone='jaw',mat='skin').tr(g('jaw',.55,(0,0,hx*snout*.42))))
+    if fur:
+        fy=B['chest'][2][1];by=B['body'][1][1];hz=H*.9
+        def flow(p):
+            if p[1]<fy-.02:return [0,.55,-.5]
+            if p[2]<hz*.62:return [0,.12,-1]
+            return [0,1,-.55]
+        M+=furcover(bodym,lambda p:p[2]>H*.42 and p[1]>g('head',.0)[1]+hy*.4,fur,fl,fw,c1,c3,flow,3,curl=.13,jit=.16)
+        ru=furcover(bodym,lambda p:fy-o.get('neck',.3)*.75<p[1]<fy+.12*L and p[2]>hz*.6,int(fur*.35*o.get('ruff',1)),fl*1.75,fw*1.35,dark or c1,c3,lambda p:[0,.75,-.7],4,curl=.24,jit=.2);M+=ru
+        M+=furcover(bodym,lambda p:abs(p[0])<w*.35 and p[2]>hz+hh*.5 and p[1]>fy-.05,int(fur*.16),fl*1.5,fw*1.2,dark or c1,dark or c1,lambda p:[0,1,.1],6,curl=.25,jit=.15)
+        if o.get('bush',0):
+            for i in(1,2,3):a,b=g('tail%d'%i,0),g('tail%d'%i,1);q=np.random.default_rng(i);n=int(46*o['bush']);T=q.uniform(0,1,n);A=q.uniform(0,6.28,n);d=(b-a)/np.linalg.norm(b-a);r=leg*o['bush']*(.9,1.1,.8)[i-1];M.append(tufts([a+(b-a)*t+np.array([math.cos(x_),0,math.sin(x_)])*r*.5 for t,x_ in zip(T,A)],[[math.cos(x_),0,math.sin(x_)] for x_ in A],[d*1.2+np.array([math.cos(x_),0,math.sin(x_)])*.3 for x_ in A],fl*1.5,fw*1.2,c1,c3,'tail%d'%i,q))
+    if ex:M+=ex(B,g,bodym)
+    R.skin(M,'body');qanims(R,B,L,H,kind);fin(name,R)
+def antler(sc,c,bells=False,moss=False):
+    def f(B,g,body):
+        o=[];H=g('head',.12)
+        for x in(-1,1):
+            m=[H+np.array(q)*sc for q in((x*.05,0,.07),(x*.12,.07,.17),(x*.25,.11,.3),(x*.33,.07,.46),(x*.32,-.02,.64),(x*.26,-.09,.76))];o.append(tube(m,[.031*sc,.027*sc,.023*sc,.019*sc,.012*sc,.003],c,9,bone='head',mat='bone'));o.append(lathe([(.03*sc,-.01),(.042*sc,.0),(.03*sc,.012)],9,c,bone='head',mat='bone').tr(m[0]))
+            for a,d in((0,(x*.03,-.2,.13)),(1,(x*.06,-.19,.16)),(2,(x*.2,-.06,.17)),(3,(x*.2,.05,.13)),(3,(x*.02,-.2,.12)),(4,(x*.12,.06,.12))):
+                b=m[a]*.6+m[a+1]*.4;d=np.array(d)*sc;o.append(tube([b,b+d*.55+[0,0,-.01*sc],b+d+[0,0,.03*sc]],[.018*sc,.013*sc,.003],c,7,bone='head',mat='bone'))
+                if bells and a!=1:e=b+d*.85;o+=[bell(.085*sc,'#b5803f',bone='head').tr(e-[0,0,.115*sc]),tube([e,e-[0,0,.035*sc]],[.004*sc]*2,'#3b3026',4,bone='head',mat='leather')]
+                if moss:l=leaves(b+d*.3,.05*sc,9,.03*sc,'#3b5822','#93ab43',a);l.bone='head';l.m=mid('moss');o.append(l)
         return o
     return f
-def toad_x(B,g):
-    o=[ell((.05,.05,.05),'#c9e06a',8,6,bone='head').tr(g('head',.1,(x*.12,-.02,.13))) for x in(-1,1)]
-    for i in range(18): o.append(ell(rng.uniform(.018,.045),'#8a9a4a',6,4,bone='body').tr(g('body',rng.uniform(0,1),(rng.uniform(-.2,.2),0,.24-rng.uniform(0,.05)))))
+def boarx(B,g,b):
+    q=np.random.default_rng(7);o=flat([[tube([g('jaw',.8,(x*.045,0,.02)),g('jaw',.86,(x*.085,-.02,.05)),g('jaw',.84,(x*.09,-.015,.12))],[.014,.012,.002],'#efe6cf',7,bone='jaw',mat='bone'),tube([g('head',.86,(x*.04,0,-.02)),g('head',.9,(x*.07,-.015,.01)),g('head',.88,(x*.07,-.005,.055))],[.011,.009,.002],'#efe6cf',7,bone='head',mat='bone')] for x in(-1,1)])
+    Y=np.linspace(-.52,.3,60);o.append(tufts([[q.uniform(-.02,.02),y,B['chest'][1][2]+.2-.05*abs(y+.2)+(.04 if y<-.2 else 0)] for y in Y],[[0,.1,1]]*60,[[0,.5,.8]]*60,.15,.02,'#211610','#4a3527','spine',q,curl=.2));o[-1].w=[{('neck' if v[1]<-.42 else 'chest' if v[1]<-.1 else 'spine' if v[1]<.12 else 'body'):1.} for v in o[-1].v];return o
+def crys(c,n,s,sel=None):
+    def f(B,g,b):
+        q=np.random.default_rng(9);o=[];I=[i for i in range(len(b.v)) if b.v[i][2]>B['chest'][1][2]+.03 and b.v[i][1]>B['neck'][1][1]-.05]
+        for i in q.choice(I,n):w=max(b.w[i],key=b.w[i].get);o.append(cone(q.uniform(.02,.04)*s,q.uniform(.1,.32)*s,c,5,bone=w,glow=q.random()<.45,smooth=False,mat='ice').tr(b.v[i]-[0,0,.02],(q.uniform(-50,10),q.uniform(-30,30),0)))
+        return o
+    return f
+def toadx(B,g,b):
+    q=np.random.default_rng(2);o=[]
+    for i in q.choice([i for i in range(len(b.v)) if b.v[i][2]>.24],70):w=max(b.w[i],key=b.w[i].get);o.append(ell(q.uniform(.012,.038),['#8a9a4a','#a8a85a','#6f7f3a'][i%3],8,6,bone=w,mat='skin').tr(b.v[i]))
+    o+=flat([[ell((.052,.052,.05),'#5f6f3c',11,8,bone='head',mat='skin').tr(g('head',.2,(x*.1,0,.1))),ell(.037,'#e8c84a',10,8,bone='head',glow=True).tr(g('head',.2,(x*.118,-.02,.112))),ell((.012,.01,.028),'#111',6,5,bone='head',mat='plain').tr(g('head',.2,(x*.135,-.048,.115)))] for x in(-1,1)]);o+=[ell((.13,.12,.09),'#c9cd96',12,8,bone='jaw',mat='skin').tr(g('jaw',.2,(0,.02,-.05)))];return o
+def boss1x(B,g,b):
+    q=np.random.default_rng(3);o=antler(2.7,'#cdbf9f',True,True)(B,g,b)
+    for n,t,r,c in(('chest',.7,(.42,.3,.17),110),('chest',.1,(.42,.34,.15),110),('spine',.4,(.4,.34,.14),100),('body',.5,(.38,.34,.14),90)):l=leaves(g(n,t,(0,0,.5)),r,c,.14,'#2c4a1c','#8aa845',c+int(t*9));l.bone=n;o.append(l)
+    o+=furcover(b,lambda p:p[2]>1.4 and p[2]<2.0,260,.5,.035,'#4f6330','#8a9a4a',lambda p:[0,.1,-1],8,mat='moss',curl=.12,jit=.15)
+    for i in range(9):y=-.9+i*.22;x=.4*math.sin(i*2.3);o+=shroomy(g('spine',.5,(x,y,.62-.12*abs(x))),.05+.02*(i%3),'spine' if abs(y)<.35 else ('chest' if y<0 else 'body'))
     return o
-def boss1_x(B,g):
-    o=antlers(2.9,'#cdbf9f',True)(B,g)
-    for i,(b,y) in enumerate((('chest',-.35),('chest',-.1),('body',.1),('body',.35))):
-        l=leaves(g(b,.5,(0,y,.52)),(.4,.3,.14),46,.17,'#36531f','#88a545',20+i);l.bone=b;o.append(l)
-    for i in range(16): o.append(tube([g('chest',.5,(rng.uniform(-.4,.4),rng.uniform(-.4,.3),-.25)),g('chest',.5,(rng.uniform(-.42,.42),rng.uniform(-.4,.3),-.75))],[.03,.004],'#5b6b35',4,bone='chest'))
-    return o
-# ---------- паук / машина ----------
-def spider(name,k=1.,c1='#4a4f55',c2='#2c3034',eye='#ff5a3c',machine=True,boss=False):
-    reset();h=.55*k;B={'root':(None,(0,0,0),(0,0,.2)),'body':('root',(0,.1*k,h),(0,-.3*k,h)),'head':('body',(0,-.3*k,h),(0,-.6*k,h-.03))}
-    ang=[-55,-20,20,55]
-    for i in range(8):
-        x=1 if i<4 else -1;a=math.radians(ang[i%4]);d=np.array([x*math.cos(a),math.sin(a),0]);n='leg%d'%i
-        p0=np.array([0,0,h])+d*.2*k;p1=p0+d*.42*k+[0,0,.36*k];p2=p1+d*.42*k;p2[2]=0
-        B[n+'U']=('body',tuple(p0),tuple(p1));B[n+'L']=(n+'U',tuple(p1),tuple(p2))
-    R=Rig(B);P=[]
-    if machine:
-        P+=[box((.52*k,.62*k,.26*k),c1,.07*k,bone='body').tr((0,.06*k,h)),box((.36*k,.4*k,.12*k),c2,.04*k,bone='body').tr((0,.08*k,h+.17*k)),cyl(.03*k,.5*k,6,c2,bone='body').tr((.12*k,.2*k,h+.2*k)),ell(.045*k,eye,7,5,bone='body',glow=True).tr((.12*k,.2*k,h+.72*k)),ell((.17*k,.17*k,.13*k),c2,10,7,bone='head').tr((0,-.38*k,h)),ell(.085*k,eye,9,6,bone='head',glow=True).tr((0,-.5*k,h+.02*k))]
-        P+=[cyl(.07*k,.34*k,8,'#7b6a35',bone='body').tr((x*.2*k,.25*k,h+.02*k),(90,0,0)) for x in(-1,1)]
-    else:
-        P+=[fuse([ell((.26*k,.36*k,.24*k),c1,12,8,bone='body').tr((0,.28*k,h+.08*k)),ell((.19*k,.24*k,.14*k),c2,10,7,bone='body').tr((0,-.08*k,h)),ell((.12*k,.13*k,.1*k),c2,9,6,bone='head').tr((0,-.34*k,h))],.035*k,.5,2)]
-        P+=[ell(.022*k,eye,6,4,bone='head',glow=True).tr((x*.05*k,-.45*k,h+.04*k+.03*k*j)) for x in(-1,1) for j in(0,1)]
-    for i in range(8):
-        for q,r1,r2 in(('U',.05,.036),('L',.036,.012)):
-            _,a,b=B['leg%d%s'%(i,q)];P.append(limb(a,b,r1*k,r2*k,c2 if q=='U' else c1,7,bone='leg%d%s'%(i,q)))
-        if machine:P.append(ell(.055*k,'#8a7a3c',7,5,bone='leg%dL'%i).tr(B['leg%dL'%i][1]))
-    if boss:
-        for i in range(26):
-            a=rng.uniform(0,6.28);r=rng.uniform(0,.24)*k;P.append(cone(.05*k,rng.uniform(.2,.62)*k,'#5ff0dd',5,bone='body',glow=True,smooth=False).tr((r*math.cos(a),r*math.sin(a)+.1*k,h+.14*k),(-math.sin(a)*40,math.cos(a)*40,0)))
-        # торс, вросший в машину
-        P.append(fuse([ell((.13*k,.1*k,.2*k),'#b98b2d',10,7,bone='head').tr((0,-.34*k,h+.3*k)),ell((.09*k,.1*k,.11*k),'#d0a03a',10,7,bone='head').tr((0,-.38*k,h+.58*k)),limb((.12*k,-.36*k,h+.4*k),(.34*k,-.6*k,h+.22*k),.04*k,.03*k,'#b98b2d',bone='head'),limb((-.12*k,-.36*k,h+.4*k),(-.34*k,-.6*k,h+.22*k),.04*k,.03*k,'#b98b2d',bone='head')],.025*k,.5,2));P.append(ell((.065*k,.03*k,.05*k),'#5ff0dd',8,5,bone='head',glow=True).tr((0,-.465*k,h+.59*k)))
-    R.skin(P,'body')
-    def walk(sp):
-        def f(t):
-            q={'body':(0,0,2*S(t),0,0,.02*k*S(2*t))}
-            for i in range(8):
-                p=(i%2)*.5+(0 if i<4 else .5);x=1 if i<4 else -1;q['leg%dU'%i]=(0,-x*22*max(0,S(t,p+.25)),x*sp*S(t,p));q['leg%dL'%i]=(0,-x*10*max(0,S(t,p+.25)),0)
-            return q
-        return f
-    R.anim('idle',2.2,lambda t:{'body':(0,0,0,0,0,.025*k*S(t)),'head':(4*S(t,.3),0,8*S(t))});R.anim('walk',.8,walk(18));R.anim('run',.45,walk(27))
-    def K(n,L_,ks):R.anim(n,L_,lambda t:lerpk(t,ks))
-    up={'leg0U':(-60,0,20),'leg4U':(-60,0,-20),'leg1U':(-20,0,0),'leg5U':(-20,0,0)}
-    K('attack1',.7,[(0,{}),(.38,{**up,'body':(-16,0,0,0,.12*k,.08*k)}),(.52,{'body':(10,0,0,0,-.25*k,-.08*k),'leg0U':(18,0,-20),'leg4U':(18,0,20),'head':(14,0,0)}),(1,{})])
-    K('slam',1.3,[(0,{}),(.42,{**up,'body':(-30,0,0,0,.1*k,.34*k)}),(.54,{'body':(8,0,0,0,-.05*k,-.22*k)}),(.72,{'body':(6,0,0,0,0,-.2*k)}),(1,{})])
-    K('cast',1.2,[(0,{}),(.45,{'body':(-10,0,0,0,0,.15*k),'head':(-20,0,0)}),(.8,{'body':(-8,0,0,0,0,.13*k),'head':(-14,0,8)}),(1,{})])
-    K('hurt',.36,[(0,{}),(.3,{'body':(0,8,10,0,.08*k,-.08*k)}),(1,{})])
-    K('death',1.1,[(0,{}),(.4,{'body':(6,14,20,0,0,-.2*k)}),(1,{'body':(4,10,30,0,0,-.36*k),**{'leg%dU'%i:(0,(-1 if i<4 else 1)*42,0) for i in range(8)},**{'leg%dL'%i:(0,(1 if i<4 else -1)*70,0) for i in range(8)}})])
-    export(name,True)
-# ---------- парящие ----------
-def floater(name,kind):
-    reset();B={'root':(None,(0,0,0),(0,0,.2)),'body':('root',(0,0,1.1),(0,0,1.5)),'ring':('body',(0,0,1.1),(0,0,1.6))}
-    for i in range(6):
-        a=i/6*6.283;d=np.array([math.cos(a),math.sin(a),0]);B['t%dU'%i]=('body',tuple(np.array([0,0,1.0])+d*.12),tuple(np.array([0,0,.75])+d*.2));B['t%dL'%i]=('t%dU'%i,B['t%dU'%i][2],tuple(np.array([0,0,.4])+d*.16))
-    R=Rig(B);P=[]
-    if kind=='wisp':
-        P+=[ell(.13,'#d8ffb0',12,8,bone='body',glow=True).tr((0,0,1.15)),lathe([(.05,.38),(.2,.26),(.27,.02),(.3,-.24)],10,'#4d5b45',cap=False,bone='body').tr((0,.03,1.1)).noise(.05,6)]
-        P+=[tube([B['t%dU'%i][1],B['t%dU'%i][2]],[.03,.025],'#4d5b45',5,bone='t%dU'%i) for i in range(6)]+[tube([B['t%dL'%i][1],B['t%dL'%i][2]],[.025,.004],'#5d6d55',5,bone='t%dL'%i) for i in range(6)]
-    else:
-        P+=[rock(.24,'#2f4a50',1,.3,(1,1,1.5),3,bone='body').tr((0,0,1.2))]
-        for i in range(10):
-            a=i/10*6.283;P.append(cone(.05,.34+.1*(i%3),'#6ff0e0',5,bone='ring',glow=True,smooth=False).tr((.42*math.cos(a),.42*math.sin(a),1.05+.08*(i%2)),(0,12*math.cos(a),0)))
-        P+=[ell(.09,'#e6fffb',8,6,bone='body',glow=True).tr((0,-.2,1.25))]
-        P+=[cone(.03,.3,'#6ff0e0',4,bone='t%dU'%i,glow=True).tr(np.array(B['t%dU'%i][1])-[0,0,.05],(180,0,0)) for i in range(6)]
-    R.skin(P,'body')
-    def base(t,am=1.):
-        q={'body':(3*S(t),3*S(t,.25),0,0,0,.09*S(t)),'ring':(0,0,60*t)}
-        for i in range(6):q['t%dU'%i]=(10*am*S(t,i/6),10*am*S(t,i/6+.25),0);q['t%dL'%i]=(16*am*S(t,i/6-.12),0,0)
-        return q
-    R.anim('idle',2.4,lambda t:base(t));R.anim('walk',1.6,lambda t:add(base(t),{'body':(14,0,0)}));R.anim('run',1.,lambda t:add(base(t,1.6),{'body':(24,0,0)}))
-    f=lambda a:lambda t:add(base(t),lerpk(t,a))
-    R.anim('attack1',.8,f([(0,{}),(.4,{'body':(-26,0,0,0,.2,.1)}),(.55,{'body':(24,0,0,0,-.35,0)}),(1,{})]));R.anim('cast',1.2,f([(0,{}),(.45,{'body':(-10,0,0,0,0,.25),'ring':(0,0,160)}),(.62,{'body':(14,0,0,0,0,.1),'ring':(0,0,300)}),(1,{'ring':(0,0,360)})]));R.anim('slam',1.3,f([(0,{}),(.42,{'body':(0,0,0,0,0,.5)}),(.54,{'body':(0,0,0,0,0,-.5)}),(1,{})]))
-    R.anim('hurt',.36,f([(0,{}),(.3,{'body':(-20,10,0,0,.15,0)}),(1,{})]));R.anim('death',1.,f([(0,{}),(1,{'body':(60,30,0,0,0,-1.0)})]));export(name,True)
+def shroomy(p,r,b):return [lathe([(r,0),(r*.92,r*.35),(r*.5,r*.8),(0,r*.95)],11,'#b5552f',bone=b,mat='skin').tr(p),cyl(r*.3,r*1.1,7,'#d9cfb8',bone=b,mat='skin').tr(np.array(p)-[0,0,r])]
+exec(open('/tmp/sp.py').read()) if not os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)),'special.py')) else exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'special.py')).read())
 def boss2():
-    reset();B=hum_bones(4.6,1.5,1.35,.75,.45);R=Rig(B);c=dict(skin='#4b3b29',top='#54432f',pants='#3f3122');k=4.6/1.8
-    P=[fuse(hum_body(B,4.6,c,1.45,1.1),.085,.45,2).noise(.12,3)];H=at(B,'head')
-    for i in range(16):
-        a=i/16*6.28;r=.12*k;P.append(tube([H+[r*math.cos(a),r*math.sin(a)*.8,.05*k],H+[r*2*math.cos(a),r*1.8*math.sin(a),.22*k+.05*(i%3)],H+[r*2.8*math.cos(a+.3),r*2.6*math.sin(a+.3),.45*k+.14*(i%4)]],[.035*k,.022*k,.004],'#3f3122',5,bone='head'))
-    for i in range(10):
-        a=rng.uniform(0,6.28);p=at(B,'chest',(.3*k*math.cos(a),.2*k*math.sin(a),rng.uniform(-.1,.2)*k));P.append(tube([p,p+[.2*math.cos(a),.2*math.sin(a),-.4],p+[.3*math.cos(a+.6),.3*math.sin(a+.6),-1.1]],[.07,.05,.01],'#5f4c35',5,bone='chest'))
-    for b,o,r,n in(('chest',(0,.35,.45),(.8,.5,.35),110),('armU.L',(0,0,.1),(.4,.4,.28),50),('armU.R',(0,0,.1),(.4,.4,.28),50),('head',(0,.1,.55),(.5,.45,.3),60)):
-        l=leaves(at(B,b,o,.2),r,n,.24,'#27401d','#5d7d30',n);l.bone=b;P.append(l)
-    P+=[ell((.13*k,.1*k,.13*k),'#ff8a2a',10,7,bone='chest',glow=True).tr(at(B,'chest',(0,-.13*k,0)))]
-    P+=[tube([at(B,'chest',(x*.02*k,-.2*k,z*k)),at(B,'chest',(x*.16*k,-.17*k,z*k+.1))],[.05,.03],'#3f3122',5,bone='chest') for x in(-1,1) for z in(-.1,0,.09)]
-    for s in'LR':
-        for j in(-1.5,-.5,.5,1.5):P.append(tube([at(B,'hand.'+s,(j*.1,0,0),.5),at(B,'hand.'+s,(j*.14,-.12,-.2),1),at(B,'hand.'+s,(j*.13,-.05,-.5),1)],[.07,.05,.01],'#3a2d1e',5,bone='hand.'+s))
-    P+=eyes(B,k*1.3,'#ffb347',.045,-.1,.02,.02);R.skin(P,'body');hum_anims(R,'brute',k);export('boss2',True)
-def bell(sc,c='#5f7a5a',bone=None,glow=False):
-    return lathe([(.02,1.),(.16,.97),(.3,.84),(.36,.6),(.42,.3),(.55,.06),(.6,0),(.52,0),(.36,.3),(.3,.6),(.0,.85)],14,c,cap=False,bone=bone,glow=glow).tr(sc=sc)
+    def x(B,k,body):
+        H=H_(B,k);o=branchy(H,k,18,'#3f3122',L=.5,r=.032)+barkplates(body,1100,'#35281a',3,k*.9)+eyes(B,k*1.15,'#ffb347',.03,-.1,.016,.013);q=np.random.default_rng(6)
+        for b,of,r,n in(('chest',(0,.12,.18),(.34,.2,.15),240),('clav.L',(.1,.0,.07),(.17,.17,.12),110),('clav.R',(-.1,.0,.07),(.17,.17,.12),110),('head',(0,.05,.17),(.18,.17,.1),120),('hips',(0,.1,.05),(.2,.12,.1),80)):l=leaves(at(B,b,np.array(of)*k),np.array(r)*k,n,.075*k,'#1f361a','#5d8030',n);l.bone=b;o.append(l)
+        o+=[ell(np.array((.085,.06,.1))*k,'#ff8a2a',14,10,bone='chest',glow=True).tr(at(B,'chest',np.array((0,-.1,0))*k))]+[tube([at(B,'chest',np.array((s*.0,-.165,z))*k),at(B,'chest',np.array((s*.09,-.15,z+.012))*k),at(B,'chest',np.array((s*.17,-.08,z+.03))*k)],[.017*k,.016*k,.012*k],'#33271a',7,bone='chest',mat='bark') for s in(-1,1) for z in(-.1,-.045,.01,.065)]
+        for i in range(16):a=q.uniform(0,6.28);p=at(B,'chest',np.array([.26*math.cos(a),.17*math.sin(a),q.uniform(-.12,.12)])*k);d=np.array([math.cos(a),math.sin(a),0]);o.append(tube([p,p+d*.2+[0,0,-.4],p+d*.14+[0,0,-1.0],p+d*.3+[0,0,-1.5]],[.06,.045,.03,.004],'#5f4c35',6,bone='chest',mat='bark'))
+        for s,x_ in(('L',1),('R',-1)):
+            for j in(-1.5,-.5,.5,1.5):r0=at(B,'fing.'+s,(0,j*.03*k,0),0);o.append(tube([r0,r0+np.array([0,j*.012,-.09])*k,r0+np.array([-x_*.03,j*.015-.03,-.2])*k],[.022*k,.017*k,.004],'#33271a',6,bone='fing.'+s,mat='bark'))
+        for i in range(12):b=['chest','armU.L','armU.R','legU.L','legU.R','spine'][i%6];o+=shroomy(at(B,b,np.array([(.2 if b in('chest','spine') else .08)*(-1)**i,-.06,q.uniform(-.1,.1)])*k),.07+.05*q.random(),b)
+        return o
+    mob_h('boss2',4.6,1.42,1.33,.76,.42,1.08,dict(skin='#4b3b29',top='#54432f',pants='#3f3122',sleeve='#4b3b29',boots='#3a2d1e'),{a:'bark' for a in('skin','top','pants','sleeve','boots')},'brute',x,nz=.05,fingers=0,vox=.019,ratio=.36)
 def boss3():
-    reset();B=hum_bones(4.2,1.3,1.3,.8,.5);R=Rig(B);c=dict(skin='#5b7566',top='#46594d',pants='#363f33');k=4.2/1.8
-    P=[fuse(hum_body(B,4.2,c,1.35,1.12),.075,.45,2).noise(.05,4)];H=at(B,'head')
-    P+=[bell(1.05,'#6a8a68',bone='head').tr(H+[0,0,-.35]),bell(.9,'#7d5a2d',bone='hand.R').tr(at(B,'hand.R',(0,-.1,-1.1))),tube([at(B,'hand.R'),at(B,'hand.R',(0,-.1,-.4))],[.06,.06],'#3b3026',6,bone='hand.R')]
-    P+=[ell(.07,'#b6ff7a',7,5,bone='head',glow=True).tr(H+[x*.14,-.45,-.12]) for x in(-1,1)]
-    for i in range(18):
-        a=i/18*6.28;p=at(B,'hips',(.32*k*math.cos(a),.24*k*math.sin(a),.02));P.append(tube([p,p+[.12*math.cos(a),.12*math.sin(a),-.6],p+[.1*math.cos(a+.5),.1*math.sin(a+.5),-1.3]],[.1,.08,.01],'#2f3b28',5,bone='hips'))
-    for i in range(12):
-        t=i/12;P.append(lathe([(.07,-.03),(.09,0),(.07,.03)],7,'#4c4038',cap=True,bone='chest').tr(at(B,'chest',(.55*math.cos(t*6.28),.42*math.sin(t*6.28),.25*math.sin(t*6.28))),(90,0,math.degrees(t*6.28)),1.2))
-    for i in range(8):P.append(ell(rng.uniform(.06,.13),'#8b8a72',7,5,bone='chest').tr(at(B,'chest',(rng.uniform(-.5,.5),.42,rng.uniform(-.2,.4)))))
-    R.skin(P,'body');hum_anims(R,'brute',k);export('boss3',True)
+    def x(B,k,body):
+        H=H_(B,k);q=np.random.default_rng(5);o=[bell(.98,'#6a8a68',bone='head').tr(H+[0,.0,-.3]),torso(B,[(.52,-.03),(.6,.0),(.6,.05),(.52,.08)],'#8a9a62','head',(1,1,1),H-at(B,'head',t=0)+[0,0,-.28],22,'metal',base='head'),bell(.92,'#8a6a38',bone='hand.R').tr(at(B,'hand.R',(0,-.12,-1.25))),tube([at(B,'hand.R'),at(B,'hand.R',(0,-.08,-.35)),at(B,'hand.R',(0,-.12,-.42))],[.05]*3,'#3b3026',8,bone='hand.R',mat='leather')]
+        o+=[ell(.062,'#b6ff7a',9,7,bone='head',glow=True).tr(H+[s*.13,-.42,-.1]) for s in(-1,1)]+furcover(body,lambda p:True,420,.55,.05,'#223018','#5d7a34',lambda p:[0,-.05,-1],4,mat='leaf',curl=.15)+rag(B,k,'#2f3b28',.0,.62,26,mat='leaf',r=.24,seed=7)
+        for j in range(3):
+            for i in range(18):
+                a=i/18*6.28;p=at(B,'chest',np.array([.24*math.cos(a),.18*math.sin(a),.12-.11*j+.05*math.sin(a*2+j)])*k);o.append(lathe([(.075,-.035),(.1,0),(.075,.035),(.05,.0)],9,'#6a4a38',cap=False,bone='chest',mat='rusty').tr((0,0,0),(90 if i%2 else 0,0,0),(1,1,1.3)).tr(p,(0,0,D(a))))
+        for i in range(70):
+            j=q.integers(0,len(body.v));w=max(body.w[j],key=body.w[j].get);o.append(ell(q.uniform(.03,.1),['#a39f88','#8b8a72','#c2bfa8'][i%3],8,6,bone=w,mat='stone').tr(body.v[j]))
+        return o
+    mob_h('boss3',4.2,1.3,1.28,.8,.46,1.12,dict(skin='#64806f',top='#4f6a5c',pants='#3a4437',sleeve='#5b7566',boots='#4f6a5c'),dict(top='skin',sleeve='skin',boots='skin'),'brute',x,nz=.02,vox=.019,ratio=.34)
 def boss5():
-    reset();B=hum_bones(5.2,1.35,1.2,.85,.3);R=Rig(B);c=dict(skin='#7f9fb3',top='#5f7f95',pants='#3c4c5c');k=5.2/1.8
-    P=[fuse(hum_body(B,5.2,c,1.35,1.1),.095,.45,2).noise(.07,3)];H=at(B,'head')
-    P+=[tube([H+[x*.1*k,0,.08*k],H+[x*.28*k,0,.14*k],H+[x*.38*k,-.1*k,.34*k],H+[x*.3*k,-.16*k,.5*k]],[.05*k,.045*k,.03*k,.005],'#cfe8f2',7,bone='head') for x in(-1,1)]
-    P+=[tube([H+[x*.04*k,-.12*k,-.06*k],H+[x*.05*k,-.16*k,-.22*k],H+[x*.02*k,-.13*k,-.42*k]],[.05*k,.04*k,.005],'#dfeef5',5,bone='head') for x in(-1.4,-.5,.5,1.4)]
-    for s in'LR':
-        for i in range(7):P.append(cone(.05*k,rng.uniform(.12,.3)*k,'#a8e4ff',5,bone='armU.'+s,smooth=False,glow=i%3==0).tr(at(B,'armU.'+s,(rng.uniform(-.08,.08)*k,rng.uniform(-.08,.08)*k,.03*k),0),(rng.uniform(-40,40),rng.uniform(-10,50)*(1 if s=='L' else -1),0)))
-    for i in range(20):
-        a=rng.uniform(0,6.28);p=at(B,'chest',(.24*k*math.cos(a),.18*k*math.sin(a),.17*k));P.append(tube([p,p+np.array([math.cos(a)*.1,math.sin(a)*.1,-.12])*k],[.07*k,.005],'#e8f0f2',5,bone='chest'))
-    P+=[lathe([(.24*k,-.26*k),(.2*k,.0),(.19*k,.05*k)],11,'#4a3a30',cap=False,bone='hips').tr(at(B,'hips'),sc=(1,.85,1)).noise(.12,3)]
-    # секира
-    h=at(B,'hand.R');P+=[tube([h+[0,.8,-.0],h+[0,-2.2,.0]],[.07,.07],'#4b382a',7,bone='hand.R'),rock(.55,'#a8e4ff',1,.2,(.18,.7,1.2),5,bone='hand.R').tr(h+[0,-2.0,.35])]
-    P+=eyes(B,k*1.2,'#dff8ff',.045,-.11,.02,.02);R.skin(P,'body');hum_anims(R,'brute',k);export('boss5',True)
-def boss6():
-    reset();B={'root':(None,(0,0,0),(0,0,.5)),'body':('root',(0,0,3.2),(0,0,4.6)),'head':('body',(0,-.9,3.4),(0,-1.6,3.4)),'ring':('body',(0,0,3.3),(0,0,4.3)),'ring2':('body',(0,0,3.3),(0,.8,3.3))}
-    for i in range(6):
-        a=(i+.5)/6*6.283;d=np.array([math.cos(a),math.sin(a),0]);p=[np.array([0,0,2.8])+d*.9,np.array([0,0,3.6])+d*2.2,np.array([0,0,1.6])+d*3.1,np.array([0,0,.1])+d*3.0]
-        for j,n in enumerate('UML'):B['t%d%s'%(i,n)]=('body' if j==0 else 't%d%s'%(i,'UML'[j-1]),tuple(p[j]),tuple(p[j+1]))
-    R=Rig(B);P=[fuse([ell((1.25,1.2,1.5),'#14161f',16,12,bone='body').tr((0,0,3.3)),ell((.8,.6,.95),'#1a1d29',12,9,bone='head').tr((0,-.8,3.4))],.12,.6,3).noise(.12,1.6)]
-    # лицо-маска и «ухо»
-    P+=[ell((.62,.16,.8),'#d8d6cc',14,10,bone='head').tr((0,-1.42,3.4)),ell((.13,.06,.2),'#0a0a0f',9,6,bone='head').tr((.22,-1.56,3.6)),ell((.13,.06,.2),'#0a0a0f',9,6,bone='head').tr((-.22,-1.56,3.6)),ell((.05,.03,.05),'#9fd8ff',6,4,bone='head',glow=True).tr((.22,-1.62,3.6)),ell((.05,.03,.05),'#9fd8ff',6,4,bone='head',glow=True).tr((-.22,-1.62,3.6))]
-    for i in range(22):
-        a=i/22*6.283;P.append(box((.09,.06,.5),'#3b3f52',.02,bone='ring').tr((2.0*math.cos(a),2.0*math.sin(a),3.3),(0,0,math.degrees(a))));P.append(box((.02,.08,.28),'#9fd8ff',0,bone='ring',glow=True).tr((2.0*math.cos(a),2.0*math.sin(a),3.3),(0,0,math.degrees(a))))
-    for i in range(16):
-        a=i/16*6.283;P.append(bell(.32,'#6d5a35',bone='ring2').tr((2.7*math.cos(a),0,3.3+2.7*math.sin(a))))
-    for i in range(6):
-        for n,r1,r2 in(('U',.3,.22),('M',.22,.15),('L',.15,.05)):
-            _,a,b=B['t%d%s'%(i,n)];P.append(limb(a,b,r1,r2,'#1a1d29',8,bone='t%d%s'%(i,n)))
-        e=np.array(B['t%dL'%i][2])
-        for j in range(4):
-            q=j/4*6.28;P.append(tube([e,e+[.22*math.cos(q),.22*math.sin(q),-.02],e+[.4*math.cos(q),.4*math.sin(q),-.1]],[.05,.04,.008],'#8f8d86',5,bone='t%dL'%i))
-    R.skin(P,'body')
-    def base(t,am=1):
-        q={'body':(3*S(t),2*S(t,.25),0,0,0,.18*S(t)),'ring':(0,0,60*t),'ring2':(0,22.5*t,0),'head':(4*S(t,.2),0,8*S(t))}
-        for i in range(6):
-            a=(i+.5)/6*6.283;w=S(t,i/6)*am;ax=(-math.sin(a),math.cos(a))
-            q['t%dU'%i]=(7*w*ax[0],7*w*ax[1],4*w);q['t%dM'%i]=(9*w*ax[0],9*w*ax[1],0)
-        return q
-    R.anim('idle',4.,lambda t:base(t));R.anim('walk',2.,lambda t:add(base(t,1.6),{'body':(8,0,0)}));R.anim('run',1.4,lambda t:add(base(t,2.),{'body':(12,0,0)}))
-    def arm(i,u,m):
-        a=(i+.5)/6*6.283;ax=(-math.sin(a),math.cos(a));return {'t%dU'%i:(u*ax[0],u*ax[1],0),'t%dM'%i:(m*ax[0],m*ax[1],0)}
-    allu=lambda u,m:add(*[arm(i,u,m) for i in range(6)]);fr=lambda u,m:add(arm(4,u,m),arm(3,u,m),arm(5,u*.4,m*.4))
-    f=lambda ks:lambda t:add(base(t),lerpk(t,ks))
-    R.anim('attack1',1.1,f([(0,{}),(.42,add(fr(-55,-30),{'body':(-10,0,0)})),(.55,add(fr(22,-14),{'body':(14,0,0,0,-.5,-.3)})),(1,{})]));R.anim('slam',1.5,f([(0,{}),(.42,add(allu(-52,-26),{'body':(0,0,0,0,0,.9)})),(.54,add(allu(16,10),{'body':(0,0,0,0,0,-.9)})),(.72,add(allu(14,8),{'body':(0,0,0,0,0,-.8)})),(1,{})]))
-    R.anim('cast',1.6,f([(0,{}),(.45,add(allu(-26,-40),{'head':(-22,0,0),'ring':(0,0,120)})),(.8,add(allu(-20,-36),{'head':(-18,0,0),'ring':(0,0,240)})),(1,{'ring':(0,0,300)})]));R.anim('hurt',.4,f([(0,{}),(.3,{'body':(-8,4,0,0,.2,0)}),(1,{})]));R.anim('death',3.,f([(0,{}),(.4,add(allu(-40,-40),{'body':(-16,0,0,0,0,.6)})),(1,add(allu(-30,40),{'body':(24,20,0,0,0,-2.6)}))]));export('boss6',True)
-def bird():
-    reset();P=[ell((.05,.14,.05),'#2b2f36',8,6).tr((0,0,0)),Part([(0.03,-.06,.02),(.36,-.02,.03),(.33,.1,.03),(.03,.09,.02),(-.03,-.06,.02),(-.36,-.02,.03),(-.33,.1,.03),(-.03,.09,.02)],[(0,1,2,3),(7,6,5,4)],'#3a3f48'),Part([(0,.1,.01),(.06,.24,.01),(-.06,.24,.01)],[(0,1,2)],'#2b2f36')];to_mesh(P,'bird',False);export('bird')
-ALL=dict(player=player,husk=husk,wood=wood,drowned=drowned,hazmat=hazmat,echo=echo,
- brute=lambda:brute('brute','#d5dde0','#8fa3ad','#6fd8ff'),brute2=lambda:brute('brute2','#1a1c26','#0e0f16','#9fd8ff',3.0),
- deer=lambda:quad('deer',1.15,.95,.035,(.15,.19),(.075,.14,.09),.42,.42,'#8a6240','#c2a27a',extra={'fn':lambda B,g:antlers(.75)(B,g)+ears('#8a6240',1.2,.07,.13)(B,g)},tail=.14),
- hare=lambda:quad('hare',.36,.17,.018,(.07,.085),(.045,.06,.05),.06,.1,'#9a8468','#cbb99a',extra={'fn':ears('#9a8468',.9,.05,.2)},tail=.05,vox=.014),
- boar=lambda:quad('boar',1.05,.5,.05,(.2,.24),(.12,.19,.13),.22,.04,'#4a3527','#6b503a',extra={'fn':boar_x},tail=.16),
- wolf=lambda:quad('wolf',1.05,.64,.042,(.14,.17),(.085,.14,.09),.28,.2,'#4d4f55','#8c8d90','#ffd45a',extra={'fn':ears('#3a3c42',1.1,.09,.13)},glow=True,tail=.42),
- wolf2=lambda:quad('wolf2',1.25,.74,.05,(.17,.2),(.1,.16,.105),.3,.2,'#cfdbe2','#eef4f7','#6fd8ff',extra={'fn':lambda B,g:ears('#b5c6d0',1.2,.1,.14)(B,g)+crystals('#a8e4ff',12,.8,.16)(B,g)},glow=True,tail=.45),
- bear=lambda:quad('bear',1.5,.8,.095,(.33,.37),(.17,.22,.17),.3,.08,'#3d2a1c','#5d4430',extra={'fn':bear_x},tail=.08,vox=.045),
- toad=lambda:quad('toad',.7,.3,.05,(.27,.2),(.2,.17,.13),.1,.04,'#56663a','#a9ad6b','#ffcf4a',extra={'fn':toad_x},glow=True,tail=.02,spread=1.6),
- spider=lambda:spider('spider',.8,'#3a302a','#251e1a','#ff4a3c',False),probe=lambda:spider('probe',1.),
- wisp=lambda:floater('wisp','wisp'),shard=lambda:floater('shard','shard'),
- boss1=lambda:quad('boss1',2.9,2.3,.12,(.46,.56),(.22,.42,.26),1.0,.8,'#5a4632','#8d7a58','#ffe28a',extra={'fn':boss1_x},glow=True,tail=.35,vox=.07,nz=.03),
+    def x(B,k,body):
+        H=H_(B,k);q=np.random.default_rng(8);o=furcover(body,lambda p:p[2]>2.6 and p[2]<4.55 and not(p[1]<H[1] and abs(p[0])<.3 and p[2]>4.2),700,.34,.07,'#b9c8d2','#ffffff',lambda p:[np.sign(p[0])*.2,.05,-1],5,curl=.35)
+        o+=[tube([H+np.array(p)*k for p in((s*.08,.0,.07),(s*.2,.02,.1),(s*.3,-.02,.2),(s*.31,-.1,.34),(s*.24,-.17,.46))],[.052*k,.047*k,.036*k,.022*k,.003],'#cfe8f2',12,bone='head',mat='ice') for s in(-1,1)]+eyes(B,k*1.08,'#dff8ff',.034,-.107,.018,.013)
+        bd=[(q.uniform(-1.1,1.1),q.uniform(-.1,-.04)) for _ in range(150)];o+=[tufts([H+np.array([.07*math.sin(a),-.02-.08*math.cos(a),z])*k for a,z in bd],[[math.sin(a),-math.cos(a),-.2]for a,z in bd],[[.15*math.sin(a),-.3,-1]for a,z in bd],.3*k,.022*k,'#cfdde6','#ffffff','jaw',q,jit=.14,curl=.2)]
+        for i in range(46):
+            j=q.integers(0,len(body.v));w=max(body.w[j],key=body.w[j].get);p=body.v[j]
+            if p[2]>3.4 and abs(p[0])>.5 or p[2]<1.2:o.append(cone(q.uniform(.06,.14),q.uniform(.25,.8),'#a8e4ff',6,bone=w,smooth=False,glow=i%5==0,mat='ice').tr(p,(q.uniform(-60,30),np.sign(p[0])*q.uniform(10,60),0)))
+        zs=at(B,'spine',t=0)[2];o+=scales(.02,.17*k*1.3,.13*k*1.2,zs-.25,zs+.55,6,18,.26,.27,'#8f7a4a','spine',tilt=6)+rag(B,k,'#4a3a30',.0,.42,22,mat='leather',r=.21,seed=3)
+        h=at(B,'hand.R');o+=[tube([h+[0,1.,.0],h+[0,-2.4,.0]],[.075,.07],'#4b382a',10,bone='hand.R',mat='planks>'),Part([(0,-1.7,.12),(0,-2.35,.12),(0,-2.75,1.05),(0,-2.05,1.3),(0,-1.35,1.05)]+[(s*.1,-2.03,.35) for s in(-1,1)]+[(s*.08,-2.05,.1) for s in(-1,1)],[(0,5,1),(1,5,2),(2,5,3),(3,5,4),(4,5,0),(1,6,0),(2,6,1),(3,6,2),(4,6,3),(0,6,4)],'#a8e4ff',bone='hand.R',smooth=False,mat='ice').tr(h)]+[strap([h+[.075*math.cos(a),y,.075*math.sin(a)] for a in np.linspace(0,6.28,9)],'#b5803f',.014,'hand.R','metal') for y in(-1.8,-1.4,-.5,.5)]+[bell(.3,'#b5803f',bone='hand.R').tr(h+[0,.95,-.42])];return o
+    mob_h('boss5',5.2,1.35,1.18,.86,.28,1.1,dict(skin='#86a6ba',top='#6d8da3',pants='#4a5a68',sleeve='#7f9fb3',boots='#6f5a48'),dict(top='skin',sleeve='skin',boots='leather'),'brute',x,nz=.025,vox=.019,ratio=.34)
+ALL=dict(player=player,husk=husk,wood=wood,drowned=drowned,hazmat=hazmat,echo=echo,brute=lambda:brute('brute','#b9c4ca','#8fa3ad','#6fd8ff'),brute2=lambda:brute('brute2','#12141d','#0e0f16','#9fd8ff',3.0,True,'#3a4058'),
+ deer=lambda:beast('deer',1.15,1.0,dict(w=.085,neck=.4,nup=.4,head=.29,hdrop=.45,tail=.14,ew=.26,ruff=.8),'#8a5c38','#cbb08a','#b58a5c','deer',antler(.62,'#d6c7a4'),.0165,.36,650,.045,.014,hoof=True,leg=.026,body=(.135,.18),hd=(.058,.075),snout=.62,dark='#6b4529'),
+ hare=lambda:beast('hare',.36,.2,dict(w=.035,neck=.05,nup=.06,head=.11,hdrop=.3,tail=.05,ew=.13),'#94795a','#d8c9ae','#bda37e','hop',None,.0085,.45,420,.032,.009,leg=.012,body=(.06,.075),hd=(.036,.042),snout=.7),
+ boar=lambda:beast('boar',1.05,.62,dict(w=.1,neck=.2,nup=.0,head=.36,hdrop=.42,tail=.2,ew=.3,sq=.8,ruff=1.4),'#46332580'[:7],'#6b513b','#7a5c42','boar',boarx,.019,.36,1000,.085,.018,hoof=True,leg=.034,body=(.175,.21),hd=(.09,.105),snout=.62,dark='#33251b'),
+ wolf=lambda:beast('wolf',1.05,.74,dict(w=.085,neck=.25,nup=.17,head=.29,hdrop=.3,tail=.44,ew=.33,bush=2.,ruff=1.5),'#4a4b50','#a5a29b','#8f8f90','dog',None,.0175,.36,1150,.085,.02,'#ffd45a',True,leg=.03,body=(.12,.165),hd=(.07,.075),snout=.52,dark='#34353a'),
+ wolf2=lambda:beast('wolf2',1.25,.86,dict(w=.1,neck=.28,nup=.18,head=.33,hdrop=.3,tail=.48,ew=.33,bush=2.1,ruff=1.8),'#b9c9d3','#e8f0f4','#ffffff','dog',crys('#a8e4ff',26,1.),.02,.36,1300,.11,.025,'#6fd8ff',True,leg=.036,body=(.145,.195),hd=(.082,.088),snout=.52,dark='#93aab8'),
+ bear=lambda:beast('bear',1.5,1.0,dict(w=.17,neck=.3,nup=.06,head=.38,hdrop=.28,tail=.1,ew=.42,sq=.7,ruff=1.2),'#3d2a1c','#6b4c33','#6e4c31','bear',None,.029,.36,1700,.12,.032,leg=.068,body=(.27,.31),hd=(.135,.14),snout=.55,dark='#2c1e14'),
+ toad=lambda:beast('toad',.62,.38,dict(w=.17,neck=.06,nup=.03,head=.24,hdrop=.1,tail=.04,ew=.05,sq=1.3),'#5c6c3c','#b9bd86','#7f8f4a','hop',toadx,.019,.4,0,leg=.036,body=(.2,.15),hd=(.15,.1),snout=.85,mat='skin'),
+ spider=lambda:spider('spider',.8,'#3a302a','#251e1a','#ff4a3c',False),probe=lambda:spider('probe',1.),wisp=lambda:floater('wisp','wisp'),shard=lambda:floater('shard','shard'),
+ boss1=lambda:beast('boss1',2.9,2.45,dict(w=.26,neck=.95,nup=.8,head=.74,hdrop=.42,tail=.4,ew=.22,ruff=2.),'#5a4028','#9a8460','#8a6a44','elk',boss1x,.052,.42,1800,.22,.05,'#ffe28a',True,hoof=True,leg=.085,body=(.42,.52),hd=(.165,.2),snout=.6,dark='#3f2c1c'),
  boss2=boss2,boss3=boss3,boss4=lambda:spider('boss4',3.1,'#5d646b','#34393e','#5ff0dd',True,True),boss5=boss5,boss6=boss6,bird=bird)
 if __name__=='__main__':
-    for n in (sys.argv[1:] or ALL): 
-        ALL[n]();print('OK',n,flush=True)
+    for n in (sys.argv[1:] or ALL):ALL[n]();print('OK',n,flush=True)

@@ -15,8 +15,8 @@ def trunk(h,r,c,bend=.15,seg=7,top=.35,roots=True,c2=None):
 def birch(h=6.2,s=1,c1='#5d7a2c',c2='#b4c254'):
     o,p=trunk(h,.16,'#d9d5c8',.22,7,.3,True,'#2d2a27')
     for i in range(7):
-        a=i*2.4;z=h*(.5+.07*i);b=p[min(5,int(z/h*5))]*[1,1,0]+[0,0,z];d=np.array([math.cos(a),math.sin(a),.45])*(1.25-.1*i);o.append(tube([b,b+d*.6,b+d],[.05,.035,.01],'#c9c4b5',5));o.append(leaves(b+d*1.0,(.85,.85,.62),64,.3,c1,c2,s*10+i,.2))
-    o.append(leaves(p[-1]+[0,0,.1],(.8,.8,.75),60,.3,c1,c2,s*10+9,.2));return o
+        a=i*2.4;z=h*(.5+.07*i);b=p[min(5,int(z/h*5))]*[1,1,0]+[0,0,z];d=np.array([math.cos(a),math.sin(a),.45])*(1.25-.1*i);o.append(tube([b,b+d*.6,b+d],[.05,.035,.01],'#c9c4b5',5));o.append(leaves(b+d*1.0,(.85,.85,.62),230,.17,c1,c2,s*10+i,.2))
+    o.append(leaves(p[-1]+[0,0,.1],(.8,.8,.75),220,.17,c1,c2,s*10+9,.2));return o
 @prop
 def tree_birch():return birch()
 @prop
@@ -25,21 +25,28 @@ def tree_birch2():return birch(5.2,3,'#7a6a22','#dba93c')
 def tree_oak():
     o,p=trunk(4.4,.34,'#54412f',.2,9,.55)
     for i in range(8):
-        a=i*2.4;z=2.4+.27*i;b=np.array([p[3][0],p[3][1],z]);d=np.array([math.cos(a),math.sin(a),.55])*(2.-.12*i);o.append(tube([b,b+d*.55,b+d],[.13,.09,.03],'#54412f',5));o.append(leaves(b+d*1.05,(1.15,1.15,.8),84,.36,'#35511f','#86a03c',40+i))
-    o.append(leaves([p[-1][0],p[-1][1],5.2],(1.3,1.3,.9),90,.36,'#3b5822','#93ab43',49));return o
+        a=i*2.4;z=2.4+.27*i;b=np.array([p[3][0],p[3][1],z]);d=np.array([math.cos(a),math.sin(a),.55])*(2.-.12*i);o.append(tube([b,b+d*.55,b+d],[.13,.09,.03],'#54412f',5));o.append(leaves(b+d*1.05,(1.15,1.15,.8),300,.2,'#35511f','#86a03c',40+i))
+    o.append(leaves([p[-1][0],p[-1][1],5.2],(1.3,1.3,.9),330,.2,'#3b5822','#93ab43',49));return o
+def bough(base,dirv,L,w,droop,c1,c2,snow=None,tw=7,q=None):
+    """еловая лапа: ось и два ряда веточек, хвоя свисает"""
+    q=q or rng;v=[];f=[];nn=[];cc=[];d=np.array(dirv,float);d/=np.linalg.norm(d);s=np.array([-d[1],d[0],0]);s/=np.linalg.norm(s)+1e-9;a1,a2,sn=lin(c1),lin(c2),lin(snow or c2)
+    P=lambda t:np.array(base)+d*L*t+np.array([0,0,-droop*L*t*t+.10*L*t])
+    def col(t,e):
+        k=np.clip(.25+.55*t+e+q.uniform(-.14,.14),0,1);c=a1*(1-k)+a2*k
+        return sn*q.uniform(.9,1.05) if snow and q.random()<.62*(.45+t) else c
+    for i in range(tw):
+        t=.1+.86*i/(tw-1);p=P(t);pn=P(min(1,t+.12));ax=pn-p;l=w*(1.02-t)**.62*q.uniform(.82,1.18)+.05*L
+        for sg in(-1,1):
+            tip=p+s*sg*l+d*l*.62+np.array([0,0,-l*q.uniform(.16,.34)]);b0=p-ax*.32;b1=p+ax*.75;m=(p+tip)/2+np.array([0,0,l*.1]);w_=ax*.55;o=len(v);v+=[b0,b1,m-w_*.8,m+w_*.75,tip];nn+=[(d*.3+[0,0,1])]*2+[s*sg*.4+[0,0,.9]]*2+[s*sg*.6+[0,0,.7]];cc+=[col(t,-.2)*.7,col(t,-.2)*.7,col(t,0),col(t,0),col(t,.22)*1.1];f+=[(o,o+1,o+3,o+2) if sg>0 else (o+1,o,o+2,o+3),(o+2,o+3,o+4) if sg>0 else (o+3,o+2,o+4)]
+    o=len(v);v+=[P(.86)-s*w*.1,P(.86)+s*w*.1,P(1.12)];nn+=[[0,0,1.]]*3;cc+=[col(.9,0),col(.9,0),col(1,.25)*1.1];f.append((o,o+1,o+2));R_=Part(v,f,'#fff',n=np.array(nn),mat='leaf');R_.c=np.clip(np.array(cc),0,1);return R_
 def conifer(h,r,n,c1,c2,snow=None,bare=0.):
-    o,p=trunk(h,.2,'#4a382a',.04,7,.18)
-    for i in range(n):
-        t=i/(n-1);z=h*(bare+(1-bare)*(.12+.8*t));R=r*(1-t)**.8+.18;hh=R*.75+.35;k=13;v=[];f=[];nn=[];cc=[]
-        for j in range(k*2):
-            a=j/(k*2)*6.283+i*.7;rr=R*(1.08 if j%2==0 else .72)*U(.9,1.1);v.append((rr*math.cos(a),rr*math.sin(a),z-(.16 if j%2==0 else 0)*R-U(0,.08)));nn.append((math.cos(a)*.7,math.sin(a)*.7,.6));cc.append(lin(c2)*(1.1 if j%2==0 else .7))
-        for j in range(k*2):
-            a=j/(k*2)*6.283+i*.7;v.append((R*.42*math.cos(a),R*.42*math.sin(a),z+hh*.42));nn.append((math.cos(a)*.5,math.sin(a)*.5,.8));cc.append(lin(snow) if snow and U(0,1)<.75 else lin(c1)*.9+lin(c2)*.1)
-        v.append((0,0,z+hh));nn.append((0,0,1));cc.append(lin(snow or c2))
-        m=k*2
-        for j in range(m):f.append((j,(j+1)%m,m+(j+1)%m,m+j));f.append((m+j,m+(j+1)%m,2*m))
-        P=Part(v,f,'#fff',n=np.array(nn));P.c=np.array(cc);o.append(P)
-    return o
+    q=np.random.default_rng(int(h*100));o,p=trunk(h,.2 if h>6 else .15,'#4a382a',.04,9,.14);z0=h*(bare+.1*(1-bare));m=int(n*1.75)
+    if bare:o+=[tube([[0,0,h*z],[.3*math.cos(z*40),.3*math.sin(z*40),h*z+.05]],[.03,.008],'#4a382a',5) for z in np.linspace(.12,bare,7)]
+    for i in range(m):
+        t=i/(m-1);z=z0+(h-z0)*(.0+.95*t);R=r*(1-t)**.78+.14;k=max(5,int(11*(1-t*.55)))
+        for j in range(k):
+            a=(j+.5*(i%2)+q.uniform(-.18,.18))/k*6.283;l=R*q.uniform(.84,1.12);up=.05+.5*t*t;o.append(bough([0,0,z],[math.cos(a),math.sin(a),up],l,l*.36,.34*(1-t*.75),c1,c2,snow,6 if l>.8 else 4,q))
+    o+=[bough([0,0,h*.95],[math.cos(a),math.sin(a),2.6],.42,.1,0,c1,c2,snow,3,q) for a in(0,2.1,4.2)];return o
 @prop
 def tree_spruce():return conifer(8.5,1.9,9,'#1f3524','#3f6440')
 @prop
@@ -68,16 +75,16 @@ def tree_burn2():return bare(2.6,.26,'#2b2726',3,6,'#171515')
 @prop
 def tree_willow():
     o=bare(4.6,.3,'#4a4436',8,9)
-    for i in range(34):
-        a=U(0,6.28);r=U(.7,1.9);t=np.array([r*math.cos(a),r*math.sin(a),U(3.4,4.7)-r*.3]);L=U(1.2,2.4);w=.09
+    for i in range(110):
+        a=U(0,6.28);r=U(.6,1.95);t=np.array([r*math.cos(a),r*math.sin(a),U(3.4,4.7)-r*.3]);L=U(1.2,2.5);w=.05
         P=Part([t+[-w,0,0],t+[w,0,0],t+[w*.8,.05,-L*.6],t+[0,.1,-L],t+[-w*.8,.05,-L*.6]],[(0,1,2,3,4)],'#5d6f3c',n=np.array([[math.cos(a),math.sin(a),.5]]*5));P.grad('#83914f',t[2]-L,t[2]);o.append(P)
-    o.append(leaves([0,0,4.3],(1.7,1.7,.7),110,.32,'#3b4a27','#7c8c48',5,.4));return o
+    o.append(leaves([0,0,4.3],(1.7,1.7,.7),420,.18,'#3b4a27','#7c8c48',5,.4));return o
 @prop
-def bush():return [leaves([0,0,.35],(.6,.55,.42),80,.24,'#35501f','#83a041',1)]
+def bush():return [leaves([0,0,.35],(.6,.55,.42),300,.13,'#35501f','#83a041',1)]
 @prop
-def bush_berry():return [leaves([0,0,.4],(.62,.58,.45),84,.22,'#2f4c22','#6d9142',2)]+[ell(.05,'#d23a4a',6,4,glow=False).tr((.58*math.cos(a)*math.cos(e),.55*math.sin(a)*math.cos(e),.42+.44*math.sin(e))) for a,e in [(i*2.4,.1+.09*(i%9)) for i in range(20)]]
+def bush_berry():return [leaves([0,0,.4],(.62,.58,.45),300,.12,'#2f4c22','#6d9142',2)]+[ell(.05,'#d23a4a',6,4,glow=False).tr((.58*math.cos(a)*math.cos(e),.55*math.sin(a)*math.cos(e),.42+.44*math.sin(e))) for a,e in [(i*2.4,.1+.09*(i%9)) for i in range(20)]]
 @prop
-def bush_snow():return [leaves([0,0,.3],(.5,.5,.36),60,.22,'#50666a','#e8f0f3',7)]+[ell(.045,'#7fd4ff',6,4,glow=True).tr((.48*math.cos(i*2.4),.48*math.sin(i*2.4),.25+.04*i)) for i in range(9)]
+def bush_snow():return [leaves([0,0,.3],(.5,.5,.36),220,.12,'#50666a','#e8f0f3',7)]+[ell(.045,'#7fd4ff',6,4,glow=True).tr((.48*math.cos(i*2.4),.48*math.sin(i*2.4),.25+.04*i)) for i in range(9)]
 def fronds(n,L,w,c1,c2,up=.6,seg=4,curl=.7):
     o=[]
     for i in range(n):
@@ -135,17 +142,17 @@ def mushroom():return shroom('#b5552f')
 @prop
 def mushroom_blue():return shroom('#59b8ff',1.3,True)
 @prop
-def rock1():return [rock(.75,'#7d7f7c',2,.35,(1.1,1,.8),1,'#5f7440')]
+def rock1():return [rock(.75,'#7d7f7c',3,.35,(1.1,1,.8),1,'#5f7440')]
 @prop
-def rock2():return [rock(1.25,'#75787a',2,.4,(1,1.2,.95),2,'#5f7440'),rock(.5,'#7d7f7c',1,.35,(1,1,.8),9,'#5f7440').tr((1.1,.5,0))]
+def rock2():return [rock(1.25,'#75787a',3,.4,(1,1.2,.95),2,'#5f7440'),rock(.5,'#7d7f7c',1,.35,(1,1,.8),9,'#5f7440').tr((1.1,.5,0))]
 @prop
-def rock3():return [rock(2.1,'#6c7072',2,.45,(1.2,1,1.25),3,'#5a6e3e'),rock(1.1,'#75787a',2,.4,(1,1,.9),5,'#5f7440').tr((1.8,-.7,0)),rock(.7,'#7d7f7c',1,.4,(1,1,.8),6,'#5f7440').tr((-1.7,.9,0))]
+def rock3():return [rock(2.1,'#6c7072',4,.45,(1.2,1,1.25),3,'#5a6e3e'),rock(1.1,'#75787a',3,.4,(1,1,.9),5,'#5f7440').tr((1.8,-.7,0)),rock(.7,'#7d7f7c',1,.4,(1,1,.8),6,'#5f7440').tr((-1.7,.9,0))]
 @prop
-def rock_snow():return [rock(1.4,'#66757f',2,.42,(1.1,1,.95),4,'#eef4f7'),rock(.6,'#66757f',1,.35,(1,1,.8),9,'#eef4f7').tr((1.2,.6,0))]
+def rock_snow():return [rock(1.4,'#66757f',3,.42,(1.1,1,.95),4,'#eef4f7'),rock(.6,'#66757f',1,.35,(1,1,.8),9,'#eef4f7').tr((1.2,.6,0))]
 @prop
-def rock_ash():return [rock(1.3,'#3a3637',2,.5,(1.1,1,1.1),8),rock(.6,'#454041',1,.4,(1,1,.8),9).tr((1.1,-.6,0))]
+def rock_ash():return [rock(1.3,'#3a3637',3,.5,(1.1,1,1.1),8),rock(.6,'#454041',1,.4,(1,1,.8),9).tr((1.1,-.6,0))]
 def ore(c,base='#6d6f6e',glow=False,seed=11,spiky=False):
-    o=[rock(.95,base,2,.35,(1.1,1,.85),seed)]
+    o=[rock(.95,base,3,.35,(1.1,1,.85),seed)]
     for i in range(13):
         a=i*2.4;e=.15+.09*i;d=np.array([math.cos(a)*math.cos(e),math.sin(a)*math.cos(e),math.sin(e)]);p=d*[.98,.9,.76]
         o.append(cone(.09,U(.25,.6),c,5,glow=glow,smooth=False).tr(p*.85,(-d[1]*70,d[0]*70,0)) if spiky else rock(U(.13,.24),c,1,.3,(1,1,1),i,glow=glow).tr(p*.93))
@@ -280,7 +287,7 @@ def r_rune():return [rock(1.,'#6a7073',2,.14,(.62,.26,1.5),41,'#5f7440').tr((0,0
 def r_grave():return [rock(.5,'#6a7073',1,.15,(.7,.22,1.1),i,'#5f7440').tr((0,.75,.4)) for i in(5,)]+[ell((.45,.85,.2),'#4a3b2b',10,5).tr((0,-.1,0))]+[rock(.12,'#7d7f7c',1,.3,(1,1,.7),i).tr((.45*math.cos(i*.7),-.1+.85*math.sin(i*.7),.05)) for i in range(9)]
 @prop
 def r_barrow():
-    o=[ell((5.,4.4,2.1),'#5b6f38',20,9).tr((0,.6,-.1)).noise(.35,.5)]
+    o=[ell((5.,4.4,2.1),'#6f8a45',44,20,mat='moss').tr((0,.6,-.1)).noise(.35,.5)]
     for x in(-1,1):o+=[rock(.8,'#6a7073',1,.2,(.55,.5,1.5),7+x).tr((x*1.05,-3.6,.9))]
     return o+[rock(1.,'#6a7073',1,.15,(1.6,.6,.32),9).tr((0,-3.6,2.1)),box((1.5,.6,1.8),'#0c0b0b').tr((0,-3.3,.9))]
 @prop
@@ -362,6 +369,217 @@ def lump(c,c2=None,glow=False):return [rock(.16,c if not c2 else '#6d6f6e',1,.35
 def meat(c,f):return [ell((.18,.13,.07),c,10,6).tr((0,0,.08)).noise(.02,6),ell((.185,.135,.045),f,10,6).tr((.01,.01,.06)).noise(.02,6),tube([(.12,0,.08),(.3,0,.1)],[.022,.018],'#eee6d0',6),ell(.034,'#eee6d0',6,5).tr((.31,.01,.1))]
 def bottle(c,glow=False):return [lathe([(.07,0),(.1,.03),(.1,.16),(.04,.24),(.035,.3)],9,c,glow=glow),cyl(.035,.05,7,'#8a6a48').tr((0,0,.3))]
 def bowl(c,bits):return [lathe([(.08,0),(.17,.05),(.2,.13),(.185,.13)],11,'#7a5c3e',cap=False),lathe([(.185,.115),(0,.12)],11,c,cap=False)]+[ell(.035,bits,6,4).tr((.1*math.cos(i*1.3),.1*math.sin(i*1.3),.125)) for i in range(5)]
+
+# ---------- мелочь под ногами (раскидывается шейдером) ----------
+def leafq(p,a,L,w,c,c2,tilt=.2):
+    d=np.array([math.cos(a),math.sin(a),0]);s=np.array([-d[1],d[0],0]);z=np.array([0,0,1.]);p=np.array(p,float)
+    P=Part([p,p+d*L*.35+s*w+z*L*tilt*.6,p+d*L*.75+s*w*.7+z*L*tilt,p+d*L+z*L*tilt*.5,p+d*L*.75-s*w*.7+z*L*tilt,p+d*L*.35-s*w+z*L*tilt*.6],[(0,1,2,3),(0,3,4,5)],c,n=np.array([[0,0,1.]]*6));P.grad(c2,p[2],p[2]+L*tilt+.001);return P
+@prop
+def sc_leaf():return [leafq((U(-.5,.5),U(-.5,.5),U(.005,.03)),U(0,6.28),U(.07,.13),U(.022,.04),['#8a5a2a','#a8742e','#6b4526','#b58a3a','#7a3f22'][i%5],['#c9963f','#8a5a2a','#d0a24a'][i%3],U(.05,.35)) for i in range(22)]
+@prop
+def sc_peb():return [rock(U(.02,.09)*(1.5 if i==0 else 1),['#8d8f8c','#8f8a7f','#a59f93','#77796f'][i%4],1,.3,(1.1,1,.65),i).tr((U(-.4,.4),U(-.4,.4),.0)) for i in range(9)]
+@prop
+def sc_twig():
+    o=[]
+    for i in range(6):
+        x,y,a=U(-.4,.4),U(-.4,.4),U(0,6.28);L=U(.15,.4);dx,dy=math.cos(a)*L,math.sin(a)*L;o.append(tube([(x-dx,y-dy,.012),(x,y,.03),(x+dx,y+dy,.012)],[.012,.01,.005],'#54412f',5));o.append(tube([(x,y,.025),(x+dx*.4-dy*.4,y+dy*.4+dx*.4,.05)],[.007,.003],'#54412f',4))
+    for i in range(3):o.append(ell((.035,.035,.06),'#6b4a2c',8,6,).tr((U(-.3,.3),U(-.3,.3),.03),(80,0,i*70)))
+    return o
+@prop
+def sc_dry():
+    o=[]
+    for i in range(16):
+        x,y=U(-.14,.14),U(-.14,.14);h=U(.5,.95);a=U(0,6.28);b=U(.08,.3);bx,by=b*math.cos(a),b*math.sin(a);o.append(tube([(x,y,0),(x+bx*.3,y+by*.3,h*.6),(x+bx,y+by,h)],[.008,.006,.003],'#b59a55',3))
+        if i%2==0:
+            for j in range(5):o.append(leafq((x+bx*(.7+.06*j),y+by*(.7+.06*j),h*(.86+.03*j)),a+j*2.4,.07,.014,'#d8bf7c','#e6d49a',.9))
+    return o+grass('#8a8a42','#c2ae62',9,.5,.16,.018)
+@prop
+def sc_broad():return [leafq((0,0,.02),i*2.4,U(.2,.36),U(.055,.085),'#3f6228','#7fa348',U(.35,.8)) for i in range(11)]
+@prop
+def sc_clover():
+    o=[]
+    for i in range(16):
+        x,y,h=U(-.3,.3),U(-.3,.3),U(.05,.12);o.append(tube([(x,y,0),(x,y,h)],[.004,.003],'#4f7a3a',3))
+        for j in range(3):o.append(leafq((x,y,h),j*2.094+i,.055,.026,'#3f7030','#8fbf62',.25))
+    for i in range(3):o.append(ell(.028,['#f0e8f2','#d9a8cf'][i%2],8,6).tr((U(-.25,.25),U(-.25,.25),.16)))
+    return o
+@prop
+def sc_lily():
+    o=[]
+    for i in range(4):
+        x,y,r=U(-.6,.6),U(-.6,.6),U(.16,.3);n=16;a0=U(0,6.28);v=[(x,y,.012)]+[(x+r*math.cos(a0+.25+k/n*5.8),y+r*math.sin(a0+.25+k/n*5.8),.012+.02*(k%2)*.4+.012) for k in range(n+1)];P=Part(v,[(0,k+1,k+2) for k in range(n)],'#4a7a35',n=np.array([[0,0,1.]]*len(v)));o.append(P)
+        if i==0:
+            for ring,(L,t,c) in enumerate(((.13,.6,'#f4e6ee'),(.1,1.3,'#f0c8da'))):
+                for j in range(8):o.append(leafq((x+.05,y,.04),j*.785+ring*.4,L,.03,c,'#ffffff',t))
+            o.append(ell(.025,'#e8b93a',7,5).tr((x+.05,y,.07)))
+    return o
+@prop
+def sc_ash():return [rock(U(.05,.16),['#1c1a1b','#2b2627','#3a3334'][i%3],2,.5,(1.2,.8,.7),i).tr((U(-.4,.4),U(-.4,.4),.0)) for i in range(6)]+[tube([(U(-.3,.3),U(-.3,.3),0),(U(-.35,.35),U(-.35,.35),U(.12,.4))],[.02,.006],'#1d1918',5) for i in range(4)]
+@prop
+def sc_frost():
+    o=grass('#8a9a8f','#eef6fb',13,.42,.17,.02)+[leafq((U(-.1,.1),U(-.1,.1),U(.2,.36)),i*2.4,.08,.02,'#dfeaf2','#ffffff',.5) for i in range(8)];return o
+@prop
+def sc_ice():return [cone(U(.03,.07),U(.1,.34),'#a8dcf5',6,smooth=False,mat='ice').tr((U(-.25,.25),U(-.25,.25),-.02),(U(-28,28),U(-28,28),i*50)) for i in range(7)]
+@prop
+def sc_hum():return [ell((U(.1,.24),U(.1,.24),U(.03,.06)),'#7d9a50',12,6,mat='moss').tr((U(-.4,.4),U(-.4,.4),-.01)).noise(.04,7) for i in range(5)]
+@prop
+def sc_heath():
+    o=[]
+    for i in range(16):
+        a=i*2.4;b=U(.08,.24);h=U(.16,.32);p=np.array([b*math.cos(a),b*math.sin(a),h]);o.append(tube([(0,0,0),p*[.5,.5,.6],p],[.008,.006,.003],'#5a4330',3))
+        for j in range(7):o.append(leafq(p*(.55+.075*j),a+j*2.4,.035,.011,['#5f7038','#8a4a8f','#b06ab0','#a05aa0'][min(3,j//2)],'#cf94cf' if j>2 else '#7f9048',.8))
+    return o
+
+# ---------- оружие: вторая версия, с долом, обмоткой, заклёпками ----------
+def grip(z0,z1,r=.017,c='#3b2a1e',c2='#5b4029'):
+    o=[tube([(0,0,z0),(0,0,z1)],[r,r],c,8,mat='leather')];n=int((z1-z0)/.018)
+    for i in range(n):
+        z=z0+(i+.5)*(z1-z0)/n;o.append(tube([(r*1.02*math.cos(a),r*1.02*math.sin(a),z+.006*math.sin(a)) for a in np.linspace(0,6.283,7)],[.005]*7,c2,4,mat='leather'))
+    return o
+def blade(c,z0,L,w,t=.011,fuller=True,curve=0.,edge=None):
+    n=14;v=[];f=[];Z=np.linspace(0,1,n)
+    for i,k in enumerate(Z):
+        ww=w*(1-.18*k) if k<.86 else w*(1-.18*.86)*max(.02,1-((k-.86)/.14)**1.4);z=z0+L*k;y=curve*k*k;tt=t*(1-.45*k);fl=.35*tt if fuller and k<.72 else tt
+        v+=[(0,y-ww,z),(tt,y-ww*.45,z),(fl,y,z),(tt,y+ww*.45,z),(0,y+ww,z),(-tt,y+ww*.45,z),(-fl,y,z),(-tt,y-ww*.45,z)]
+    for i in range(n-1):
+        for j in range(8):f.append((i*8+j,i*8+(j+1)%8,(i+1)*8+(j+1)%8,(i+1)*8+j))
+    return Part(v,f,c,smooth=False,mat='metal')
+def sword(c,L=.85,g='#8a6a34',glow=None):
+    o=grip(-.12,.07)+[blade(c,.1,L-.02,.036)]
+    o.append(tube([(0,-.125,.118),(0,-.07,.098),(0,0,.092),(0,.07,.098),(0,.125,.118)],[.011,.014,.02,.014,.011],g,8,mat='metal'));o+=[ell(.017,g,8,6,mat='metal').tr((0,y,.12)) for y in(-.13,.13)]
+    o+=[ell((.022,.03,.026),g,10,7,mat='metal').tr((0,0,-.14)),ell(.012,'#8a3b2e' if not glow else glow,8,6,glow=bool(glow)).tr((.018,0,-.14)),lathe([(.024,.075),(.026,.09),(.022,.1)],10,g,mat='metal')]
+    if glow:
+        for i in range(5):o.append(box((.026,.008,.055),glow,0,glow=True).tr((0,0,.24+i*L*.14),(12*(-1)**i,0,0)))
+    return o
+def dagger(c,g='#8a6a34',glow=None,flint=False):
+    o=grip(-.1,.05,.015)
+    if flint:return [tube([(0,0,-.12),(0,0,.06)],[.02,.024],'#6b4f35',7)]+[tube([(.026*math.cos(a),.026*math.sin(a),.03+.004*a) for a in np.linspace(0,18.8,22)],[.005]*22,'#c9b98a',4),rock(.09,c,2,.35,(.28,.55,2.),5,smooth=False).tr((0,0,.17))]
+    o+=[blade(c,.065,.32,.027,.009,True,.03),tube([(0,-.055,.07),(0,0,.055),(0,.055,.04)],[.009,.014,.009],g,7,mat='metal'),ell((.018,.022,.018),g,9,6,mat='metal').tr((0,0,-.115))]
+    if glow:o+=[box((.02,.006,.04),glow,0,glow=True).tr((0,.004*i,.14+.06*i)) for i in range(3)]
+    return o
+def haft(L=.75,c='#6b4f35',r=.022):return [tube([(0,0,-.2),(.003,0,L*.2),(-.003,0,L*.6),(0,0,L)],[r*1.15,r*.9,r*.92,r*1.1],c,9,mat='bark')]+grip(-.13,.08,r*1.12)+[tube([(0,0,-.215),(0,0,-.19)],[r*1.3,r*1.3],'#4b4038',8,mat='metal')]
+def axe(c,s=1.):
+    n=9;v=[];f=[];A=np.linspace(-1,1,n)
+    for x in(1,-1):
+        for a in A:v.append((.004*x,-.27*s*(1-.13*a*a),.63+a*.155*s+.02))
+        for a in A:v.append((.019*x,-.045,.63+a*.05))
+    for k in range(2):
+        b=k*2*n
+        for i in range(n-1):f.append((b+i,b+i+1,b+n+i+1,b+n+i))
+    for i in range(n-1):f.append((i,i+1,2*n+i+1,2*n+i))
+    f+=[(0,n,3*n,2*n),(n-1,2*n-1,4*n-1,3*n-1)]
+    return haft(.74)+[Part(v,f,c,smooth=False,mat='metal'),box((.052,.105,.125),c,.012,mat='metal').tr((0,.0,.635)),box((.04,.05,.08),c,.01,mat='metal').tr((0,.07,.635))]+[ell(.008,'#c9b98a',6,5,mat='metal').tr((x,0,.635+z)) for x in(-.028,.028) for z in(-.035,.035)]+[tube([(.03*math.cos(a),.03*math.sin(a),.545+.004*a) for a in np.linspace(0,18.8,20)],[.005]*20,'#8a6a48',4)]
+def pick(c):
+    v=[(0,-.42,.55),(0,-.3,.66),(0,-.15,.725),(0,0,.745),(0,.15,.725),(0,.27,.68),(0,.34,.65)]
+    return haft(.75)+[tube(v,[.004,.022,.033,.042,.033,.026,.02],c,6,smooth=False,mat='metal'),box((.012,.09,.05),c,.004,mat='metal').tr((0,.37,.635),(-20,0,0)),lathe([(.034,-.05),(.04,0),(.034,.05)],10,'#4b4038',mat='metal').tr((0,0,.735))]
+def spear(c):return [tube([(0,0,-.75),(.002,0,0),(0,0,.92)],[.017,.02,.017],'#6b4f35',9,mat='bark')]+grip(-.15,.15,.021)+[blade(c,.93,.34,.045,.013,False),lathe([(.019,.84),(.026,.88),(.022,.95)],9,c,mat='metal'),cone(.019,.09,c,7,mat='metal').tr((0,0,-.75),(180,0,0))]+[tube([(.024*math.cos(a),.024*math.sin(a),.8+.004*a) for a in np.linspace(0,18.8,20)],[.005]*20,'#8a3b2e',4)]
+def mace(c,spk=True):
+    o=haft(.66)+[lathe([(.03,.6),(.045,.63),(.045,.65),(.06,.67),(.085,.72),(.085,.78),(.055,.83),(.0,.85)],12,c,smooth=False,mat='metal')]
+    if spk:o+=[cone(.022,.085,c,5,smooth=False,mat='metal').tr((.075*math.cos(a),.075*math.sin(a),.75),(-math.sin(a)*90,math.cos(a)*90,0)) for a in np.arange(8)*.785]+[cone(.022,.09,c,5,smooth=False,mat='metal').tr((0,0,.84))]
+    else:o+=[box((.012,.075,.15),c,.004,mat='metal').tr((.085*math.cos(a),.085*math.sin(a),.75),(0,0,math.degrees(a)+90)) for a in np.arange(7)*.8976]
+    return o
+def shield(c,rim,boss):
+    o=[];n=7;R=.42
+    for i in range(n):
+        x=-R+(i+.5)*2*R/n;hh=math.sqrt(max(.01,R*R-(abs(x)+R/n*.6)**2));o.append(box((2*R/n-.006,.022+.004*(i%2),hh*2),c,.004,mat='planks').tr((x,-.018*(1-(x/R)**2),0)))
+    o.append(tube([(R*math.cos(a),0,R*math.sin(a)) for a in np.linspace(0,6.283,29)],[.022]*29,rim,7,mat='metal'));o.append(lathe([(.135,0),(.13,.012),(.1,.02),(.092,.05),(.055,.08),(0,.09)],16,boss,mat='metal').tr((0,-.03,0),(90,0,0)))
+    o+=[ell(.012,boss,7,5,mat='metal').tr((.115*math.cos(a),-.045,.115*math.sin(a))) for a in np.arange(8)*.785]+[ell(.013,boss,7,5,mat='metal').tr((R*math.cos(a),-.022,R*math.sin(a))) for a in np.arange(12)*.5236+.26]
+    o+=[box((.028,.012,R*1.5),rim,.004,mat='metal').tr((x,-.034,0)) for x in(-.2,.2)];return o
+def bow(c,g=None):
+    P=[(0,.13,-.66),(0,.045,-.6),(0,-.03,-.42),(0,-.095,-.16),(0,-.07,0),(0,-.095,.16),(0,-.03,.42),(0,.045,.6),(0,.13,.66)]
+    return [tube(P,[.007,.011,.018,.023,.026,.023,.018,.011,.007],c,9,mat='bark'),tube([(0,.125,-.655),(0,.125,.655)],[.0035,.0035],'#e6dcc4',4)]+[tube([(.028*math.cos(a),-.07+.028*math.sin(a),-.09+.0072*a) for a in np.linspace(0,25,34)],[.006]*34,g or '#3b2a1e',4,mat='leather')]+[tube([(.02*math.cos(a),y+.02*math.sin(a),z+.004*a*(1 if z>0 else -1)) for a in np.linspace(0,12.6,14)],[.005]*14,'#8a3b2e' if not g else '#7fd8ff',4) for y,z in((-.03,.4),(-.03,-.4))]
+# ---------- море, пещеры, находки ----------
+@prop
+def cave_mouth():
+    o=[]
+    for i in range(11):
+        a=i/10*math.pi;x=2.05*math.cos(a);z=2.5*math.sin(a)**.8 if 0<i<10 else .2;o.append(rock(U(.7,1.),['#6c7072','#75787a','#5e6467'][i%3],3,.4,(1,1.1,1),i+3,'#5f7440').tr((x*1.12,.15+U(-.15,.15),z)))
+    for s_ in(-1,1):o.append(rock(1.2,'#6c7072',3,.4,(1,1,1.2),20+s_,'#5f7440').tr((s_*2.9,.5,.4)))
+    o.append(Part([(1.9*math.cos(a),.35,max(0,2.35*math.sin(a))) for a in np.linspace(0,math.pi,14)],[tuple(range(14))],'#020203',smooth=False,mat='plain'));o+=[rock(U(.12,.3),'#75787a',2,.4,(1,1,.7),40+i).tr((U(-2,2),U(-1.6,-.7),0)) for i in range(7)]
+    o+=[tube([(-1.5+.6*i,-.75,2.3-abs(i-2)*.25),(-1.45+.6*i,-.9,1.7-abs(i-2)*.25),(-1.5+.6*i,-.85,1.3+U(-.2,.2))],[.02,.014,.005],'#4f6a3a',4) for i in range(6)];return o
+@prop
+def rope_exit():
+    o=[tube([(.02*math.sin(z*3),.02*math.cos(z*2),z) for z in np.linspace(.05,9,30)],[.03]*30,'#b59a6a',7)]+[ell((.055,.055,.05),'#a08a5a',8,6).tr((0,0,z)) for z in np.arange(.5,8.6,.55)]
+    return o+[tube([(.16*math.cos(a)*(1+a*.03),.16*math.sin(a)*(1+a*.03),.03) for a in np.linspace(0,15,40)],[.03]*40,'#b59a6a',5)]+[rock(U(.15,.45),['#6c7072','#75787a'][i%2],3,.4,(1,1,.7),60+i,'#5f7440').tr((U(.8,1.5)*math.cos(i),U(.8,1.5)*math.sin(i),0)) for i in range(8)]+fronds(6,.4,.05,'#4f7a3a','#8fae52',1.,3)
+@prop
+def stalag():return [cone(U(.12,.3)*(1.5 if i==0 else 1),U(.5,1.)*(1.9 if i==0 else 1),['#6f6a62','#7d7870','#5e5a54'][i%3],9,mat='stone').tr((0 if i==0 else U(-.6,.6),0 if i==0 else U(-.6,.6),-.05),(U(-6,6),U(-6,6),0)).noise(.05,5) for i in range(6)]
+@prop
+def glowshroom():
+    o=[]
+    for i in range(7):
+        x,y=U(-.35,.35),U(-.35,.35);h=U(.12,.45);r=U(.06,.15);o+=[tube([(x*.8,y*.8,0),(x,y,h*.6),(x,y,h)],[.022,.016,.014],'#cfd8c8',6),lathe([(r,0),(r*.95,r*.35),(r*.55,r*.75),(0,r*.9)],12,'#3fae9a').tr((x,y,h-.01)),lathe([(r*.92,-.004),(0,.01)],12,'#7ff5d0',glow=True).tr((x,y,h-.012))]
+    return o
+@prop
+def crystal_small():return [cone(U(.05,.12),U(.3,.8),'#8fe0ff',6,smooth=False,mat='ice').tr((U(-.25,.25),U(-.25,.25),-.05),(U(-30,30),U(-30,30),i*40)) for i in range(6)]+[cone(.05,.35,'#bff0ff',5,smooth=False,glow=True).tr((0,0,0),(8,5,0))]
+@prop
+def kelp():
+    o=[]
+    for i in range(9):
+        x,y=U(-.4,.4),U(-.4,.4);h=U(.9,2.);w=U(.04,.08);b=U(-.3,.3);v=[];f=[]
+        for j in range(8):
+            t=j/7;v+=[(x+b*t+.09*math.sin(t*9+i)-w*(1-t*.7),y+.05*math.cos(t*8),h*t),(x+b*t+.09*math.sin(t*9+i)+w*(1-t*.7),y+.05*math.cos(t*8),h*t)]
+        for j in range(7):f.append((j*2,j*2+1,j*2+3,j*2+2))
+        P=Part(v,f,'#3f5a2a',n=np.array([[0,-.4,.9]]*16));P.grad('#8a9a3a',0,h);o.append(P)
+    return o
+@prop
+def beacon():
+    o=[rock(U(.35,.5),'#6c7072',2,.3,(1,1,.7),i,'#5f7440').tr((.85*math.cos(i*.785),.85*math.sin(i*.785),.15)) for i in range(8)]+[tube([(.7*math.cos(a),.7*math.sin(a),0),(.22*math.cos(a),.22*math.sin(a),1.75)],[.07,.055],'#5a4330',7,mat='bark') for a in(0.5,2.6,4.7)]
+    return o+[lathe([(.18,1.6),(.5,1.72),(.58,1.95),(.53,1.95),(.44,1.76),(0,1.7)],14,'#4b4038',cap=False,mat='metal')]+[tube([(U(-.35,.35),U(-.35,.35),1.78),(U(-.3,.3),U(-.3,.3),2.0)],[.045,.035],'#54412f',6,mat='bark') for i in range(7)]
+@prop
+def pier():
+    o=[]
+    for i in range(16):o.append(box((1.9+U(-.12,.12),.46,.07),WD[i%4],.012,mat='planks').tr((U(-.04,.04),-i*.5+.5,.78),(0,U(-1,1),U(-2,2))))
+    for i in range(5):
+        for s_ in(-1,1):o.append(tube([(s_*.95,-i*1.8+.4,-2.4),(s_*.95,-i*1.8+.4,1.05+U(0,.25))],[.1,.09],POST,8,mat='bark'))
+    o+=[tube([(s_*.7,.7,.7),(s_*.7,-7.2,.7)],[.07,.07],POST,6,mat='bark') for s_ in(-1,1)]+[tube([(.95+.12*math.cos(a),-6.8+.12*math.sin(a),.95+.02*a) for a in np.linspace(0,18,24)],[.025]*24,'#b59a6a',5)];return o
+@prop
+def boat():
+    o=[]
+    for s_ in(-1,1):
+        for j in range(4):o.append(tube([(s_*(.16+.17*j)*math.sin(math.pi*(t*.94+.03))**.55,-1.75+3.5*t,.02+.135*j+(abs(t-.5)*2)**3*.42) for t in np.linspace(0,1,13)],[.075]*13,WD[j],6,mat='planks'))
+    o+=[tube([(s_*.72*math.sin(math.pi*(t*.94+.03))**.55,-1.75+3.5*t,.5+(abs(t-.5)*2)**3*.45) for t in np.linspace(0,1,13)],[.035]*13,'#5a4330',6) for s_ in(-1,1)]
+    v=[(0,-1.6,.12)]+[(.52*math.sin(math.pi*t),-1.6+3.2*t,.1) for t in np.linspace(.08,.92,9)]+[(0,1.6,.12)]+[(-.52*math.sin(math.pi*t),-1.6+3.2*t,.1) for t in np.linspace(.92,.08,9)];o.append(Part(v,[tuple(range(len(v)))],'#6b4f35',mat='planks'))
+    o+=[box((1.2,.26,.05),WD[i],.01,mat='planks').tr((0,y,.4)) for i,y in enumerate((-.75,.35,1.1))]+[tube([(0,-1.78,.2),(0,-1.95,.75),(0,-1.85,1.05),(0,-1.7,1.1)],[.07,.06,.045,.03],'#5a4330',8,mat='bark'),lathe([(.05,0),(.09,.03),(.09,.15),(.05,.18)],9,'#4b4038',mat='metal').tr((0,-1.72,.82)),ell(.045,'#ffcf7a',8,6,glow=True).tr((0,-1.72,.91))];return o
+@prop
+def oar():return [tube([(0,0,-.9),(0,0,.7)],[.022,.024],'#8a6a48',7,mat='bark'),box((.02,.17,.5),'#7a5c3e',.008,mat='planks').tr((0,0,-1.1))]
+def fish_(c,c2,L=.4,h=.11):
+    P=lathe([(.004,0),(h*.45,L*.12),(h*.72,L*.35),(h*.62,L*.6),(h*.25,L*.85),(h*.12,L*.95)],12,c,cap=False).tr((0,0,0),(90,0,0),(.55,1,1.25));P.grad(c2,-h*.5,h*.7);y0=P.v[:,1].min();y1=P.v[:,1].max();t=y0 if abs(y0)>abs(y1) else y1;s_=1 if t>0 else -1
+    return [P,Part([(0,t*.93,0),(0,t+s_*.1,.1),(0,t+s_*.05,0),(0,t+s_*.1,-.1)],[(0,1,2),(0,2,3)],c2),Part([(0,t*.3,h*.7),(0,t*.55,h*1.35),(0,t*.75,h*.4)],[(0,1,2)],c2)]+[ell(.011,'#101010',6,5).tr((x,t*.1,.012)) for x in(-.022,.022)]
+@prop
+def fish():return fish_('#8fa3ad','#4a5f6a',.42)
+@prop
+def butterfly():
+    o=[ell((.006,.03,.006),'#1d1a18',6,4)]
+    return o+[Part([(0,.02,0),(s_*.07,.05,.0),(s_*.075,.01,0),(s_*.03,-.005,0)],[(0,1,2,3)],'#e8a23a',n=np.array([[0,0,1.]]*4)) for s_ in(-1,1)]+[Part([(0,0,0),(s_*.05,-.005,0),(s_*.045,-.045,0),(s_*.01,-.035,0)],[(0,1,2,3)],'#c9702a',n=np.array([[0,0,1.]]*4)) for s_ in(-1,1)]
+@prop
+def whale():
+    n=34;m=22;Y=np.linspace(0,1,n);v=[];f=[];c=[];rg=np.random.default_rng(8);a1,a2,a3=lin('#22343f'),lin('#4d6b78'),lin('#a9bcc2')
+    W=lambda t:np.interp(t,[0,.04,.12,.25,.42,.6,.78,.9,.97,1],[.25,.75,1.15,1.5,1.7,1.45,.85,.42,.24,.12]);Hh=lambda t:np.interp(t,[0,.04,.12,.25,.42,.6,.78,.9,.97,1],[.2,.5,.8,1.15,1.35,1.2,.8,.5,.34,.2])
+    for i,t in enumerate(Y):
+        for j in range(m):
+            a=j/m*6.2832;x=W(t)*math.sin(a);z=Hh(t)*math.cos(a);z=z*(1.0 if z>0 else .85)+(.18*math.exp(-((t-.66)/.035)**2)*8*max(0,math.cos(a))**14);g=.06*math.sin(a*22)*(z<-.1)*(t<.55)
+            v.append((x*(1+g),-6.2+13.2*t,z));q=max(0,min(1,.5+.5*math.cos(a)));s_=float(rg.uniform(.85,1.15));c.append((a1*q+a2*(1-q)+(a3*.5 if z<-.55 else 0))*s_)
+    for i in range(n-1):
+        for j in range(m):f.append((i*m+j,i*m+(j+1)%m,(i+1)*m+(j+1)%m,(i+1)*m+j))
+    P=Part(v,f,'#22343f',mat='skin');P.c=np.clip(np.array(c),0,1);o=[P]
+    def fin(pts,th,c0):
+        k=len(pts);pts=np.array(pts,float);V=[tuple(p+[0,0,th*(1-abs(2*i/(k-1)-1))]) for i,p in enumerate(pts)]+[tuple(p-[0,0,th*(1-abs(2*i/(k-1)-1))]) for i,p in enumerate(pts)];cen=pts.mean(0);V+=[tuple(cen+[0,0,th*1.6]),tuple(cen-[0,0,th*1.6])];F=[(i,(i+1)%k,2*k) for i in range(k)]+[(k+(i+1)%k,k+i,2*k+1) for i in range(k)]+[(i,k+i,k+(i+1)%k,(i+1)%k) for i in range(k)];return Part(V,F,c0,mat='skin')
+    for s_ in(-1,1):
+        o.append(fin([(s_*1.35,-3.0,-.35),(s_*2.3,-2.5,-.5),(s_*3.5,-1.3,-.6),(s_*4.3,.2,-.62),(s_*4.2,.6,-.62),(s_*3.3,-.1,-.6),(s_*2.2,-1.0,-.5),(s_*1.4,-1.5,-.4)],.1,'#3d5866'))
+        o.append(fin([(0,6.5,.05),(s_*.9,6.75,.05),(s_*2.1,7.6,.1),(s_*2.7,8.6,.14),(s_*2.4,8.5,.14),(s_*1.4,8.0,.1),(s_*.5,7.9,.06),(0,7.6,.05)],.09,'#2b404c'))
+        o+=[ell(.075,'#0a0b0d',8,6).tr((s_*1.02,-4.55,.0))]+[ell((.05,.05,.03),'#c9d2d2',7,5,mat='bone').tr((s_*rg.uniform(.1,.9),rg.uniform(-6,-3.2),float(rg.uniform(.55,.75)))) for i in range(12)]
+        o+=[tube([(s_*(.28+.05*i),-1.6+i*1.15,1.36-abs(i-1.2)*.09),(s_*(.42+.05*i),-1.2+i*1.15,1.3-abs(i-1.2)*.09)],[.035,.02],'#6fdcf2',5,glow=True) for i in range(5)]
+    return o+[ell((.09,.14,.04),'#0d1114',8,5).tr((s_*.11,-3.55,1.13)) for s_ in(-1,1)]
+@prop
+def ribs():
+    c='#d8d0ba';o=[tube([(0,-.75,.2),(0,-.3,.36),(0,.2,.34),(0,.6,.2)],[.03,.045,.04,.02],c,7,mat='bone')]
+    for i in range(6):
+        y=-.42+i*.17;w=.26*math.sin((i+1.2)/7.4*math.pi)+.05
+        for s_ in(-1,1):o.append(tube([(0,y,.34),(s_*w,y+.03,.3),(s_*w*1.15,y+.05,.12),(s_*w*.7,y+.06,.02)],[.02,.017,.013,.006],c,6,mat='bone'))
+    o+=[ell((.1,.17,.09),c,10,7,mat='bone').tr((0,-.95,.12)),cone(.055,.2,c,7,mat='bone').tr((0,-1.05,.09),(95,0,0))]+[ell(.022,'#1a1715',6,5).tr((s_*.075,-.98,.16)) for s_ in(-1,1)]+[tube([(s_*.2,y,.03),(s_*.45,y+.15,.02)],[.022,.016],c,6,mat='bone') for s_ in(-1,1) for y in(-.35,.5)];return o
+def flask():return [lathe([(.05,0),(.085,.02),(.095,.09),(.075,.17),(.035,.21),(.03,.27),(.038,.28)],14,'#7a4a2c',mat='leather'),cyl(.028,.05,9,'#8a6a48').tr((0,0,.27)),ell((.03,.03,.034),'#ffb45a',9,7,glow=True).tr((.075,-.05,.09))]+[tube([(.098*math.cos(a),.098*math.sin(a),.09+.006*a) for a in np.linspace(0,12.6,24)],[.006]*24,'#c9b98a',4)]
+def mbox():return [box((.34,.24,.16),'#6b4326',.015,mat='planks').tr((0,0,.08)),box((.34,.24,.025),'#7f5230',.01,mat='planks').tr((0,.1,.25),(-70,0,0)),cyl(.045,.22,12,'#c99a48',mat='metal').tr((-.11,0,.17),(0,90,0)),tube([(.17,0,.1),(.23,0,.1),(.23,0,.18)],[.008]*3,'#c99a48',6,mat='metal'),ell(.018,'#e6dcc4',8,6).tr((.23,0,.19)),box((.26,.004,.05),'#a9743a',0,mat='metal').tr((0,-.121,.08))]
+
 def fold(c,c2):return [box((.42,.3,.06),c,.025).tr((0,0,.04+.065*i),(0,0,i*5)) for i in range(3)]+[tube([(-.03,-.17,.1),(-.03,0,.22),(-.03,.17,.1)],[.015]*3,c2,4)]
 def armor(c,c2):return [lathe([(.16,0),(.19,.14),(.22,.3),(.16,.4),(.08,.43)],12,c,cap=False).tr(sc=(1,.7,1)),lathe([(.165,.0),(.175,.05)],12,c2,cap=False).tr(sc=(1,.72,1))]+[ell((.09,.09,.07),c2,8,5).tr((x*.22,0,.35)) for x in(-1,1)]
 def scroll():return [tube([(-.2,0,.05),(.2,0,.05)],[.05,.05],'#d8c79a',9),tube([(-.03,0,.05),(.03,0,.05)],[.056,.056],'#8a3b2e',9)]
@@ -386,9 +604,13 @@ IT=dict(i_wood=M['log'],i_core=lambda:[cyl(.1,.9,8,'#4a3423').tr((-.45,y,z),(0,9
  a_1=lambda:armor('#7b5a3c','#6d4a2f'),a_2=lambda:armor('#a9743a','#c99a48'),a_3=lambda:armor('#6f7881','#8f99a3'),a_4=lambda:armor('#c9ced1','#3a4a52')+[box((.1,.02,.06),'#7ff5e6',0,glow=True).tr((0,-.16,.28))],a_5=lambda:armor('#cfe6ff','#b5803f'),
  t_cape=lambda:[lathe([(.09,.42),(.2,.3),(.27,0)],11,'#6d6e74',cap=False).tr(sc=(1,.6,1)),lathe([(.1,.4),(.14,.42),(.1,.46)],10,'#8c8d90',cap=False)],t_ears=lambda:[tube([(-.15,0,.12),(-.12,0,.26),(0,0,.32),(.12,0,.26),(.15,0,.12)],[.014]*5,'#6b4f35',5)]+[ell((.05,.07,.08),'#b5803f',8,6).tr((x*.15,0,.1)) for x in(-1,1)],t_amul=lambda:[tube([(.13*math.cos(a),0,.2+.13*math.sin(a)) for a in np.linspace(0,6.283,13)],[.008]*13,'#8a6a48',4),bell(.12,'#b5803f').tr((0,-.01,-.03))],t_belt=lambda:[lathe([(.17,0),(.17,.07)],13,'#5a3d28',cap=False),box((.09,.03,.09),'#b98a3a',.01).tr((0,-.17,.035))],
  i_arrow_fly=lambda:[cyl(.01,.8,4,'#8a6a48').tr(rot=(90,0,0)),cone(.03,.12,'#9aa0a4',4).tr((0,-.78,0),(90,0,0)),box((.06,.12,.004),'#d8d0ba').tr((0,-.08,0)),box((.004,.12,.06),'#d8d0ba').tr((0,-.08,0))],fx_orb=lambda:[ell(.16,'#ffffff',9,7,glow=True)],fx_spike=lambda:[cone(.22,1.8,'#ffffff',5,smooth=False).tr((U(-.4,.4),U(-.4,.4),-.1),(U(-20,20),U(-20,20),0)) for _ in range(5)])
+IT.update(w_dag_flint=lambda:dagger('#4a4e58',flint=True),w_dag_bronze=lambda:dagger('#c99a48'),w_dag_iron=lambda:dagger('#a2acb5','#4b4038'),w_dag_star=lambda:dagger('#dcecff','#b5803f','#7fd8ff'),
+ w_rod=lambda:[tube([(0,0,-.3),(0,.01,.5),(0,.05,1.2),(0,.14,1.75)],[.018,.014,.009,.004],'#8a6a48',7,mat='bark')]+grip(-.28,-.05,.02)+[lathe([(.045,0),(.05,.01),(.05,.05),(.045,.06)],12,'#b5803f',mat='metal').tr((0,-.05,.05),(0,90,0)),tube([(0,.14,1.75),(0,.5,.9),(0,.42,.4)],[.0025]*3,'#e6dcc4',3)],
+ i_fish=lambda:fish_('#a9b8bf','#5a6f7a',.42),i_fish_red=lambda:fish_('#d88a5a','#8a3b2a',.46,.13),i_fish_glow=lambda:fish_('#7fd8e0','#2f5a7a',.5,.1)+[ell(.012,'#aef6ff',6,5,glow=True).tr((x,y,.0)) for x in(-.032,.032) for y in(.1,.18,.26)],i_fish_c=lambda:fish_('#a8743a','#5a3418',.42),i_kelp=lambda:[leafq((U(-.05,.05),U(-.2,.0),.01+.01*i),1.2+U(-.4,.4),U(.3,.45),.035,'#4f6a2a','#8a9a3a',.15) for i in range(8)],i_chowder=lambda:bowl('#d8c9a0','#d88a5a'),i_pearl=lambda:[ell(.07,'#e8e4f2',14,10,mat='ice').tr((0,0,.1)),lathe([(.0,0),(.14,.03),(.16,.08)],12,'#6f6a72',cap=False,mat='chitin')],
+ w_flask=flask,t_box=mbox,i_box=mbox,t_fang=lambda:[tube([(-.14,0,.3),(-.08,0,.14),(0,0,.09),(.08,0,.14),(.14,0,.3)],[.008]*5,'#6b4a2c',5),tube([(0,0,.1),(.01,0,.0),(.05,0,-.1)],[.028,.022,.004],'#e6dec8',8,mat='bone')],t_ring=lambda:[tube([(.1*math.cos(a),0,.12+.1*math.sin(a)) for a in np.linspace(0,6.283,21)],[.016]*21,'#7d8a92',7,mat='metal'),ell(.03,'#6ff0e0',9,7,glow=True).tr((0,0,.235))],t_silk=lambda:fold('#d8dce0','#8a8f9a'),i_kit=lambda:[box((.34,.24,.09),'#7a5230',.03,mat='leather').tr((0,0,.05)),tube([(-.17,0,.1),(.17,0,.1)],[.045,.045],'#8a6240',9,mat='leather')]+[tube([(x,-.05,.12),(x,.12,.12)],[.01,.01],c,6,mat='metal') for x,c in((-.09,'#8f99a3'),(0,'#c99a48'),(.09,'#8f99a3'))]+[box((.05,.05,.03),'#777d82',.008,mat='metal').tr((0,-.06,.13))])
 M.update(IT)
 if __name__=='__main__':
     for n in (sys.argv[1:] or M):
         reset();rng.bit_generator.state=np.random.default_rng(abs(sum(ord(c)*(i+7) for i,c in enumerate(n)))).bit_generator.state
-        P=M[n]();big=n[0] in 'tbrs' and n[1]!='_' ;to_mesh(P,n,True,14 if len(P)>30 else 20,1.2 if n[:2] in('b_','r_','s_','tr') or n in('rock3','door_ice') else .5);export(n)
+        P=M[n]();big=n[0] in 'tbrs' and n[1]!='_' and n[:3]!='sc_' ;to_mesh(P,n,True,14 if len(P)>30 else 20,1.2 if n[:2] in('b_','r_','s_','tr') or n in('rock3','door_ice') else .5);export(n)
     print('OK',len(M))

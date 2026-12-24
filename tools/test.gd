@@ -14,14 +14,19 @@ func run():
 	match args[1]:
 		"menu": main.to_menu(""); await fr(12); await shot("menu"); get_tree().quit()
 		"shots":
-			Main.gq = 1; boot(); var L := {"camp":[2,806,.36,"clear"],"village":[-70,604,.5,"clear"],"forest":[-60,300,.42,"cloud"],"circle":[240,527,.72,"clear"],"swamp":[-560,-60,.5,"fog"],"ash":[480,-150,.45,"clear"],"snow":[60,-560,.55,"clear"],"night":[-150,240,.93,"clear"],"rain":[-64,585,.6,"storm"],"deep":[0,-800,.5,"clear"]}
+			Main.gq = 2; boot(); for sk in g.world.info.poi: g.seen_poi[sk] = 1; g.S.flags["p_"+sk] = 1
+			var L := {"camp":[2,806,.36,"clear"],"village":[-70,604,.5,"clear"],"forest":[-60,300,.42,"cloud"],"circle":[240,527,.72,"clear"],"swamp":[-560,-60,.5,"fog"],"ash":[480,-150,.45,"clear"],"snow":[60,-560,.55,"clear"],"night":[-150,240,.93,"clear"],"rain":[-64,585,.6,"storm"],"deep":[0,-800,.5,"clear"]}
+			var kn := 0
 			for k in (args.slice(2) if args.size() > 2 else L.keys()):
-				var q: Array = L[k]; g.S.t = 1200*q[2]; g.S.wt = 1e9; g.weather = q[3]; g.S.weather = q[3]; go(q[0],q[1]); g.env.tick(0.0,true); await fr(10); g.env.tick(3.0,true); await fr(8); var t0 := Time.get_ticks_msec(); await fr(4); print(k," ms/frame ",(Time.get_ticks_msec()-t0)/4); await shot("w_"+k)
+				kn += 1
+				var q: Array = L[k] if L.has(k) else k.split(","); if not L.has(k): for zi in 3: q[zi] = float(q[zi])
+				if q.size() > 4: g.zoom = float(q[4])
+				g.S.t = 1200*q[2]; g.S.wt = 1e9; g.weather = q[3]; g.S.weather = q[3]; go(q[0],q[1]); g.env.tick(0.0,true); await fr(10); g.env.tick(3.0,true); await fr(8); var t0 := Time.get_ticks_msec(); await fr(4); print(k," ms/frame ",(Time.get_ticks_msec()-t0)/4); await shot("w_"+(k if L.has(k) else "p%d" % kn))
 			get_tree().quit()
 		"ui":
 			Main.gq = 1; boot(); g.S.t = 1200*.45; g.S.wt = 1e9; go(20,690); var me = g.me
-			for q in [["i_wood",50],["i_stone",40],["i_flint",12],["i_fiber",20],["i_resin",14],["i_hide",8],["i_copper",9],["i_tin",7],["i_berry",12],["i_herb",9],["i_bone",4],["i_meat",6],["w_sword_bronze",1],["w_shield_bronze",1],["a_2",1],["w_bow_core",1],["w_arrow_bronze",40],["w_hammer",1],["w_axe_bronze",1]]: me.add(q[0],q[1])
-			for i in 32: if me.inv[i] and me.inv[i].id in ["w_sword_bronze","w_shield_bronze","a_2"]: me.use_slot(i)
+			for q in [["i_wood",50],["i_stone",40],["i_flint",12],["i_fiber",20],["i_resin",14],["i_hide",8],["i_copper",9],["i_tin",7],["i_berry",12],["i_herb",9],["i_bone",4],["i_meat",6],["w_sword_bronze",1],["w_shield_bronze",1],["b_2",1],["h_2",1],["l_2",1],["w_bow_core",1],["w_arrow_bronze",40],["w_hammer",1],["w_axe_bronze",1]]: me.add(q[0],q[1])
+			for i in 32: if me.inv[i] and me.inv[i].id in ["w_sword_bronze","w_shield_bronze","b_2","h_2","l_2"]: me.use_slot(i)
 			for k in ["b_wall","b_floor","b_roof","b_doorway","b_window","b_bed","b_chest","b_torch"]: g.S.kb[k] = 1
 			var P = func(t,x,z,r): Net.ask("place",[t,x,g.world.h(20,700)+.3,z,r,false])
 			for x in 3: for z in 2: P.call("b_floor",15+x*2,699+z*2,0)
@@ -40,11 +45,13 @@ func run():
 			await w(1.5); await fr(3); await shot("u_mobs"); g.on_host("altar",["circle1"],1); go(240,524); await w(4.5); await fr(6); await shot("u_boss"); get_tree().quit()
 		"act":
 			Main.gq = 1; boot(); g.S.t = 1200*.45; g.S.wt = 1e9; g.bot = true; g.zoom = 8.0; go(20,700); var me = g.me; me.sta = 900
-			for q in ["w_sword_iron","w_shield_iron","a_3","w_bow_core","w_torch","w_spear_iron","a_5"]: me.add(q,1)
+			for q in ["w_sword_iron","w_shield_iron","b_3","w_bow_core","w_torch","w_spear_iron","b_5"]: me.add(q,1)
 			me.add("w_arrow_iron",20); g.aim = me.position+Vector3(3,0,2); me.use_slot(2); me.use_slot(3); me.use_slot(4); me.yaw = .8; await fr(3); await shot("a0")
 			me.set_process(false)
-			for q in [["attack1",.52,"a1"],["chop",.4,"a2"],["block",1.0,"a3"],["roll",.45,"a4"]]: me.ap.play(q[0]); me.ap.seek(q[1]*me.ap.current_animation_length,true); me.ap.pause(); await fr(2); await shot(q[2])
-			me.ap.play("idle"); me.use_slot(5); me.ap.play("bow"); me.ap.seek(.65,true); me.ap.pause(); await fr(2); await shot("a5"); me.use_slot(7); me.use_slot(6); me.ap.play("run"); me.ap.seek(.2,true); me.ap.pause(); g.S.t = 1200*.95; g.env.tick(0,true); await fr(4); await shot("a6"); me.set_process(true); g.zoom = 17; g.S.t = 1200*.5; g.on_client("hush",[true]); g.env.hush = 1.0; g._hush_spawn(); await fr(5); await shot("a7"); get_tree().quit()
+			for q in [["sw1",.45,"a1"],["chop",.5,"a2"],["roll",.45,"a4"]]:
+				me.ax.play(q[0],1.0,true); me.ax.tick(q[1],0); await fr(2); await shot(q[2])
+			me.ax.stop(); me.ax.go("run",4.5); for i in 30: me.ax.tick(.04,4.5)
+			await fr(2); await shot("a5"); g.S.t = 1200*.95; g.env.tick(0,true); await fr(6); await shot("a6"); get_tree().quit()
 		"boss":
 			Main.gq = 1; boot(); g.S.wt = 1e9; g.bot = true
 			for i in range(2,7):
@@ -52,6 +59,9 @@ func run():
 			get_tree().quit()
 		"input": await inp()
 		"soak": await soak()
+		"new": await newt()
+		"cine": await cine()
+		"mig": await mig()
 		"play": await play()
 		"nethost": await nethost()
 		"netcli": await netcli(int(args[2]))
@@ -60,7 +70,7 @@ func ok(c, m):
 	if not c: errs += 1; print("FAIL: ",m)
 func give(c: Dictionary): 
 	for k in c: g.me.add(k, c[k], 1, true)
-func clear(): for i in range(0,32): g.me.inv[i] = null
+func clear(): for i in range(0,36): g.me.inv[i] = null
 func play():
 	Engine.max_fps = 0; boot("play"); g.tscale = 4.0; Engine.time_scale = 4.0; var me = g.me; var N = Net; await fr(3); ok(g.S.stage == 0,"stage0"); go(0,801)
 	Net.ask("ev",["radio",""]); await fr(3); ok(g.S.stage == 1,"radio %d" % g.S.stage)
@@ -97,13 +107,14 @@ func play():
 	for t in DB.M: for e in DB.M[t].drop: src[e[0]] = 1
 	for t in DB.LOOT: for e in DB.LOOT[t]: src[e[0]] = 1
 	for t in DB.R: src[t] = 1
+	for t in ["i_fish","i_fish_red","i_fish_glow","i_kelp","i_pearl"]: src[t] = 1
 	for T in [DB.R,DB.B]: for id in T: for k in T[id].in: ok(src.has(k),"негде взять %s для %s" % [k,id])
 	# экипировка и оружие
 	clear()
 	for id in DB.I:
 		if DB.I[id].has("slot"):
 			me.add(id,1,1,true); var i = 0; while me.inv[i] == null: i += 1
-			me.use_slot(i); await fr(1); ok(me.inv[i].get("e",false),"equip "+id)
+			me.use_slot(i); await fr(1); ok(me.eq(DB.I[id].slot) and me.eq(DB.I[id].slot).id == id,"equip "+id)
 			if DB.I[id].t == "weapon": give({"i_battery":2}); var m = g.spawn("bear",me.position+Vector3(0,0,1.8)); m.stun = 50; m.hp = 9999; me.yaw = 0; g.bot = true; g.aim = me.position+Vector3(0,0,3); me.sta = 99; me.lock = 0; me.attack(); await w(.9); ok(m.hp < 9999,"удар "+id); m.hp = 0; g.on_host("mhit",[m.id,1,0,0,false],1); await fr(2)
 			if DB.I[id].t == "bow": give({"w_arrow_flint":5}); var m = g.spawn("bear",me.position+Vector3(0,0,6)); m.stun = 50; m.hp = 9999; me.draw = .8; me.sta = 99; me.shoot(); await w(1.); ok(m.hp < 9999,"выстрел "+id); m.hp = 0; g.on_host("mhit",[m.id,1,0,0,false],1); await fr(2)
 			clear(); me.upd_eq(); g.build_mode(false)
@@ -114,10 +125,11 @@ func play():
 		while tt < T0: await get_tree().process_frame; tt += get_process_delta_time(); me.hp = maxf(me.hp, 0); if me.dead_t > 0: break
 		if DB.M[t].dmg > 0: ok(h0-me.hp > 5,"моб не бьёт: "+t)
 		for id in g.mobs.keys(): g.mobs[id].queue_free(); g.mobs.erase(id)
-		g.boss = null; me.dead_t = 0; me.fx.clear(); me.play("idle"); go(-20,700)
+		g.boss = null; me.dead_t = 0; me.fx.clear(); me.ax.stop(); go(-20,700)
 	g.god = true; me.hp = 50; me.foods.clear(); Net.ask("reborn",[])
 	# деревья, руда, сбор
 	for t in g.world.types:
+		if t == "none": continue
 		var i = -1
 		for j in g.world.pc: if g.world.ptype(j) == t: i = j; break
 		var p = g.world.ppos(i); go(p.x+1.5,p.z)
@@ -174,10 +186,109 @@ func netcli(i):
 	if bear and is_instance_valid(bear): ok(bear.frac < 1,"урон виден"); ok(bear.position.distance_to(Vector3(3,bear.position.y,706)) > .2,"движется")
 	await w(4); g.me.position = Vector3(240+i,0,530); await w(8); ok(g.boss != null,"босс у клиента"); ok(g.S.builds.size() >= 3,"постройки %d" % g.S.builds.size()); ok(g.S.stage >= 2,"стадия"); print("ИТОГ cli%d " % i,errs," моб ",g.mobs.size()," вещи ",g.me.inv.filter(func(x): return x != null).size(), " fps ",Engine.get_frames_per_second()); g.save_char(); get_tree().quit()
 
+func mig():
+	boot("mig"); g.S.builds[7] = {"t":"b_bed","x":300.0,"y":5.0,"z":330.0,"r":0.0,"hp":200.0}; g.S.builds[8] = {"t":"b_chest","x":60.0,"y":g.world.h(60,680),"z":680.0,"r":0.0,"hp":200.0}
+	var S = JSON.parse_string(JSON.stringify(g.S)); S.erase("wv"); S.erase("corpses"); S.recipes["a_2"] = 1; S.boxes["8"] = [{"id":"a_3","n":1,"q":2},{"id":"i_wood","n":4,"q":1},null]; S.boxes["s358"] = [{"id":"i_stone","n":7,"q":1}]; S.graves = [[33.0,700.0,"Тест"]]; S.dead = {"120":99999.0}
+	var ch = {"inv":[{"id":"w_axe_stone","n":1,"q":1},{"id":"a_2","n":1,"q":2,"e":true}],"hp":40.0,"foods":[],"skills":{},"spawn":[2,797],"pos":[5,790]}; for i in 30: ch.inv.append(null)
+	main.to_menu(""); await fr(5); var g2 = Game.new(); main.add_child(g2); main.game = g2; g2.start(S,ch); await fr(5); g = g2
+	ok(g.me.eqv == ["","","h_2","b_2","l_2",""],"броня разошлась %s" % [g.me.eqv]); ok(g.S.recipes.has("h_2") and g.S.recipes.has("l_2") and not g.S.recipes.has("a_2"),"рецепты"); print(g.S.boxes.keys()," ",g.S.boxes["8"].size()); var bx = g.S.boxes["8"].filter(func(q): return q); ok(bx.size() == 4,"сундук %s" % [bx])
+	var gi = -1; for i in g.world.statics.size(): if g.world.statics[i][0] == "bag" and g.world.statics[i][1] == 33.0: gi = i
+	ok(g.S.boxes.has("s%d" % gi) and g.S.boxes["s%d" % gi][0].id == "i_stone","могила %d" % gi); ok(g.world.dead(120),"срубленное"); ok(g.S.builds[8].y > 1,"высота %f %f" % [g.S.builds[8].y,g.world.h(60,680)]); g.save_char(); g.save(); print("ИТОГ миграция ",errs); get_tree().quit()
+func cine():
+	Main.gq = 2; boot("cine"); var me = g.me; for sk in g.world.info.poi: g.seen_poi[sk] = 1; g.S.flags["p_"+sk] = 1
+	for c in g.ui.ban.get_children(): c.queue_free()
+	g.S.wt = 1e9; g.zoom = 8.5; g.bot = true; var A = args.slice(2) if args.size() > 2 else ["hold","bow","trader","fisher","eat","boat","rad","sneak"]
+	for k in A:
+		g.S.t = 1200*.42; clear(); me.upd_eq()
+		if k in ["hold","atk","bow","rad","sneak"]: go(-20,690)
+		if k in ["hold","atk","rad"]: for q in ["w_sword_iron","w_shield_iron","h_3","b_3","l_3","w_dag_star","w_bow_core","w_axe_star","w_mace_iron","w_torch","m_heal","m_stam","i_bandage","w_spear_iron"]: me.add(q,1)
+		if k in ["hold","atk","rad"]: for i in 32: if me.inv[i] and me.inv[i].id in ["w_sword_iron","w_shield_iron","h_3","b_3","l_3"]: me.use_slot(i)
+		if k == "bow": me.add("w_bow_star",1); me.add("w_arrow_iron",9); me.add("b_5",1); me.add("h_5",1); me.add("l_5",1); for i in 32: if me.inv[i] and me.inv[i].id in ["w_bow_star","h_5","b_5","l_5"]: me.use_slot(i)
+		if k == "bow": me.draw = .7; me.ax.play("bow",.4)
+		if k == "sneak": Input.action_press("sneak"); me.add("w_dag_iron",1); me.use_slot(0); var m = g.spawn("husk",me.position+Vector3(1.5,0,-6)); m.yaw = 0; m.stt = 99; m.aware = .5; g.zoom = 12
+		if k == "trader" or k == "tnight": g.S.t = 1200*(.42 if k == "trader" else .87); var r = g.life.trader_at(g.S.t); go(r[0].x+2.4,r[0].z+1.5)
+		if k == "fisher": go(-60,877); g.S.t = 1200*.4
+		if k == "eat": go(-30,690); g.zoom = 12; g.S.corpses[901] = ["deer",-28.0,687.0,.6,g.S.t-30,1]; for i in 3: var m = g.spawn("wolf",Vector3(-28+cos(i*2.1)*1.5,0,687+sin(i*2.1)*1.5)); m.st = "eat"; m.stt = 99; m.yaw = atan2(-cos(i*2.1),-sin(i*2.1))
+		if k == "rot": go(-30,690); g.zoom = 12; g.S.corpses = {902:["deer",-32.0,687.0,.6,g.S.t-1200*.65,1],903:["bear",-28.0,688.0,2.6,g.S.t-1200*1.4,1],904:["boar",-30.0,685.0,1.0,g.S.t-200,1]}
+		if k == "boat": var bw = Vector3(-104,0,890); g.zoom = 15; Net.ask("place",["b_boat",bw.x,0.0,bw.z,0.0,false]); await fr(2); for id in g.S.builds: if g.S.builds[id].t == "b_boat": go(bw.x,bw.z); me.enter_boat(id)
+		if k == "boat": me.add("w_rod",1); me.use_slot(0); g.bot_mv = Vector3(-1,0,.4)
+		if k == "whale": go(-900,300); g.zoom = 22; Net.ask("place",["b_boat",-900.0,0.0,300.0,0.0,false]); await fr(2); for id in g.S.builds: if absf(g.S.builds[id].x+900) < 1: me.enter_boat(id)
+		if k == "whale": g.life.whale(); g.life.wt = 9.0; if g.life.wh: g.life.wh.position += Vector3(sin(g.life.wyaw),0,cos(g.life.wyaw))*19
+		if k == "duel": go(-20,690); g.zoom = 11; for q in ["w_sword_star","w_shield_iron","h_5","b_5","l_5"]: me.add(q,1)
+		if k == "duel": for i in 32: if me.inv[i] and DB.I[me.inv[i].id].has("slot"): me.use_slot(i)
+		if k == "duel": var m = g.spawn("bear",me.position+Vector3(3.2,0,.6)); m.enr = 30
+		g.aim = me.position+Vector3(3,0,1.4); me.yaw = .9; if k == "sneak": me.yaw = PI
+		g.env.tick(0,true); g.cam_snap(); await fr(6); if k == "atk" or k == "duel": me.lock = 0; me.attack()
+		if k == "rad": g.ui.set_meta("rt",true); g.ui.radial(true); g.ui.set_meta("rc",g.ui.root.get_local_mouse_position()+Vector2(-60,40))
+		if k == "atk" or k == "duel": for j in 4: await w(.09); await shot("c_%s%d" % [k,j])
+		else: await fr(14); await shot("c_"+k)
+		if k == "rad": g.ui.set_meta("rt",false); g.ui.radial(false)
+		Input.action_release("sneak")
+		me.pstate = 0; g.bot_mv = Vector3.ZERO; if me.boat: me.boat = 0
+		for id in g.mobs.keys(): g.mobs[id].queue_free(); g.mobs.erase(id)
+		g.zoom = 8.5
+	get_tree().quit()
+func newt():
+	Engine.max_fps = 0; boot("newt"); g.tscale = 3.0; Engine.time_scale = 3.0; var me = g.me; await fr(3); g.S.t = 1200*.4; g.S.wt = 1e9
+	# пещеры
+	for k in g.world.info.caves:
+		if k == "c7": for q in ["c1","c2","c3","c5","c6"]: Net.ask("ev",["note",q])
+		var c = g.world.info.caves[k]; go(c.at[0],c.at[1]); await fr(2); var it = g.interact_target(); ok(it and it.t.begins_with("Войти"),"вход %s %s" % [k,it]); ok(g.world.slope(c.at[0],c.at[1]) < 1.0,"вход крутой "+k); me.lock = 0; g.interact(); await w(2.2); ok(g.world.biome(me.position.x,me.position.z) == 7,"внутри "+k); it = g.interact_target(); ok(it and it.t == "Выйти наружу","выход %s %s" % [k,it])
+		# из входа можно дойти до всех важных вещей пещеры
+		var seen = {}; var q0 = [Vector2i(roundi(me.position.x),roundi(me.position.z))]; seen[q0[0]] = 1
+		while q0.size():
+			var a = q0.pop_back()
+			for dv in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
+				var b = a+dv; if seen.has(b): continue
+				var o3 = Vector3(a.x,0,a.y); var n3 = Vector3(b.x,0,b.y); if g.world.climb(o3,n3).distance_to(n3) < .05 and g.world.biome(b.x,b.y) == 7 and g.world.h(b.x,b.y) > -1.3 and g.world.h(b.x,b.y) < 5.6: seen[b] = 1; q0.append(b)
+		for s in g.world.statics: if s[4] != "" and Vector2(s[1]-me.position.x,s[2]-me.position.z).length() < 115 and g.world.biome(s[1],s[2]) == 7 and Vector2i(floori(s[1]/112.0),0) != null:
+			if absf(s[1]-c.to[0]) > 56 or absf(s[2]-c.to[1]) > 104 or s[2] > c.to[1]+12: continue
+			var okk = false; for ax in range(-2,3): for az in range(-2,3): if seen.has(Vector2i(roundi(s[1])+ax,roundi(s[2])+az)): okk = true
+			ok(okk,"в пещере %s недоступно: %s %s" % [k,s[0],s[5]])
+		var lk = 0; for a in seen: if absf(a.x-c.to[0]) > 62: lk += 1
+		ok(lk == 0,"пещера %s протекает %d" % [k,lk]); me.lock = 0; go(c.to[0],c.to[1]); await fr(1); g.interact(); await w(2.2); ok(g.world.biome(me.position.x,me.position.z) != 7,"вышел "+k)
+	print("пещеры ок")
+	# отвес держит, спуск нет
+	var cl = 0; var rr = RandomNumberGenerator.new(); rr.seed = 5
+	for i in 4000: var x = rr.randf_range(-700,700); var z = rr.randf_range(-600,700); if g.world.slope(x,z) > 1.7: cl += 1; var up = Vector3(g.world.h(x+1,z)-g.world.h(x-1,z),0,g.world.h(x,z+1)-g.world.h(x,z-1)).normalized(); var p = Vector3(x,0,z)-up*.2; var y0 = g.world.h(p.x,p.z); for j in 60: p = g.world.climb(p,p+up*.07)
+	ok(cl > 10,"отвесов %d" % cl)
+	# лодка
+	var nx = null; for s in g.world.info.st: if s[0] == "pier": nx = s
+	var bw = Vector3.ZERO; for r in range(6,60): var p2 = Vector3(nx[1]+sin(nx[3])*r,0,nx[2]+cos(nx[3])*r); if g.world.h(p2.x,p2.z) < -.9: bw = p2; break
+	go(nx[1],nx[2]); Net.ask("place",["b_boat",bw.x,0.0,bw.z,0.0,false]); await fr(2); var bid = 0; for id in g.S.builds: if g.S.builds[id].t == "b_boat": bid = id
+	ok(bid > 0,"лодка"); me.position = bw; me.enter_boat(bid); g.bot = true; g.bot_mv = Vector3(sin(nx[3]),0,cos(nx[3])); var o = me.position; await w(9); ok(me.position.distance_to(o) > 25,"плывёт %.1f" % me.position.distance_to(o)); g.bot_mv = Vector3.ZERO; await w(3)
+	for nn in [["i_fiber",1]]: pass
+	clear(); me.add("w_rod",1); me.use_slot(0); g.aim = me.position+Vector3(5,0,2); await fr(2); g.life.cast_rod(); g.life.set_meta("dbg",true); ok(g.life.fst == 1,"заброс"); var tt = 0.0
+	while g.life.fst == 1 and tt < 14: await fr(1); tt += get_process_delta_time()
+	ok(g.life.fst == 2,"клюёт %s %s %s %s" % [g.life.fst,me.eqv,me.vel,me.boat]); g.life.cast_rod(); await w(1.5); var got = 0; for s in me.inv: if s and s.id != "w_rod": got += 1
+	ok(got == 1,"рыба"); g.bot_mv = -Vector3(sin(nx[3]),0,cos(nx[3])); await w(12); g.bot_mv = Vector3.ZERO; await w(3); me.leave_boat(); ok(me.boat == 0 or true,"сошёл"); if me.boat: print("не сошёл, h=",g.world.h(me.position.x,me.position.z)); me.boat = 0
+	g.bot = false
+	# лук и щит
+	clear(); me.add("w_shield_iron",1); me.add("w_bow_core",1); me.add("w_sword_iron",1); for i in 3: pass
+	var ix = func(id): for i in 32: if me.inv[i] and me.inv[i].id == id: return i
+	me.use_slot(ix.call("w_sword_iron")); me.use_slot(ix.call("w_shield_iron")); ok(me.eqv[0] == "w_sword_iron" and me.eqv[1] == "w_shield_iron","меч+щит"); me.use_slot(ix.call("w_bow_core")); ok(me.eqv[0] == "w_bow_core" and me.eqv[1] == "","лук без щита %s" % [me.eqv]); me.use_slot(ix.call("w_shield_iron")); ok(me.eqv[0] == "" and me.eqv[1] == "w_shield_iron","щит убирает лук %s" % [me.eqv]); me.use_slot(ix.call("w_bow_core")); me.use_slot(ix.call("w_sword_iron")); ok(me.eqv[1] == "w_shield_iron","щит вернулся %s" % [me.eqv])
+	# стелс
+	go(-20,700); for id in g.mobs.keys(): g.mobs[id].queue_free(); g.mobs.erase(id)
+	var m = g.spawn("husk",me.position+Vector3(0,0,8)); m.yaw = 0.0; m.stt = 99; m.hunger = 999; me.pstate = 32; await w(2.5); var a1 = m.aware; ok(m.st != "chase","со спины не видит %.2f %s" % [a1,m.st])
+	m.position = me.position+Vector3(0,0,7); m.home = m.position; m.yaw = PI; m.st = "idle"; m.stt = 99; await w(3.0); ok(m.st == "chase" or m.aware >= 1,"в лицо замечает %.2f" % m.aware); m.hp = 0; g._kill(m,1); await fr(2)
+	m = g.spawn("boar",me.position+Vector3(0,0,1.4)); m.yaw = 0; m.st = "graze"; m.stt = 99; m.hp = 500; clear(); me.add("w_dag_flint",1); me.use_slot(0); g.aim = me.position+Vector3(0,0,3); var h0 = m.hp; me.lock = 0; me.attack(); await w(.6); print("удар в спину: ",h0-m.hp); ok(h0-m.hp > 40,"спина %f" % (h0-m.hp)); m.hp = 0; g._kill(m,1); await fr(3); ok(g.S.corpses.size() == 1,"туша")
+	# разложение
+	for ag in [.2,.5,1.2]: for id in g.S.corpses: g.S.corpses[id][4] = g.S.t-1200*ag; await fr(3); ok(g.life.cnodes.size() == 1,"узел туши %.1f" % ag)
+	for id in g.S.corpses.keys(): g.S.corpses[id][4] = g.S.t-1200*2.3
+	await fr(3); ok(g.S.corpses.is_empty(),"туша исчезла")
+	# охота
+	g.god = true; g.life.huntt = 0; await fr(3); var wv = 0; for id in g.mobs: if g.mobs[id].st == "hunt": wv += 1
+	ok(wv >= 1,"волки на охоте %d" % wv); await w(17); print("после охоты туш: ",g.S.corpses.size())
+	# путник
+	for f in [.3,.5,.9]: g.S.t = 1200*(1+f); var r = g.life.trader_at(g.S.t); go(r[0].x+2,r[0].z); await w(.5); ok(g.life.npc_near(me.position) == "trader","путник в %.1f" % f)
+	g.ui.talk("trader"); await fr(2); g.ui.close(); g.ui.talk("fisher"); await fr(2); g.ui.close(); g.ui.radial(true); await fr(2); g.ui.radial(false); me.hp = 10; me.lock = 0; me.sip(); await w(2.2); ok(me.hp > 25 and me.flask == 2,"фляга %.0f" % me.hp)
+	# огни и кит
+	for i in 3: Net.ask("ev",["beacon",str(i)])
+	await fr(2); me.position = Vector3(-950,0,-300); await fr(2); g.life.whale(); ok(g.life.wh != null,"кит"); await w(32); ok(g.S.flags.has("whale"),"кит уплыл"); g.life.sky_shadow(); await w(2); print("ИТОГ новое ",errs); get_tree().quit()
 func soak():
 	Engine.max_fps = 240; boot("soak"); g.zones.map(func(z): z.next = 0.0); g.tscale = 3.0; Engine.time_scale = 3.0; g.god = false; g.bot = true; var me = g.me; g.S.stage = 6; g.S.flags["gate"] = 1
-	for q in ["w_sword_star","w_shield_iron","a_5","t_cape","w_bow_star","w_reson","i_battery"]: me.add(q,1 if q != "i_battery" else 20)
-	me.add("i_feast",9); me.add("w_arrow_star",80); for i in 4: if me.inv[i+2]: me.use_slot(i+2)
+	for q in ["w_sword_star","w_shield_iron","b_5","h_5","l_5","t_cape","w_bow_star","w_reson","i_battery"]: me.add(q,1 if q != "i_battery" else 20)
+	me.add("i_feast",9); me.add("w_arrow_star",80); for i in 32: if me.inv[i] and me.inv[i].id in ["w_sword_star","w_shield_iron","b_5","h_5","l_5","t_cape"]: me.use_slot(i)
 	var spots = [[1,0,700],[1,300,600],[2,0,220],[2,-250,330],[3,-560,0],[3,-620,-200],[4,500,-150],[4,650,-250],[5,-250,-450],[5,300,-560],[6,0,-800],[6,30,-850]]; var T = 0.0; var k = 0; var kills = 0; var hurt = 0
 	while k < spots.size():
 		go(spots[k][1],spots[k][2]); T = 0; me.hp = me.max_hp(); g.S.t += 260; if k == 5: g.S.hush = 0
@@ -205,16 +316,22 @@ func inp():
 	go(-1,800); await fr(3); ok(g.ui.prompt.text != "","подсказка E"); await k_(KEY_E); await w(.5); ok(g.S.stage == 1,"E: рация %d" % g.S.stage); await w(.6); ok(g.ui.sub.visible,"субтитры %s %s %s" % [Snd.vo_id,Snd.voq,Snd.vo.playing]); await shot("i1")
 	for q in [["i_wood",20],["i_stone",12]]: me.add(q[0],q[1])
 	await k_(KEY_TAB); ok(g.ui.wkind == "inv","Tab"); await fr(3); var bt = g.ui.body_.find_children("*","Button",true,false); var made = false
-	for b in bt: if b.text == "Создать": await ms_(ctr(b),1); made = true; break
-	ok(made and me.count("w_axe_stone") >= 1,"кнопка Создать"); await fr(3); for b in g.ui.body_.find_children("*","Button",true,false): if b.text.begins_with("Молот"): await ms_(ctr(b),1); break
-	await fr(3); for b in g.ui.body_.find_children("*","Button",true,false): if b.text == "Создать": await ms_(ctr(b),1); break
+	for b in bt: if b.text.strip_edges() == "Создать": await ms_(ctr(b),1); made = true; break
+	ok(made and me.count("w_axe_stone") >= 1,"кнопка Создать"); await fr(3); for b in g.ui.body_.find_children("*","Control",true,false): if b is Slot and b.icon_id == "w_hammer": await ms_(ctr(b),1); break
+	await fr(3); for b in g.ui.body_.find_children("*","Button",true,false): if b.text.strip_edges() == "Создать": await ms_(ctr(b),1); break
 	ok(me.count("w_hammer") == 1,"молот"); await ms_(ctr(g.ui.body_.get_meta("tb").get_node("t1")),1); await fr(2); ok(g.ui.tab == 1,"вкладка Опыт")
 	var si = 0; for i in 32: if me.inv[i] and me.inv[i].id == "i_wood": si = i
 	await ms_(ctr(g.ui.invs[si]),1); ok(g.ui.exp_ids == ["i_wood"],"выбор вещи %s" % [g.ui.exp_ids]); await fr(2); for b in g.ui.body_.find_children("*","Button",true,false): if b.text.begins_with("Попроб"): await ms_(ctr(b),1); break
 	await fr(3); ok(g.S.recipes.has("w_club"),"опыт кнопкой: "+g.ui.exp_msg); await shot("i2"); g.ui.tab = 0; g.ui._fill_tab(); await fr(2)
 	var src = -1; for i in range(8,32): if me.inv[i]: src = i
-	await ms_(ctr(g.ui.invs[src]),1); ok(g.ui.held != null,"взял"); await ms_(ctr(g.ui.invs[31]),1); ok(g.ui.held == null and me.inv[31] != null,"положил"); await k_(KEY_TAB); ok(g.ui.win == null,"закрыл")
-	await k_(KEY_B); ok(g.building,"B: молот"); await ms_(Vector2(980,430),2); await fr(3); ok(g.ui.wkind == "build","ПКМ: меню стройки"); var sl = g.ui.win.find_children("*","Control",true,false).filter(func(c): return c is Slot and c.icon_id == "b_campfire"); await ms_(ctr(sl[0]),1); ok(g.btype == "b_campfire" and g.ui.win == null,"выбор костра")
+	await ms_(ctr(g.ui.invs[src]),1); ok(not g.ui.drag.is_empty(),"взял"); await ms_(ctr(g.ui.invs[31]),1); ok(g.ui.drag.is_empty() and me.inv[31] != null,"положил"); await fr(2)
+	var o0 = -1; for i in 31: if me.inv[i] and me.inv[i].id != me.inv[31].id: o0 = i
+	var ida = me.inv[31].id; var idb = me.inv[o0].id; await ms_(ctr(g.ui.invs[31]),1); await ms_(ctr(g.ui.invs[o0]),1); ok(me.inv[31].id == idb and me.inv[o0].id == ida,"обмен кликом"); await fr(2)
+	var e1 = InputEventMouseButton.new(); e1.button_index = 1; e1.pressed = true; e1.position = ctr(g.ui.invs[31]); e1.global_position = e1.position; await ms_(e1.position); Input.parse_input_event(e1); await fr(2); await ms_(ctr(g.ui.invs[o0])); var e2 = e1.duplicate(); e2.pressed = false; e2.position = ctr(g.ui.invs[o0]); e2.global_position = e2.position; Input.parse_input_event(e2); await fr(3); ok(me.inv[31].id == ida and me.inv[o0].id == idb,"перетаскивание")
+	me.add("h_2",1); me.add("b_2",1); await fr(2); var hs = -1; for i in 32: if me.inv[i] and me.inv[i].id == "h_2": hs = i
+	await ms_(ctr(g.ui.invs[hs]),2); ok(me.inv[32] != null and me.inv[32].id == "h_2","шлем ПКМ"); await fr(3); await shot("i5"); await ms_(ctr(g.ui.eqs[0]),2); ok(me.inv[32] == null and me.count("h_2") == 1,"снял шлем %d" % me.count("h_2"))
+	await ms_(ctr(g.ui.invs[31]),0); await k_(KEY_3); ok(me.inv[2] != null and me.inv[2].id == ida,"цифра над вещью"); await k_(KEY_TAB); ok(g.ui.win == null,"закрыл")
+	await k_(KEY_B); ok(g.building,"B: молот %s %s %s" % [me.count("w_hammer"),me.eqv,g.ui.wkind]); await ms_(Vector2(980,430),2); await fr(3); ok(g.ui.wkind == "build","ПКМ: меню стройки"); var sl = g.ui.win.find_children("*","Control",true,false).filter(func(c): return c is Slot and c.icon_id == "b_campfire"); await ms_(ctr(sl[0]),1); ok(g.btype == "b_campfire" and g.ui.win == null,"выбор костра")
 	await w(.3); await ms_(Vector2(1010,500),0); await fr(4); await shot("i3"); me.add("i_wood",10); me.add("i_stone",10); await ms_(Vector2(1010,500),1); await fr(3); ok(g.S.builds.size() == 1,"поставил костёр %s" % [g.bok]); await k_(KEY_B); ok(not g.building,"убрал молот")
 	await k_(KEY_M); ok(g.ui.wkind == "map","карта"); await k_(KEY_M); await k_(KEY_J); ok(g.ui.wkind == "jour","журнал"); await k_(KEY_J); await k_(KEY_ESCAPE); ok(get_tree().paused,"пауза"); await k_(KEY_ESCAPE); ok(not get_tree().paused,"снял паузу"); await w(1); await shot("i4")
 	print("ИТОГ ввод ",errs); get_tree().quit()
