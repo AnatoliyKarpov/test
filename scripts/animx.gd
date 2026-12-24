@@ -14,10 +14,10 @@ var bsp := 1.0
 var full := false
 var nat := {}
 signal foot(right: bool)
-const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sleep","stun","death"]
-const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap"]
+const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sitc","sleep","stun","death","death2","death3"]
+const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s"]
 const WHOLE := ["roll","gather","cheer","em_bow","em_dance","em_laugh"]
-const HOLD := ["block","bow_hold","chg","xb_hold"]
+const HOLD := ["block","bow_hold","chg","xb_hold","block_w","block_2h","fish","car_g","car_s","car_x","grd_s"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
 static var _nat := {}
 const LOCO := ["walk","jog","run","sprint"]
@@ -37,7 +37,7 @@ func _norm(n: String) -> String:
 	a.length = 1.0; a.loop_mode = Animation.LOOP_LINEAR; ap.get_animation_library("").add_animation(k,a); return k
 func setup(p: AnimationPlayer, mdl: Node3D) -> void:
 	ap = p; ap.stop(); if _nat.is_empty(): _nat = JSON.parse_string(FileAccess.get_file_as_string("res://data/anims.json"))
-	nat = _nat.player; var t := AnimationNodeBlendTree.new()
+	nat = _nat.get(mdl.get_meta("nm","hero_m"),_nat.player); var t := AnimationNodeBlendTree.new()
 	for q in [["B0",BASE],["B1",BASE],["A0",ACT],["A1",ACT]]:
 		var lc: bool = q[0][0] == "B"; var tr := AnimationNodeTransition.new(); tr.xfade_time = .18 if lc else 0.0; tr.allow_transition_to_self = not lc; var names: Array = q[1].filter(func(n): return ap.has_animation(n) and not (lc and (n in LOCO or n in SIDE)))
 		if lc: names.append("loco"); names.append_array(SIDE)
@@ -49,19 +49,20 @@ func setup(p: AnimationPlayer, mdl: Node3D) -> void:
 				t.add_node(q[0]+"_loco_",bs); var ts := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_loco",ts); t.connect_node(q[0]+"_loco",0,q[0]+"_loco_"); continue
 			if lc and names[i] in SIDE: var a2 := AnimationNodeAnimation.new(); a2.animation = _norm(names[i]); t.add_node(q[0]+"_"+names[i]+"_",a2); var t2 := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_"+names[i],t2); t.connect_node(q[0]+"_"+names[i],0,q[0]+"_"+names[i]+"_"); continue
 			var a := AnimationNodeAnimation.new(); a.animation = names[i]; t.add_node(q[0]+"_"+names[i], a)
-			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (lc and names[i] != "death") or names[i] in HOLD else Animation.LOOP_NONE
+			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (lc and not String(names[i]).begins_with("death")) or names[i] in HOLD else Animation.LOOP_NONE
 		t.add_node(q[0], tr); for i in names.size(): t.connect_node(q[0], i, q[0]+"_"+names[i])
 	for k in 2: t.add_node("SA%d" % k, AnimationNodeTimeScale.new()); t.connect_node("SA%d" % k,0,"A%d" % k)
 	t.add_node("AX", AnimationNodeBlend2.new()); t.connect_node("AX",0,"SA0"); t.connect_node("AX",1,"SA1")
 	var lg := AnimationNodeBlend2.new(); lg.filter_enabled = true; var sk: Skeleton3D = mdl.find_children("*","Skeleton3D",true,false)[0]; var root: Node = ap.get_node(ap.root_node); var sp := String(root.get_path_to(sk))
-	for b in LOW:
+	var LW := LOW.duplicate(); for i in 12: LW.append("sk%da" % i); LW.append("sk%db" % i)
+	for b in LW:
 		var bn: String = b if sk.find_bone(b) >= 0 else b.replace(".","_"); lg.set_filter_path(NodePath(sp+":"+bn), true)
 	t.add_node("LG", lg); t.connect_node("LG",0,"AX"); t.connect_node("LG",1,"B1"); var mx := AnimationNodeBlend2.new(); t.add_node("MX", mx); t.connect_node("MX",0,"B0"); t.connect_node("MX",1,"LG"); t.connect_node("output",0,"MX")
 	tree = AnimationTree.new(); tree.tree_root = t; ap.get_parent().add_child(tree); tree.anim_player = tree.get_path_to(ap); tree.active = true; go("idle", 1.0)
 func go(n: String, _sp := 1.0) -> void:
 	var a := "loco" if n in LOCO else n; var b := "loco" if base in LOCO else base
 	if a == b: base = n; return
-	if since < .19 and n != "death" and base != "death": return # не рвём незаконченный переход
+	if since < .19 and not n.begins_with("death") and not base.begins_with("death"): return # не рвём незаконченный переход
 	var lc := (a == "loco" or a in SIDE) and (b == "loco" or b in SIDE); base = n; since = 0.0
 	if not lc: phase = 0.0; if a == "loco": pos = 0.0
 	tree["parameters/B0/transition_request"] = a; tree["parameters/B1/transition_request"] = a

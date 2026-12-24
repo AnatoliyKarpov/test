@@ -118,7 +118,7 @@ func _hot_ev(sl: Slot, e: InputEventMouseButton) -> void:
 		if m.distance_to(dpos) < 8: me.pick_slot(sl.idx); dirty = true; return
 		for t in hot: if t.get_global_rect().grow(4).has_point(m): if t.idx != q.i: _move("inv",q.i,"inv",t.idx)
 		for t in hot: if t.get_global_rect().grow(4).has_point(m): return
-		_to_bag(q.i)
+		_throw(q.i,q.n)
 func _to_bag(i: int) -> void:
 	for j in range(8,32): if game.me.inv[j] == null: _move("inv",i,"inv",j); toast("%s теперь в сумке" % DB.nm(game.me.inv[j].id)); return
 	toast("В сумке нет места."); Snd.play("ui_fail",null,-6)
@@ -170,7 +170,7 @@ func _process(d: float) -> void:
 		if wkind in ["inv","box","craft"]: _fill()
 	itms.visible = win == null; mini.visible = win == null; hud.queue_redraw(); mini.queue_redraw()
 	if hudt > 3: hudt = 0; exptex.update(_fog2())
-	if win == null and not game.me.sleeping and game.me.dead_t <= 0: var t: Dictionary = game.interact_target(); prompt.text = "[E]  "+t.t if t else ""
+	if win == null and not game.me.sleeping and game.me.dead_t <= 0: var t: Dictionary = game.interact_target(); prompt.text = "[E]  "+t.t if t else ""; _mark(t)
 	else: prompt.text = "Сон… [E] встать" if game.me.sleeping else ""
 	if game.me.boat != 0 and win == null: prompt.text = "[E]  Сойти на берег" if game.me.bv < 1.5 and game.life.fst == 0 else ""
 	if game.life.fst == 2: prompt.text = "Клюёт! [ЛКМ]"
@@ -327,10 +327,16 @@ func key(e: InputEventKey) -> void:
 	elif k == KEY_Q: game.me.use_power()
 	elif k == KEY_R and game.building: game.brot = fposmod(game.brot+1,8); Snd.play("ui_click",null,-6)
 	elif k == KEY_X and game.building: game.try_unbuild()
+	elif k == KEY_X and Slot.over and Slot.over in hot and Slot.over.s: _throw(Slot.over.idx,0)
 	elif k == KEY_B: 
 		for i in 32: if game.me.inv[i] and game.me.inv[i].id == "w_hammer": game.me.use_slot(i); break
 	elif k == KEY_T or k == KEY_ENTER: chate.visible = true; chate.grab_focus.call_deferred()
 	elif k == KEY_V: soc.quick()
+var mk3: Label3D
+func _mark(t: Dictionary) -> void: # стрелка над постройкой, которая откроется по E
+	if mk3 == null: mk3 = Label3D.new(); mk3.text = "▼"; mk3.font_size = 44; mk3.pixel_size = .0062; mk3.outline_size = 10; mk3.billboard = BaseMaterial3D.BILLBOARD_ENABLED; mk3.no_depth_test = true; mk3.modulate = Color("ffd98a"); game.add_child(mk3)
+	mk3.visible = t.get("k","") == "b" and game.S.builds.has(t.i)
+	if mk3.visible: var q: Dictionary = game.S.builds[t.i]; mk3.position = Vector3(q.x,q.y+1.35+sin(Time.get_ticks_msec()*.005)*.06,q.z)
 func close() -> void:
 	drag = {}; carry = false; prev = null
 	get_tree().paused = false
@@ -338,10 +344,34 @@ func close() -> void:
 	win = null; wkind = ""; dirty = true
 func _win(k: String, title: String, sz: Vector2) -> VBoxContainer:
 	if win: win.queue_free()
-	wkind = k; win = Control.new(); win.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(win); root.move_child(win,sub.get_index()); var bg := ColorRect.new(); bg.color = Color(0,0,0,.38); bg.set_anchors_preset(Control.PRESET_FULL_RECT); win.add_child(bg); bg.gui_input.connect(func(e): if e is InputEventMouseButton and e.pressed: _outside(e.button_index))
+	wkind = k; win = Control.new(); win.set_anchors_preset(Control.PRESET_FULL_RECT); root.add_child(win); root.move_child(win,sub.get_index()); var bg := ColorRect.new(); bg.color = Color(0,0,0,.38); bg.set_anchors_preset(Control.PRESET_FULL_RECT); win.add_child(bg); bg.gui_input.connect(func(e): if e is InputEventMouseButton: _bg_ev(e))
 	var p := PanelContainer.new(); p.custom_minimum_size = sz; p.set_anchors_and_offsets_preset(Control.PRESET_CENTER); p.grow_horizontal = Control.GROW_DIRECTION_BOTH; p.grow_vertical = Control.GROW_DIRECTION_BOTH; win.add_child(p); var v := VBoxContainer.new(); v.add_theme_constant_override("separation",10); p.add_child(v)
 	if title != "": var h := HBoxContainer.new(); v.add_child(h); var l := Th.lab(title,30,Color("f0dcb8"),true); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(l); h.add_child(Th.btn("  ×  ",close,20))
 	Snd.play("ui_open",null,-6); return v
+func _bg_ev(e: InputEventMouseButton) -> void: # мышь мимо окна: там видна нижняя панель, с неё тоже можно брать
+	if not e.pressed:
+		if e.button_index == 1: _release()
+		return
+	if wkind in ["inv","box","craft"]:
+		for hs in hot:
+			if hs.get_global_rect().grow(3).has_point(root.get_global_mouse_position()): _slot_ev(hs,e); return
+	_outside(e.button_index)
+func _release() -> void:
+	if drag.is_empty() or carry: return
+	var m := root.get_global_mouse_position(); var t := _slot_at()
+	if t == null:
+		if drag.src == "inv" and win and not win.get_child(1).get_global_rect().has_point(m): _throw(drag.i,drag.n)
+		drag = {}
+	elif t.kind == drag.src and t.idx == drag.i:
+		if m.distance_to(dpos) >= 8: drag = {}
+		elif wkind == "inv" and tab == 1 and t.idx < 32: # вкладка опытов: щелчок кладёт в опыт, а тащить можно как везде
+			var id: String = _cell(drag.src,drag.i).id; drag = {}
+			if id in exp_ids: exp_ids.erase(id)
+			elif exp_ids.size() < 4: exp_ids.append(id); Snd.play("ui_pick",null,-4)
+			exp_msg = ""; _fill_tab()
+		else: carry = true
+	else: _drop_on(t)
+	_marks()
 func _outside(b: int) -> void:
 	if drag and b == 1:
 		for hq in hot: if hq.get_global_rect().grow(4).has_point(root.get_global_mouse_position()): _drop_on(hq); _marks(); return
@@ -389,28 +419,16 @@ func _cell(src: String, i: int):
 func _slot_ev(sl: Slot, e: InputEventMouseButton) -> void:
 	var c = _cell(sl.kind,sl.idx)
 	if not e.pressed:
-		if e.button_index != 1 or drag.is_empty() or carry: return
-		var t := _slot_at()
-		if t == null:
-			if not win.get_child(1).get_global_rect().has_point(root.get_global_mouse_position()): _outside(1)
-			else: drag = {}
-		elif t.kind == drag.src and t.idx == drag.i:
-			if root.get_global_mouse_position().distance_to(dpos) < 8: carry = true
-			else: drag = {}
-		else: _drop_on(t)
-		_marks(); return
+		if e.button_index == 1: _release()
+		return
 	if e.button_index == 1:
-		if e.double_click and c:
+		if e.double_click and c and not (wkind == "inv" and tab == 1):
 			drag = {}; carry = false; _marks()
 			if sl.kind == "inv": game.me.use_slot(sl.idx); dirty = true
 			return
 		if drag: _drop_on(sl); _marks(); return
 		if c == null: return
 		if e.shift_pressed: _quick(sl); return
-		if wkind == "inv" and tab == 1 and sl.idx < 32:
-			if c.id in exp_ids: exp_ids.erase(c.id)
-			elif exp_ids.size() < 4: exp_ids.append(c.id); Snd.play("ui_pick",null,-4)
-			exp_msg = ""; _fill_tab(); return
 		_take(sl, ceili(c.n/2.0) if e.ctrl_pressed else c.n)
 	elif e.button_index == 3 and c and drag.is_empty(): _take(sl, ceili(c.n/2.0)); carry = true
 	elif e.button_index == 2:
@@ -438,15 +456,30 @@ func _marks() -> void:
 			var g: bool = not drag.is_empty() and q.kind == drag.src and q.idx == drag.i; var k := 0
 			if drag and (q.idx >= 32 or q.kind == "hand") and not g and drag.src != "box": k = 1 if DB.I[_cell(drag.src,drag.i).id].get("slot","") == q.get_meta("sl","") else 0
 			if q.ghost != g or q.ok != k: q.ghost = g; q.ok = k; q.queue_redraw()
+var dropz: Array[PanelContainer] = []
+func _dropzone() -> void: # пока вещь в руке, по бокам от окна видно, куда её бросить
+	var on: bool = win != null and not drag.is_empty() and drag.src == "inv" and heldn.visible and win.get_child_count() > 1
+	if on and dropz.is_empty():
+		for i in 2:
+			var p := PanelContainer.new(); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; root.add_child(p); var v := VBoxContainer.new(); v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(v)
+			for q in [["▼",34],["Бросить\nна землю",18]]: var l := Th.lab(q[0],q[1],Color("f0dcb8")); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(l)
+			dropz.append(p)
+	for i in dropz.size():
+		var z := dropz[i]; z.visible = on
+		if on:
+			var R: Rect2 = win.get_child(1).get_global_rect(); var W: float = root.get_global_rect().size.x; var free: float = R.position.x if i == 0 else W-R.end.x; var w := clampf(free-28,0,170); z.visible = free > 110
+			z.size = Vector2(w,minf(200,R.size.y)); z.global_position = Vector2(R.position.x-w-14 if i == 0 else R.end.x+14,R.get_center().y-z.size.y/2); var hov: bool = z.get_global_rect().has_point(root.get_global_mouse_position())
+			z.add_theme_stylebox_override("panel",Th.box(Color(.16,.12,.08,.92) if hov else Color(.05,.05,.055,.72),Th.GOLD if hov else Th.LINE,8,8))
 func _drag_tick() -> void:
 	if hdrag and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and win == null and drag: # отпустили мимо панели
-		var hq := drag; drag = {}; hdrag = false; if root.get_global_mouse_position().distance_to(dpos) > 8: _to_bag(hq.i)
+		var hq := drag; drag = {}; hdrag = false; if root.get_global_mouse_position().distance_to(dpos) > 8: _throw(hq.i,hq.n)
 	if drag and win == null and not hdrag: drag = {}
 	if drag:
 		var c = _cell(drag.src,drag.i)
 		if c == null: drag = {}; carry = false; _marks(); heldn.visible = false; return
 		var h: Dictionary = c.duplicate(); h.n = mini(drag.n,c.n); h.e = false; heldn.s = h; heldn.visible = carry or root.get_global_mouse_position().distance_to(dpos) > 5; heldn.position = root.get_local_mouse_position()-Vector2(26,26); heldn.queue_redraw()
 	else: heldn.visible = false
+	Slot.busy = not drag.is_empty(); _dropzone()
 func _drop_on(t: Slot) -> void: hside = t.get_meta("hand","r"); var q := drag; drag = {}; carry = false; if q and not (q.src == t.kind and q.i == t.idx) and not (t.kind == "hand" and q.i == t.idx and q.src != "box"): _move(q.src,q.i,t.kind,t.idx,q.n)
 var hside := "r"
 func _to_hand(a: String, i: int, _b: String, _j: int) -> void: # положили на ячейку руки: надеть, старое останется в сумке
@@ -465,8 +498,8 @@ func _throw(i: int, n: int) -> void:
 	var me: Player = game.me; var s = me.inv[i]
 	if s == null: return
 	if n <= 0 or n > s.n: n = s.n
-	Net.ask("drop",[s.id,n,me.position.x+sin(me.yaw)*1.5,me.position.z+cos(me.yaw)*1.5,DB.enc(s)]); s.n -= n; if s.n <= 0: me.inv[i] = null
-	me.upd_eq(); dirty = true; Snd.play("swing",null,-10)
+	game.thrown_t = game.tms; Net.ask("drop",[s.id,n,me.position.x+sin(me.yaw)*1.5,me.position.z+cos(me.yaw)*1.5,DB.enc(s)]); s.n -= n; if s.n <= 0: me.inv[i] = null
+	me.upd_eq(); dirty = true; Snd.play("swing",null,-10); toast("Брошено: %s%s" % [DB.nm(s.id)," ×%d" % n if n > 1 else ""])
 func _move(a: String, i: int, b: String, j: int, n := 0) -> void:
 	var me: Player = game.me; var s = _cell(a,i); var t = _cell(b,j)
 	if s == null or a == b and i == j: return
@@ -546,7 +579,7 @@ func _dollcol() -> Control:
 func _invcol() -> VBoxContainer:
 	var l := VBoxContainer.new(); l.add_theme_constant_override("separation",7); l.add_child(Th.lab("Быстрый доступ  1 – 8",15,Th.DIM)); _grid(l,8,8,invs,"inv",50); for i in 8: invs[i].key = str(i+1)
 	var h := HBoxContainer.new(); l.add_child(h); var t := Th.lab("Сумка",15,Th.DIM); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(t); h.add_child(Th.btn("Разложить",func(): sort_cells(game.me.inv,8,32); dirty = true,15)); _grid(l,24,8,invs,"inv",50)
-	t = Th.lab("Тащи мышью или кликни: вещи меняются местами. На ячейку руки: взять\nПКМ надеть, съесть · Shift+ЛКМ переложить · Ctrl+ЛКМ половину\n1–8 над вещью: в быстрый доступ · X: выбросить",14,Th.DIM); l.add_child(t); return l
+	t = Th.lab("Тащи мышью или кликни: вещи меняются местами. На ячейку руки: взять\nПКМ надеть, съесть · Shift+ЛКМ переложить · Ctrl+ЛКМ половину\n1–8 над вещью: в быстрый доступ · X или вытащить за окно: бросить на землю",14,Th.DIM); l.add_child(t); return l
 func _handput(q: Slot): # что в этой руке и где оно лежит
 	var me: Player = game.me; var s: Dictionary = me.eq(q.get_meta("hand")); if s.is_empty() and q.get_meta("hand") == "r": s = me.held()
 	q.idx = me.inv.find(s) if s else -1; return s if s else null
@@ -599,7 +632,7 @@ func _tab_rec(keep: int) -> void:
 	var fh := HBoxContainer.new(); body_.add_child(fh); var le := LineEdit.new(); le.placeholder_text = "Найти…"; le.text = find; le.size_flags_horizontal = Control.SIZE_EXPAND_FILL; le.add_theme_font_size_override("font_size",15); fh.add_child(le); le.text_changed.connect(func(t): find = t; _rec_grid.call_deferred(st))
 	var ob := Th.btn("Могу сделать",func(): only = not only; _fill_tab(),15); ob.toggle_mode = true; ob.set_pressed_no_signal(only); fh.add_child(ob)
 	if n.size(): var rb := Th.btn("Починить всё",game.repair_all,15); fh.add_child(rb); fh.add_child(Th.btn("Починить…",soc.fix.bind(-1),15))
-	body_.add_child(Th.lab("Рядом: "+(", ".join(n) if n.size() else "ничего, но простое можно сделать и в руках"),14,Th.DIM))
+	body_.add_child(Th.lab("Рядом: "+(", ".join(n) if n.size() else "ничего, но простое можно сделать и в руках")+(". Материалы берутся и из сундуков рядом: %d" % game.box_n() if game.box_n() > 0 else ""),14,Th.DIM))
 	var sc := ScrollContainer.new(); sc.name = "RS"; sc.custom_minimum_size = Vector2(500,196); sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED; body_.add_child(sc); var g := HFlowContainer.new(); g.name = "RG"; g.size_flags_horizontal = Control.SIZE_EXPAND_FILL; g.add_theme_constant_override("h_separation",5); g.add_theme_constant_override("v_separation",5); sc.add_child(g); body_.add_child(HSeparator.new()); var d := VBoxContainer.new(); d.name = "RD"; body_.add_child(d); _rec_grid(st); sc.set_deferred("scroll_vertical",keep)
 func _rec_grid(st: Dictionary) -> void:
 	var g: Control = body_.find_child("RG",true,false); if g == null: return
@@ -619,7 +652,7 @@ func _rec_detail(st: Dictionary) -> void:
 	var d: Control = body_.find_child("RD",true,false); for c in d.get_children(): d.remove_child(c); c.queue_free()
 	if rsel == "": return
 	var r: Dictionary = DB.R[rsel]; var h := HBoxContainer.new(); h.add_theme_constant_override("separation",18); d.add_child(h); var tp := tip(rsel,null); tp.custom_minimum_size.x = 250; h.add_child(tp); var v := VBoxContainer.new(); h.add_child(v); v.add_child(Th.lab("Где: "+game.STN[r.at]+("   ·   выйдет %d" % r.n if r.n > 1 else ""),15,Th.TXT if r.at == "" or st.has(r.at) else Th.RED))
-	for k in r.in: var a := HBoxContainer.new(); var t := TextureRect.new(); t.texture = Lib.icon(k); t.custom_minimum_size = Vector2(28,28); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; a.add_child(t); var hv: int = game.total(k); a.add_child(Th.lab("%s  %d / %d" % [DB.nm(k),hv,r.in[k]],16,Th.TXT if hv >= r.in[k] else Th.RED)); v.add_child(a)
+	for k in r.in: var a := HBoxContainer.new(); var t := TextureRect.new(); t.texture = Lib.icon(k); t.custom_minimum_size = Vector2(28,28); t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; a.add_child(t); var hv: int = game.total(k); a.add_child(Th.lab("%s  %d / %d" % [DB.nm(k),hv,r.in[k]],16,Th.TXT if hv >= r.in[k] else Th.RED)); v.add_child(a); var ib: int = game.in_boxes(k); if ib > 0: a.add_child(Th.lab("  в сундуках %d" % ib,13,Th.DIM))
 	var hb := HBoxContainer.new(); v.add_child(hb); var can: bool = game.can_pay(r.in) and (r.at == "" or st.has(r.at)); var cb_ := Th.btn("  Создать  ",func(): game.craft(rsel); dirty = true,19); cb_.disabled = not can; hb.add_child(cb_)
 	if DB.I[rsel].st > 1: var c5 := Th.btn("×5",_craft5,17); c5.disabled = not can; hb.add_child(c5)
 	for i in 36:

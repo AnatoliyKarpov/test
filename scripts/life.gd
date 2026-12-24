@@ -202,11 +202,11 @@ func whale() -> void:
 # ---------- удочка ----------
 func cast_rod() -> void:
 	var me: Player = game.me
-	if fst == 2: fst = 3; ftm = 0; me._act("cast",.9); Snd.play("splash",fpos,-2); return
+	if fst == 2: fst = 3; ftm = 0; me._act("fish_cast",.7); Snd.play("splash",fpos,-2); return
 	if fst > 0: reel(false); return
 	var v: Vector3 = game.aim-me.position; v.y = 0; v = v.limit_length(9.5); fpos = me.position+v; me.yaw = atan2(v.x,v.z)
 	if game.world.h(fpos.x,fpos.z) > -.45: game.ui.toast("Нужна вода поглубже."); return
-	fpos.y = 0; fst = 1; ftm = randf_range(3.5,11)*(.7 if game.env.rain > .1 or game.weather == "fog" else 1.0)*(1-.01*me.skill("gather")); me._act("throw",.7); Snd.play("swing",me.position,-6); get_tree().create_timer(.45).timeout.connect(func(): if fst == 1: Snd.play("splash",fpos,-10,.2); game.fx.ring(fpos,.9,Color(.8,.9,1,.6),.5))
+	fpos.y = 0; fst = 1; ftm = randf_range(3.5,11)*(.7 if game.env.rain > .1 or game.weather == "fog" else 1.0)*(1-.01*me.skill("gather")); me._act("fish_cast",.9); Snd.play("swing",me.position,-6); get_tree().create_timer(.45).timeout.connect(func(): if fst == 1: Snd.play("splash",fpos,-10,.2); game.fx.ring(fpos,.9,Color(.8,.9,1,.6),.5))
 	if bob == null: bob = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = .07; s.height = .16; bob.mesh = s; var k := StandardMaterial3D.new(); k.albedo_color = Color("d8493a"); bob.material_override = k; add_child(bob); line = MeshInstance3D.new(); var im := ImmediateMesh.new(); line.mesh = im; var lm := StandardMaterial3D.new(); lm.shading_mode = 0; lm.albedo_color = Color(.92,.9,.82,.8); lm.transparency = 1; line.material_override = lm; add_child(line)
 func reel(ok: bool) -> void:
 	fst = 0; if bob: bob.visible = false; line.visible = false

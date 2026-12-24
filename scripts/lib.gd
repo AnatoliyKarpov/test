@@ -28,6 +28,9 @@ static func pmat(k := "") -> ShaderMaterial:
 		if k == "bad": m.set_shader_parameter("fade", false); m.set_shader_parameter("tint", Color(1.5,.35,.3))
 		mats[k] = m
 	return mats[k]
+static func furm() -> ShaderMaterial: # мех на снятой броне
+	if not mats.has("fur"): var m := ShaderMaterial.new(); m.shader = load("res://shaders/hair.gdshader"); m.set_shader_parameter("ta", load("res://models/hero_hair.webp")); mats["fur"] = m
+	return mats["fur"]
 static func kind(n: String) -> String:
 	if n.begins_with("tree"): return "tree"
 	if n.begins_with("bush") or n in ["fern","reed","herb","kelp"]: return "small"
@@ -41,19 +44,23 @@ static func mesh(n: String, k := "*") -> Mesh:
 	var mi: MeshInstance3D = sc.find_children("*", "MeshInstance3D", true, false)[0]
 	var me: Mesh = mi.mesh.duplicate()
 	for i in me.get_surface_count():
-		me.surface_set_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else pmat(kind(n) if k == "*" else k))
+		me.surface_set_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else furm() if mi.mesh.surface_get_material(i).resource_name == "hair" else pmat(kind(n) if k == "*" else k))
 	sc.free(); _m[key] = me; return me
 static func inst(n: String, k := "*") -> MeshInstance3D:
-	var m := MeshInstance3D.new(); m.mesh = mesh(n, k); return m
+	var m := MeshInstance3D.new(); m.mesh = mesh(n, k)
+	if n == "fx_fire": m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # пламя теней не даёт
+	return m
 static func actor(n: String) -> Node3D:
 	if not _s.has(n): _s[n] = load("res://models/" + n + ".glb")
-	var o: Node3D = _s[n].instantiate(); var vm := ShaderMaterial.new(); var sk := ResourceLoader.exists("res://models/" + n + "_a.webp") and n != "player"; var fm: ShaderMaterial = null
-	if n == "player": fm = ShaderMaterial.new(); fm.shader = load("res://shaders/skin.gdshader"); fm.set_shader_parameter("ta", load("res://models/player_a.webp")); fm.set_shader_parameter("tn", load("res://models/player_n.webp")); fm.set_shader_parameter("tr", load("res://models/player_r.webp")); o.set_meta("skin", fm)
+	var o: Node3D = _s[n].instantiate(); var vm := ShaderMaterial.new(); var hero := n.begins_with("hero_"); var sk := ResourceLoader.exists("res://models/" + n + "_a.webp") and not hero; var fm: ShaderMaterial = null; var hm: ShaderMaterial = null; var em: ShaderMaterial = null
+	if hero:
+		fm = ShaderMaterial.new(); fm.shader = load("res://shaders/skin.gdshader"); for q in ["a","n","r"]: fm.set_shader_parameter("t"+q, load("res://models/" + n + "_" + q + ".webp"))
+		o.set_meta("skin", fm); hm = ShaderMaterial.new(); hm.shader = load("res://shaders/hair.gdshader"); hm.set_shader_parameter("ta", load("res://models/hero_hair.webp")); em = ShaderMaterial.new(); em.shader = load("res://shaders/eye.gdshader"); em.set_shader_parameter("ta", load("res://models/" + n + "_e.webp")); o.set_meta("hairm", hm)
 	vm.shader = load("res://shaders/vct.gdshader" if sk else "res://shaders/vc.gdshader")
 	if sk: vm.set_shader_parameter("ta", load("res://models/" + n + "_a.webp")); vm.set_shader_parameter("tn", load("res://models/" + n + "_n.webp")); vm.set_shader_parameter("tr", load("res://models/" + n + "_r.webp"))
 	for mi in o.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else (fm if fm and mi.mesh.surface_get_material(i).resource_name == "skin" else vm))
+			var mn: String = mi.mesh.surface_get_material(i).resource_name; mi.set_surface_override_material(i, gmat() if mn == "glow" else fm if fm and mn == "skin" else hm if hm and mn == "hair" else em if em and mn == "eye" else vm)
 	o.set_meta("mat", vm)
 	var ap: AnimationPlayer = o.find_child("AnimationPlayer", true, false); o.set_meta("ap", ap)
 	for a in ["idle","walk","trot","run","sneak","sit","graze","sleep","fly","glide"]:

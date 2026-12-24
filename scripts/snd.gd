@@ -17,6 +17,7 @@ signal quiet()
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not ResourceLoader.exists("res://audio/music/menu.ogg"): ok = ProjectSettings.load_resource_pack(OS.get_executable_path().get_base_dir().path_join("sound.pck")) # звук лежит рядом с игрой отдельным файлом
+	if not ResourceLoader.exists("res://models/hero_m.glb"): ok = ProjectSettings.load_resource_pack(OS.get_executable_path().get_base_dir().path_join("heroes.pck")) and ok
 	for b in ["Music","Amb","Sfx","Voice"]:
 		var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, b); AudioServer.set_bus_send(i, "Master")
 		if b != "Voice": var f := AudioEffectLowPassFilter.new(); f.cutoff_hz = 20500; AudioServer.add_bus_effect(i, f); lp.append(f)

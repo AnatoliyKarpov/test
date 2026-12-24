@@ -16,6 +16,7 @@ var pop := 0.0
 var cd := 0.0
 var ok := 0              # 1 можно положить, -1 нельзя
 static var over: Slot = null
+static var busy := false  # вещь в руке: подсказки не мешают
 func _init(sz := 56) -> void:
 	custom_minimum_size = Vector2(sz,sz); mouse_entered.connect(func(): hov = true; over = self; queue_redraw(); if s or icon_id != "": Snd.play("ui_click",null,-22,.04)); mouse_exited.connect(_out)
 func _out() -> void:
@@ -31,7 +32,7 @@ func _process(d: float) -> void:
 	if hv != t or pop > 0: hv = move_toward(hv,t,d*9); pop = move_toward(pop,0,d*5); queue_redraw()
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and cb.is_valid() and e.button_index in [1,2,3]: cb.call(self, e); accept_event()
-func _get_tooltip(_p) -> String: return "x" if (s or icon_id != "") and tip.is_valid() and not ghost else ""
+func _get_tooltip(_p) -> String: return "x" if (s or icon_id != "") and tip.is_valid() and not ghost and not busy else ""
 func _make_custom_tooltip(_t) -> Object: return tip.call(s.id if s else icon_id, s)
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO,size); var eq: bool = s and s.get("e",false); var W := size.x

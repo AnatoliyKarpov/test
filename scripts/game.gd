@@ -97,12 +97,12 @@ func start(data: Dictionary, char_data) -> void:
 	S["corpses"] = cc; _up_world(); var fr := fresh(); var g2 := {}
 	for k in fr: if not S.has(k): S[k] = fr[k]
 	for k in S.gone: g2[int(k)] = S.gone[k]
-	S.gone = g2; if S.raid < S.t-DAY: S.raid = S.t+DAY*1.6
+	S.gone = g2; S.raid = clampf(S.raid,S.t+DAY*.3,S.t+DAY*3.0) if S.t > DAY*3 else S.raid # набег не откладывается каждым заходом в игру
 	if S.flags.has("bench"): for k in DB.B: if DB.B[k].how == "bench": S.kb[k] = 1
 	world = World.new(); world.game = self; add_child(world); world.setup_visual(); fx = Fx.new(); fx.game = self; add_child(fx); env = Env.new(); env.game = self; add_child(env); life = Life.new(); add_child(life); fire = Fire.new(); add_child(fire); raid = Raid.new(); add_child(raid)
 	for g in S.graves: add_bag(g[0], g[1])
 	cam = Camera3D.new(); cam.fov = 38; cam.far = 260; add_child(cam); cam.make_current(); ui = load("res://scripts/ui.gd").new(); ui.game = self; add_child(ui); ui.setup()
-	var my := multiplayer.get_unique_id(); add_player(my, {"name":Net.pname,"col":Net.pcol,"trait":Net.trait_}, true)
+	var my := multiplayer.get_unique_id(); add_player(my, {"name":Net.pname,"col":Net.pcol,"trait":Net.trait_,"sex":Net.sex}, true)
 	if char_data:
 		me.unpack(char_data); me.position.y = gy(me.position.x, me.position.z)
 		if char_data.has("ex"): explored.set_data(128,128,false,Image.FORMAT_L8,Marshalls.base64_to_raw(char_data.ex))
@@ -236,14 +236,19 @@ func set_btype(t: String) -> void:
 func can_pay(c: Dictionary) -> bool:
 	for k in c: if total(k) < c[k]: return false
 	return true
+const BOXR := 18.0   # из сундуков на таком расстоянии берутся материалы для крафта, стройки и починки
+func in_boxes(id: String) -> int: return total(id)-me.count(id)
+func box_n() -> int:
+	var n := 0; for b in _bnear(me.position,BOXR): if DB.B[S.builds[b].t].has("box"): n += 1
+	return n
 func total(id: String) -> int:
 	var n := me.count(id)
-	for b in _bnear(me.position, 14): if S.boxes.has(str(b)): for s in S.boxes[str(b)]: if s and s.id == id: n += s.n
+	for b in _bnear(me.position, BOXR): if S.boxes.has(str(b)): for s in S.boxes[str(b)]: if s and s.id == id: n += s.n
 	return n
 func pay(c: Dictionary) -> void:
 	for k in c:
 		var n: int = me.remove(k, c[k])
-		for b in _bnear(me.position, 14):
+		for b in _bnear(me.position, BOXR):
 			if n <= 0: break
 			if S.boxes.has(str(b)): 
 				var have := 0
@@ -300,14 +305,17 @@ func _bnode(id: int) -> void:
 	if b.t == "b_boat": _light(n,"ffcf8a",1.2,5,1.1)
 	if D.snap == "edge": walls[_wkey(b)] = id
 	if DB.B[b.t].has("door"): var dr := Lib.inst("b_door" if b.t == "b_doorway" else "b_gatedoor"); dr.name = "door"; dr.position.x = -.54 if b.t == "b_doorway" else -.8; n.add_child(dr); dr.rotation.y = 1.7 if b.get("open",false) else 0.0
-	if b.t == "b_campfire": var f := Lib.inst("fx_fire"); fcamps[id] = 1; var fh := Node3D.new(); fh.name = "fire"; f.set_script(load("res://scripts/flick.gd")); fh.add_child(f); n.add_child(fh); _light(fh, "ff9440", 3.4, 11, 1.1); _loopsnd(fh,"fire"); _sparks(fh); if b.get("out",false): fh.queue_free()
+	if b.t == "b_campfire": var f := Lib.inst("fx_fire"); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; fcamps[id] = 1; var fh := Node3D.new(); fh.name = "fire"; f.set_script(load("res://scripts/flick.gd")); fh.add_child(f); n.add_child(fh); _light(fh, "ff9440", 3.4, 11, 1.1); _loopsnd(fh,"fire"); _sparks(fh); if b.get("out",false): fh.queue_free()
 	raid.on_node(id,n)
 	if b.t == "b_torch": _light(n,"ff9a4a",2.4,8,1.8)
 	if b.t in ["b_forge","b_cauldron"]: _light(n,"ff8a3a",1.8,6,.9); _loopsnd(n,"fire")
 	if b.t == "b_lab": _light(n,"7ff5d0",1.4,5,1.5)
 	if b.t == "b_waystone": _light(n,"7fd8ff",1.8,5,1.6)
+const OWN := 1 << 18
+static func own_light(l: Light3D, m) -> void: # очаг не заслоняет собственный огонь: иначе тени камней бьют прямо в лицо
+	if m is GeometryInstance3D: m.layers = OWN; l.shadow_caster_mask = 0xFFFFFFFF & ~OWN
 func _light(n: Node3D, c: String, e: float, r: float, y: float) -> void:
-	var l := OmniLight3D.new(); l.light_color = Color(c); l.light_energy = e; l.omni_range = r; l.position.y = y; l.omni_attenuation = 1.3; l.light_volumetric_fog_energy = 1.5; l.set_script(load("res://scripts/flick.gd")); n.add_child(l); l.add_to_group("fire")
+	var l := OmniLight3D.new(); l.light_color = Color(c); l.light_energy = e; l.omni_range = r; l.position.y = y; l.omni_attenuation = 1.3; l.light_volumetric_fog_energy = 1.5; l.set_script(load("res://scripts/flick.gd")); n.add_child(l); l.add_to_group("fire"); own_light(l,n if n is MeshInstance3D else n.get_parent())
 func _loopsnd(n: Node3D, s: String) -> void: var a := AudioStreamPlayer3D.new(); a.stream = Snd.st("sfx/"+s,true); a.bus = "Sfx"; a.max_distance = 16; a.unit_size = 4; n.add_child(a); a.play(randf()*5)
 func _sparks(n: Node3D) -> void:
 	var g := GPUParticles3D.new(); g.amount = 14; g.lifetime = 1.8; var m := ParticleProcessMaterial.new(); m.direction = Vector3.UP; m.spread = 18; m.initial_velocity_min = .7; m.initial_velocity_max = 1.8; m.gravity = Vector3(.2,.5,0); m.scale_min = .4; m.color = Color(1,.6,.2); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .2; g.process_material = m; var q := BoxMesh.new(); q.size = Vector3.ONE*.045; q.material = Lib.gmat(); g.draw_pass_1 = q; g.position.y = .4; n.add_child(g)
@@ -409,13 +417,16 @@ func interact_target() -> Dictionary:
 	if s >= 0: var q: Array = world.statics[s]; b = {"k":"s","i":s,"t":_sname(q)}; bd = Vector2(q[1]-p.x,q[2]-p.z).length()-(1.6 if q[4] in ["altar","bell","gate","cave"] else .5); if b.t == "": b = {}; bd = 2.6
 	var nk := life.npc_near(p); if nk != "": return {"k":"n","i":nk,"t":"Поговорить: "+DB.story.npc[nk].n}
 	var co := life.corpse_near(p,1.9); if co > 0: var fr := life.corpse_age(S.corpses[co]); b = {"k":"c","i":co,"t":"Разделать тушу" if fr < .9 else "Собрать кости"}; bd = 1.4
+	var bs := 1e9
 	for id in _bnear(p, 3.4):
 		var q: Dictionary = S.builds[id]; var d := Vector2(q.x-p.x,q.z-p.z).length(); if d > (3.4 if q.t == "b_boat" else 2.6): continue
 		var t: String = {"b_chest":"Открыть сундук","b_bed":"Лечь спать","b_doorway":"Дверь","b_gate":"Ворота","b_chair":"Сесть","b_waystone":"Камень-путь","b_garden":"Собрать урожай","b_drill":"Забрать добычу бура","b_campfire":"Посидеть у огня","b_workbench":"Верстак: работать","b_forge":"Горн: работать","b_cauldron":"Котёл: готовить","b_lab":"Лаборатория: работать","b_boat":"Сесть в лодку"}.get(q.t,"")
 		if q.get("out",false): t = "Разжечь снова (2 древесины)"
 		var rt2 := raid.label(id,q); if rt2 != "": t = rt2
 		if building and q.hp < DB.B[q.t].hp*.97: t = "Починить (%d%%)" % int(100.0*q.hp/DB.B[q.t].hp)
-		if t != "" and d < bd: bd = d; b = {"k":"b","i":id,"t":t}
+		if t == "": continue
+		var sc := d*.45+minf(3.0,Vector2(aim.x-q.x,aim.z-q.z).length()) # из соседних сундуков выбирает мышь
+		if (b.get("k","") == "b" and sc < bs) or (b.get("k","") != "b" and d < bd): bd = minf(bd,d); bs = sc; b = {"k":"b","i":id,"t":t}
 	for i in world.near_props(p, 2.1): var t := world.ptype(i); if DB.TAKE.has(t): var d := Vector2(world.px[i*2]-p.x, world.px[i*2+1]-p.z).length(); if d < bd: bd = d; b = {"k":"p","i":i,"t":DB.TAKE_N[t]}
 	if b.is_empty() and ui.soc: var fr2: int = ui.soc.friend(); if fr2 > 0: return {"k":"pl","i":fr2,"t":"Передать вещь: "+players[fr2].info.name}
 	return b
@@ -475,14 +486,18 @@ func interact() -> void:
 			"b_workbench","b_forge","b_cauldron","b_lab": me.yaw = atan2(q.x-me.position.x, q.z-me.position.z); ui.open_station(DB.B[q.t].st)
 			"b_boat": me.enter_boat(b.i)
 			"b_doorway","b_gate": Net.ask("door", [b.i])
-			"b_chair","b_campfire": me.sit = true; if q.t == "b_chair": me.position.x = q.x; me.position.z = q.z; me.yaw = q.r*PI/4
+			"b_campfire":
+				var fd := Vector3(me.position.x-q.x,0,me.position.z-q.z); var fl := fd.length(); fd = fd/fl if fl > .05 else Vector3(0,0,1)
+				if fl < 1.45: var np := push_builds(world.push(Vector3(q.x,me.position.y,q.z)+fd*1.45,.34),.34); np.y = gy(np.x,np.z); if absf(np.y-me.position.y) < .5: me.position = np
+				me.yaw = atan2(q.x-me.position.x,q.z-me.position.z); me.vel = Vector3.ZERO; me.sit = true
+			"b_chair": me.seat_in(b.i,false)
 			"b_waystone": ui.open_ways()
 			"b_garden","b_drill": Net.ask("grow", [b.i])
 			"b_bed":
 				me.spawn = Vector3(q.x+1.2,0,q.z); ui.toast("Теперь ты просыпаешься здесь.")
 				if night() < .5: ui.toast("Спать можно только ночью.")
 				elif boss: ui.toast("Не сейчас.")
-				else: me.sleeping = true; me.position.x = q.x; me.position.z = q.z; Net.ask("sleep",[true])
+				elif me.seat_in(b.i,true): Net.ask("sleep",[true])
 		return
 	var q: Array = world.statics[b.i]
 	match q[4]:
@@ -525,7 +540,7 @@ func on_host(m: String, a: Array, from: int) -> void:
 		"hello":
 			if a[3] != DB.VER: Net.to(from, "bye", ["Разные версии игры."]); return
 			var pl := {}; for k in players: pl[k] = players[k].info
-			Net.h2c.rpc_id(from, "welcome", [S, pl]); Net.all("pjoin", [from, {"name":a[0],"col":a[1],"trait":a[2]}])
+			Net.h2c.rpc_id(from, "welcome", [S, pl]); Net.all("pjoin", [from, {"name":a[0],"col":a[1],"trait":a[2],"sex":a[4] if a.size() > 4 else "m"}])
 		"ready":
 			for k in players: Net.to(from, "eq", [k]+players[k].eqv)
 			for k in drops: var d: Dictionary = drops[k]; Net.to(from, "drop+", [k, d.id, d.n, d.p.x, d.p.z, d.p.x, d.p.z, d.q])
@@ -927,11 +942,12 @@ func _prop_die(a: Array) -> void:
 			else: n.queue_free())
 	elif DB.P.has(t) and DB.P[t][1] == "pick": Snd.play("break_stone", p, 0, .1, 50); fx.burst(p+Vector3(0,.6,0), Color("8a8c89"), 26, .22, 5.5); fx.smoke(p+Vector3(0,.4,0), Color(.6,.6,.58), 1.2, 9)
 	else: fx.burst(p+Vector3(0,.3,0), Color("6f8a3e") if not t.begins_with("s_") else Color("8a7a6a"), 8, .08, 2.5)
+var thrown_t := -9.0
 func _drop_node(a: Array) -> void:
 	var n := Lib.inst(DB.I[a[1]].m, "low"); add_child(n); var p := Vector3(a[3], maxf(gy(a[3],a[4]),-.05), a[4]); n.position = Vector3(a[5], p.y+.8, a[6]); n.scale = Vector3.ONE*(1.4 if DB.I[a[1]].t in ["mat","food","potion"] else 1.05); var up := .1+.30*world.grass_at(p.x,p.z); n.rotation.y = randf()*TAU
 	var tw := create_tween(); tw.tween_method(func(t: float): n.position = Vector3(lerpf(a[5],p.x,t), p.y+up+sin(t*PI)*1.1, lerpf(a[6],p.z,t)), 0.0, 1.0, .45); if DB.I[a[1]].t in ["weapon","missile"]: n.rotation.x = PI/2
 	var gl := Label3D.new(); gl.name = "lb"; gl.text = DB.nm(a[1])+("" if a[2] < 2 else " ×%d" % a[2]); gl.font_size = 30; gl.pixel_size = .0062; gl.outline_size = 9; gl.billboard = BaseMaterial3D.BILLBOARD_ENABLED; gl.no_depth_test = true; gl.top_level = true; gl.visible = false; gl.modulate = Color(1,.95,.85); n.add_child(gl)
-	drops[a[0]] = {"id":a[1],"n":a[2],"p":p,"q":a[7],"node":n,"w":.5+(a[8] if a.size() > 8 else 0.0)}
+	drops[a[0]] = {"id":a[1],"n":a[2],"p":p,"q":a[7],"node":n,"w":.5+(a[8] if a.size() > 8 else 0.0),"away":a.size() > 8 and a[8] >= 2.0 and tms-thrown_t < 1.0} # своё брошенное не липнет обратно, пока не отойдёшь
 func _power(a: Array) -> void:
 	var p: Player = players.get(a[0]); if p == null: return
 	Snd.play("bell_mid", p.position, 2, .05, 70); fx.ring(p.position, 6, Color("ffd27a"), .8); fx.burst(p.position+Vector3(0,1,0), Color("ffd27a"), 26, .07, 6, .8, 3, true)
@@ -981,6 +997,9 @@ func _process(d: float) -> void:
 		var q: Dictionary = drops[k]; q.w -= d; q.node.rotation.y += d*.8; var pdx: float = Vector2(q.p.x-me.position.x, q.p.z-me.position.z).length(); var lb = q.node.get_node_or_null("lb")
 		if lb: lb.visible = pdx < 7.5; lb.global_position = q.node.global_position+Vector3(0,.75,0)
 		if pdx < 16 and fmod(tms+S.t*.7+k*.37,2.6) < d: fx.burst(q.node.position+Vector3(0,.25,0),Color(1,.95,.75),3,.03,.9,.7,-.6,true)
+		if q.get("away",false):
+			if pdx > 2.8: q.away = false
+			continue
 		if q.w <= 0 and me.dead_t <= 0 and Vector2(q.p.x-me.position.x, q.p.z-me.position.z).length() < 1.7 and me.has_room(q.id): q.w = 1.5; Net.ask("pick", [k])
 	if not Net.is_host():
 		for id in mobs.keys(): if mobs[id].seen > 1.6 and mobs[id] != boss: mobs[id].queue_free(); mobs.erase(id)

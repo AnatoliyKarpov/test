@@ -78,26 +78,51 @@ func _ydir(k: String) -> bool: return DB.I.has(k) and DB.I[k].t in ["missile","m
 func _orient(e: Dictionary) -> void:
 	var v: Vector3 = e.d*e.a[5]+Vector3(0,e.vy,0); var b := Basis.looking_at(-v.normalized(),Vector3.UP); if _ydir(e.am): b = b*Basis(Vector3.RIGHT,PI/2)*(Basis(Vector3.FORWARD,PI/2)*Basis(Vector3.RIGHT,e.t*17) if "tkn" in e.am or DB.I[e.am].t == "mat" else Basis())
 	e.n.basis = b.scaled(Vector3.ONE*(.8 if _ydir(e.am) else 1.0))
+const NOSTICK := ["f1","f2","f3","f4","f5","fing","hb","cp","sk","eye","lid","brow","lip","jaw","toe","ear","tail","root","twist","wing"]
+func _pierce(n: Node3D, m: Node3D, p: Vector3, v: Vector3, y: bool) -> void: # стрела входит в ближайшую кость по линии полёта и живёт вместе с телом
+	var sk: Skeleton3D = m.get("skel") if m.get("skel") else (m.pl.skel if m.get("pl") else null)
+	if sk == null: var L := m.find_children("*","Skeleton3D",true,false); if L.size(): sk = L[0]
+	var par: Node3D = m; var tip := p; var big: float = m.def.r if m.get("def") is Dictionary else .4
+	if sk:
+		var bd := 1e9; var bb := -1; var G := sk.global_transform
+		for i in sk.get_bone_count():
+			var nm := sk.get_bone_name(i); if NOSTICK.any(func(k): return nm.begins_with(k)): continue
+			var A: Vector3 = (G*sk.get_bone_global_pose(i)).origin; var ch := sk.get_bone_children(i); var B: Vector3 = A
+			for c in ch: if not NOSTICK.any(func(k): return sk.get_bone_name(c).begins_with(k)): B = (G*sk.get_bone_global_pose(c)).origin; break
+			var core: bool = nm.begins_with("hip") or nm.begins_with("spine") or nm.begins_with("chest") or nm.begins_with("body") or nm.begins_with("neck")
+			var q := Geometry3D.get_closest_points_between_segments(p-v*.5,p+v*1.3,A,B); var d := q[0].distance_to(q[1])-(.12 if core else .02)
+			if d < bd: bd = d; bb = i; tip = q[1]+v*(.03 if core else .015)
+		if bb >= 0: var at := BoneAttachment3D.new(); at.bone_name = sk.get_bone_name(bb); sk.add_child(at); par = at; at.global_transform = G*sk.get_bone_global_pose(bb); at.add_to_group("arr%d" % m.get_instance_id())
+	var gb := n.global_basis; n.get_parent().remove_child(n); par.add_child(n); var ln := .0
+	if n is MeshInstance3D and n.mesh: var ab: AABB = n.mesh.get_aabb(); ln = ab.end.y if y else ab.end.z
+	n.global_transform = Transform3D(gb,tip-v*ln*gb.get_scale().x); burst(tip-v*.1,Color("7a1712"),9,.035,2.6,.35,8)
+	var r0 := n.rotation; var tw := n.create_tween(); tw.tween_method(func(k: float): n.rotation = r0+Vector3(sin(k*44.0)*.09*(1-k),cos(k*37.0)*.05*(1-k),0),0.0,1.0,.45) # древко дрожит
+	tw.tween_interval(14.0); tw.tween_property(n,"transparency",1.0,1.2); tw.tween_callback((par if par != m else n).queue_free) # и со временем пропадает
+	var all := get_tree().get_nodes_in_group("arr%d" % m.get_instance_id()); if all.size() > 5: all[0].queue_free()
 func _stick(e: Dictionary, p: Vector3, m = null) -> void:
 	Snd.play("arrow_hit",p,0 if m else -6); var D: Dictionary = DB.I.get(e.am,{}); var keep: float = .5 if D.get("t","") == "ammo" else (.85 if D.get("t","") == "missile" else 1.0); var n: Node3D = e.n
 	if DB.I.has(e.am) and D.t == "mat": keep = .0; if e.mine: Net.ask("drop",[e.am,1,p.x,p.z,1])
 	if e.mine and D.get("t","") == "mat": Net.ask("noise",[p.x,p.z,9.0])
 	if keep == 0.0: n.queue_free(); return
 	if m: # торчит из зверя, падает рядом
-		var tr: Transform3D = m.global_transform.affine_inverse()*Transform3D(n.global_basis,p-e.d*.18); n.get_parent().remove_child(n); m.add_child(n); n.transform = tr
+		_pierce(n,m,p,(e.d*e.a[5]+Vector3(0,e.vy,0)).normalized(),_ydir(e.am))
 		if e.mine and randf() < keep*.8: var g := Lib.inst(e.a[10],"low"); add_child(g); var q: Vector3 = p-e.d*randf_range(.3,.9); q.y = game.gy(q.x,q.z)+.04; g.position = q; g.rotation = Vector3(0 if not _ydir(e.am) else PI/2,randf()*TAU,0); stuck.append({"n":g,"id":e.am,"t":60.0})
 		return
 	n.position = p-(e.d*e.a[5]+Vector3(0,e.vy,0)).normalized()*.12
 	if e.mine and randf() < keep: stuck.append({"n":n,"id":e.am,"t":60.0})
 	else: stuck.append({"n":n,"id":"","t":9.0})
 	if stuck.size() > 60: stuck[0].n.queue_free(); stuck.pop_front()
+func _shield(n: Node3D, pl, p: Vector3, e: Dictionary) -> void: # приняли на щит: торчит из щита
+	var a: Node3D = pl.hand["armL.L"]; if a.get_child_count() == 0: n.queue_free(); return
+	var gb := n.global_basis; var c: Node3D = a.get_child(a.get_child_count()-1); n.get_parent().remove_child(n); a.add_child(n); n.name = "arr"; n.global_transform = Transform3D(gb,c.global_position+Vector3(randf_range(-.16,.16),randf_range(-.16,.16),0)-e.d*.42)
+	var tw := n.create_tween(); tw.tween_interval(14.0); tw.tween_property(n,"transparency",1.0,1.2); tw.tween_callback(n.queue_free)
 func _arrow(e: Dictionary, d: float) -> bool: # летит по дуге; true когда долетела
 	var a: Array = e.a; var n: Node3D = e.n; var me = game.me; var steps := maxi(1,int(ceilf(a[5]*d/.3))); var dd := d/steps
 	for i in steps:
 		e.vy -= 15.0*dd; e.d = (e.d+Vector3(maxf(0,game.env.wind-.85)*.05,0,0)*dd).normalized(); n.position += e.d*a[5]*dd+Vector3(0,e.vy*dd,0); var p := n.position; var g: float = game.gy(p.x,p.z)
 		if a[12] == "":
 			if me and Vector2(me.position.x-p.x,me.position.z-p.z).length() < .48 and p.y < me.position.y+1.9 and p.y > me.position.y-.3 and me.dead_t <= 0:
-				if me.roll_t <= .08: _stick(e,p,me) if not me.block else n.queue_free()
+				if me.roll_t <= .08: _stick(e,p,me) if not me.block else _shield(n,me,p,e)
 				me.take_hit(a[6],int(a[0]),a[8],p-e.d*3); if me.roll_t > .08: continue
 				return true
 		else:
@@ -182,9 +207,9 @@ func _process(d: float) -> void:
 # следы на земле: кольцевой буфер
 var pm: MultiMeshInstance3D
 var pmi := 0
-func print_(p: Vector3, yaw: float, a: float) -> void:
+func print_(p: Vector3, yaw: float, a: float, kind := 0, sz := Vector2(.16,.34)) -> void:
 	if pm == null:
-		pm = MultiMeshInstance3D.new(); var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.instance_count = 600; var q := PlaneMesh.new(); q.size = Vector2(.16,.34); m.mesh = q; pm.multimesh = m; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pm.custom_aabb = AABB(Vector3(-1100,-50,-1100),Vector3(6000,200,6000)); var s := ShaderMaterial.new(); s.shader = load("res://shaders/print.gdshader"); pm.material_override = s; add_child(pm)
+		pm = MultiMeshInstance3D.new(); var m := MultiMesh.new(); m.transform_format = MultiMesh.TRANSFORM_3D; m.use_colors = true; m.instance_count = 600; var q := PlaneMesh.new(); q.size = Vector2.ONE; m.mesh = q; pm.multimesh = m; pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; pm.custom_aabb = AABB(Vector3(-1100,-50,-1100),Vector3(6000,200,6000)); var s := ShaderMaterial.new(); s.shader = load("res://shaders/print.gdshader"); pm.material_override = s; add_child(pm)
 		for i in 600: m.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO),Vector3.ZERO))
 	var w = game.world; var h: float = w.h(p.x,p.z); var n := Vector3(w.h(p.x-.3,p.z)-w.h(p.x+.3,p.z), .6, w.h(p.x,p.z-.3)-w.h(p.x,p.z+.3)).normalized(); var f := Vector3(sin(yaw),0,cos(yaw)); var r := n.cross(f).normalized(); f = r.cross(n)
-	pm.multimesh.set_instance_transform(pmi, Transform3D(Basis(r,n,f), Vector3(p.x,h+.025,p.z))); pm.multimesh.set_instance_color(pmi, Color(0,0,0,a)); pmi = (pmi+1)%600
+	pm.multimesh.set_instance_transform(pmi, Transform3D(Basis(r*sz.x,n,f*sz.y), Vector3(p.x,h+.025,p.z))); pm.multimesh.set_instance_color(pmi, Color(kind*.1,0,0,a)); pmi = (pmi+1)%600

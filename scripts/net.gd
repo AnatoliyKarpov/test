@@ -7,11 +7,12 @@ var ip_ext := ""
 var pname := "Гость"
 var pcol := Color("c8553d")
 var trait_ := "wood"
+var sex := "m"          # m он, f она
 signal joined(data)
 signal failed(why)
 func _ready() -> void:
 	multiplayer.peer_disconnected.connect(func(id): if game: game.on_leave(id))
-	multiplayer.connected_to_server.connect(func(): c2h.rpc_id(1, "hello", [pname, pcol, trait_, DB.VER]))
+	multiplayer.connected_to_server.connect(func(): c2h.rpc_id(1, "hello", [pname, pcol, trait_, DB.VER, sex]))
 	multiplayer.connection_failed.connect(func(): failed.emit("Не удалось подключиться. Проверь адрес и порт 27474 (UDP)."))
 	multiplayer.server_disconnected.connect(func(): if game: game.host_lost() else: failed.emit("Хост закрыл соединение."))
 func is_host() -> bool: return multiplayer.multiplayer_peer == null or multiplayer.is_server()

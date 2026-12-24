@@ -87,6 +87,142 @@ func run():
 			var kk = ""; for z in DB.I: if DB.I[z].t == "kit": kk = z
 			me.inv[20] = {"id":kk,"n":3,"q":1}; g.ui.soc.fix(20); await fr(4); await shot("s_fix"); g.ui.soc.gift(1); await fr(4); await shot("s_gift"); get_tree().quit()
 		"doll": await doll()
+		"hero":   # герой с игровой камеры: бег, удары, стойки, сон, смерть
+			Main.G.merge(Main.PRE[2],true); Net.sex = args[2]; boot("hero"+args[2]); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe()
+			for q in args.slice(4): me.add(q,1)
+			for i in 32: if me.inv[i] and DB.I[me.inv[i].id].has("slot"): me.use_slot(i)
+			g.zoom = float(args[3]); g.env.tick(0,true); await fr(4); await shot("h0"); print("вещи ",me.eqv)
+			var N = 0
+			for z in [["run",Vector3(5.5,0,2.5),.5],["jog",Vector3(-2.6,0,2.6),.5]]: for k in 8: me.vel = z[1]; me.yaw = atan2(z[1].x,z[1].z); me.fight_t = 0; me._animate(.06); await fr(1)
+			await shot("h1"); me.vel = Vector3.ZERO; me.yaw = .4
+			me.set_process(false); me.set_physics_process(false)
+			for a in (["gs1","gs3"] if String(me.eqv[0]).begins_with("w_gsw") else ["ga1","ga2"] if String(me.eqv[0]).begins_with("w_gax") else ["sp1","sp3"] if "spear" in me.eqv[0] else ["du1","du3"] if "dual" in me.eqv[0] else ["sw1","sw3"]):
+				for k in 5: me._animate(.1)
+				me._act(a,.8); for k in 5: me._animate(.075); await fr(1)
+				await shot("h_"+a)
+			get_tree().quit()
+		"hits":   # настоящие удары каждым оружием: видно, какая анимация играет поверх стойки
+			Main.G.merge(Main.PRE[0],true); Net.sex = args[2]; boot("hits"+args[2]); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); g.zoom = 7; me.inv[30] = {"id":"w_arrow_iron","n":50,"q":1}; me.inv[31] = {"id":"w_bolt","n":50,"q":1}
+			for id in args.slice(3):
+				for i in me.inv.size(): me.inv[i] = null
+				me.inv[30] = {"id":"w_arrow_iron","n":50,"q":1}; me.add(id,1)
+				if DB.I[id].t == "weapon" and not id.begins_with("w_g") and not "dual" in id: me.add("w_shield_iron",1)
+				for i in 30: if me.inv[i]: me.use_slot(i)
+				me.lock = 0; me.sta = 100; me.combo_t = 0; me.ax.stop()
+				for i in 20: await get_tree().process_frame
+				var log := [me.ax.act]
+				for c in 3:
+					me.lock = 0; me.attack(); 
+					for i in 14: await get_tree().process_frame; if log[-1] != me.ax.act: log.append(me.ax.act)
+				print(id," ",log)
+			get_tree().quit()
+		"deaths":   # разбойники падают и остаются лежать на земле, на ровном и на склоне
+			Main.G.merge(Main.PRE[0],true); boot("deaths"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe()
+			var o: Vector3 = me.position; var best := 0.0; var bp := o
+			for i in 60: var c := o+Vector3(cos(i*.7),0,sin(i*.7))*(4+i*.7); var sl := absf(g.gy(c.x+1,c.z)-g.gy(c.x-1,c.z))+absf(g.gy(c.x,c.z+1)-g.gy(c.x,c.z-1)); if sl > best and sl < 1.6 and g.gy(c.x,c.z) > .4: best = sl; bp = c
+			me.position = bp; go(bp.x,bp.z); g.zoom = 6; var M_ := []; print("уклон ",best/2)
+			for i in 5: g.spawn("bandit",Vector3(bp.x-2.4+i*1.2,0,bp.z+(1.3 if i%2 else -1.2)),-1); await fr(1)
+			for k in g.mobs: M_.append(g.mobs[k])
+			await fr(6); RenderingServer.render_loop_enabled = false
+			for m in M_: g._kill(m,1)
+			for T_ in [2.6,9.0]:
+				var t0 := Time.get_ticks_msec(); while Time.get_ticks_msec()-t0 < T_*1000: await get_tree().process_frame
+				RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(2); await shot("dd%d" % int(T_)); RenderingServer.render_loop_enabled = false
+				for m in M_: if is_instance_valid(m): var sk = m.pl.skel; print(T_," таз над землёй ",snappedf((sk.global_transform*sk.get_bone_global_pose(sk.find_bone("hips"))).origin.y-g.gy(m.position.x,m.position.z),.01)," ",m.pl.ax.act," ",m.pl.dk)
+			get_tree().quit()
+		"loot":   # выброшенная броня на земле
+			Main.G.merge(Main.PRE[0],true); boot("loot"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); g.ui.hud.visible = false; await fr(3); wipe(); g.zoom = 7; g.env.tick(0,true); var me = g.me; var i := 0
+			for r in 3: for k in range(1,6): g._drop_node([9000+i,"%s_%d" % ["hbl"[r],k],1,me.position.x-3.4+k*1.15,me.position.z-1.4+r*1.35,me.position.x,me.position.z,1,99.0]); g.drops[9000+i].node.rotation.y = .3; i += 1
+			me.visible = false; RenderingServer.render_loop_enabled = false
+			for q in 40: await get_tree().process_frame
+			RenderingServer.render_loop_enabled = true; await fr(3); await shot("loot"); get_tree().quit()
+		"bag":   # вещи мышкой: с нижней панели при открытом окне, во вкладке опытов, на землю
+			Main.G.merge(Main.PRE[0],true); boot("bag"); get_viewport().disable_3d = true; g.S.t = 480; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe()
+			for i in me.inv.size(): me.inv[i] = null
+			me.inv[0] = {"id":"w_axe_stone","n":1,"q":1}; me.inv[2] = {"id":"i_wood","n":20,"q":1}; me.inv[10] = {"id":"i_stone","n":9,"q":1}; me.upd_eq(); g.ui.dirty = true; await fr(4)
+			await k_(KEY_TAB); await fr(4); var H = g.ui.hot; var V = g.ui.invs; print("окно ",g.ui.wkind," ",g.ui.win," ячеек ",V.size()," панель ",H[2].get_global_rect()," мышь ",ctr(H[2]))
+			await ms_(ctr(H[2])); print("мышь ",g.ui.root.get_global_mouse_position()," наведено ",get_viewport().gui_get_hovered_control())
+			await dr_(ctr(H[2]),ctr(V[12])); ok(me.inv[12] != null and me.inv[12].id == "i_wood" and me.inv[2] == null,"с нижней панели в сумку"); ok(g.ui.win != null,"окно не закрылось")
+			await dr_(ctr(V[12]),ctr(H[5])); ok(me.inv[5] != null and me.inv[5].id == "i_wood","из сумки на нижнюю панель")
+			await ms_(ctr(H[5]),1); await ms_(ctr(H[6]),1); ok(me.inv[6] != null and me.inv[6].id == "i_wood","щелчками по нижней панели %s" % [me.inv.slice(0,8)])
+			await dr_(ctr(H[6]),ctr(H[0])); ok(me.inv[0] != null and me.inv[0].id == "i_wood" and me.inv[6] != null and me.inv[6].id == "w_axe_stone","обмен на панели")
+			g.ui.tab = 1; g.ui._fill_tab(); await fr(3); await dr_(ctr(V[10]),ctr(V[20])); ok(me.inv[20] != null and me.inv[20].id == "i_stone","тащим во вкладке опытов"); await ms_(ctr(V[20]),1); ok(g.ui.exp_ids == ["i_stone"],"щелчок кладёт в опыт %s" % [g.ui.exp_ids]); g.ui.tab = 0; g.ui._fill_tab(); await fr(2)
+			var R: Rect2 = g.ui.win.get_child(1).get_global_rect(); var a = ctr(V[20]); await ms_(a); var e = InputEventMouseButton.new(); e.button_index = 1; e.pressed = true; e.position = a; e.global_position = a; Input.parse_input_event(e); await fr(2); var out = Vector2(R.position.x-60,R.get_center().y); await ms_(out); await fr(3); ok(g.ui.dropz.size() == 2 and g.ui.dropz[0].visible,"подсказка куда бросать"); await shot("bag"); var e2 = e.duplicate(); e2.pressed = false; e2.position = out; e2.global_position = out; Input.parse_input_event(e2); await fr(8)
+			ok(me.inv[20] == null and g.drops.size() >= 1,"брошено на землю %d" % g.drops.size()); await k_(KEY_TAB); await w(3.0); ok(me.count("i_stone") == 0,"не липнет обратно"); print("ИТОГ вещи ",errs if "errs" in self else "")
+			get_tree().quit()
+		"arrows":   # попадания: стрелы летят по-настоящему и вонзаются
+			Main.G.merge(Main.PRE[0],true); boot("arrows"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe(); g.zoom = 5; g.env.tick(0,true); me.set_process(false); var M_ := []
+			for q in [["bandit",-2.2],["wolf",1.9],["boar",3.9]]: var m = g.spawn(q[0],me.position+Vector3(q[1],0,-.4),-1); m.set_process(false); m.yaw = .5; M_.append(m); m.mdl.rotation.y = .5
+			await fr(3); RenderingServer.render_loop_enabled = false
+			for t in M_+[me]:
+				for a in [.4,2.2,-1.2]:
+					var o: Vector3 = t.position-Vector3(sin(a),0,cos(a))*3.0+Vector3(0,1.15 if t == me or t.hum_ else .75,0); var mn: bool = t != me
+					g.fx.proj([me.pid if mn else 5,o.x,o.y+randf_range(-.25,.2),o.z,a,26.0,.01,"ffffff","",3.0,"i_arrow_fly",0.0,"pierce" if mn else "",.6,"w_arrow_iron",0,""],false)
+			for i in 30: await get_tree().process_frame
+			me.position += Vector3(0,0,0); print("полёт ",g.fx.projs.size()," в герое ",get_tree().get_nodes_in_group("arr%d" % me.get_instance_id()).size()," в разбойнике ",get_tree().get_nodes_in_group("arr%d" % M_[0].get_instance_id()).size()," волк ",get_tree().get_nodes_in_group("arr%d" % M_[1].get_instance_id()).size())
+			RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(3); await shot("arrows"); RenderingServer.render_loop_enabled = false
+			var t0 := Time.get_ticks_msec(); while Time.get_ticks_msec()-t0 < 17500: await get_tree().process_frame
+			print("через 17 с: в герое ",get_tree().get_nodes_in_group("arr%d" % me.get_instance_id()).size()); get_tree().quit()
+		"tracks":   # следы на болоте в тумане
+			Main.G.merge(Main.PRE[1],true); boot("tracks"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); g.S.weather = "fog"; var me = g.me; g.ui.hud.visible = false; await fr(3); wipe(); g.zoom = 4; var o: Vector3 = me.position; var j := 0; me.visible = false
+			for i in 2400: var c := Vector3(o.x+cos(i*.6)*(i*.5),0,o.z+sin(i*.6)*i*.5); if g.world.biome(c.x,c.z) in [3,4,5] and g.gy(c.x,c.z) > .5 and i > 200 and g.world.slope(c.x,c.z) < .3: o = c; break
+			go(o.x,o.z); o = me.position
+			for k in [[0,Vector2(.16,.34)],[1,Vector2(.17,.21)],[2,Vector2(.22,.24)],[3,Vector2(.42,.42)],[4,Vector2(.09,.11)]]:
+				for i in 7: g.fx.print_(o+Vector3(-2.4+i*.8,0,-1.8+j*.9+(.12 if i%2 else -.12)),PI/2,.5,k[0],k[1])
+				j += 1
+			g.env.tick(0,true); g.cam_snap(); await fr(8); await shot("tracks"); get_tree().quit()
+		"band":   # бой с шайкой: не бегают боком, не толпятся, бьют по очереди
+			Main.G.merge(Main.PRE[0],true); boot("band"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); me.set_process(false); var M_ := []
+			for i in 5: M_.append(g.spawn(["bandit","bandit","bandit","bandit_b","bandit_l"][i],me.position+Vector3(-9+i*1.6,0,-9-(i%2)*2),-1))
+			for m in M_: m.enr = 60.0; m.aware = 1.0; m.lastp = me.position
+			var side := 0; var n := 0; var t := 0.0; var wa := 0; var near3 := 0; var fr_ := 0; var last := {}
+			while t < 40:
+				await get_tree().process_frame; var dt := get_process_delta_time(); t += dt; fr_ += 1; var act := 0; var cl := 0
+				if fmod(t,6.0) < 1.0: me.ax.act = "sw1"; me.ax.act_t = .5
+				for m in M_:
+					if m.dead: continue
+					if m.position.distance_to(me.position) < 3.0: cl += 1
+					if m.st == "wind" and last.get(m.id,"") != "wind": wa += 1
+					last[m.id] = m.st; if m.st == "wind": act += 1
+					var hs := Vector2(m.vel.x,m.vel.z).length(); if hs > 1.2: n += 1; if m.pl.anim in ["run","jog","sprint","walk"] and absf(angle_difference(atan2(m.vel.x,m.vel.z),m.yaw)) > .9: side += 1
+				if cl > 3: near3 += 1
+				if int(t/8.0) != int((t-dt)/8.0): print(int(t)," ",M_.map(func(m): return "%s %.1fм %s %s" % [m.type.right(3),m.position.distance_to(me.position),m.st,m.pl.anim]))
+			print("боком %.1f%%  ударов %d  толпой %.0f%%  здоровье %.0f" % [100.0*side/maxf(1,n),wa,100.0*near3/fr_,me.hp])
+			ok(100.0*side/maxf(1,n) < 4.0,"бегают боком"); ok(wa > 8,"слишком робкие"); get_tree().quit()
+		"raidt":   # большой лагерь: набег приходит, люди доходят и ломают
+			Main.G.merge(Main.PRE[0],true); boot("raidt"); g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); var o: Vector3 = me.position; g.S.stage = 8; g.S.t = 1200*6.4; g.S.hush = 1e12; me.set_process(false); g.S.raid = g.S.t-5; var id := 2000
+			for i in 24: var a := i*TAU/24; Net.all("build",[id,{"t":"b_palisade" if i%6 else "b_gate","x":o.x+cos(a)*8,"y":g.gy(o.x+cos(a)*8,o.z+sin(a)*8),"z":o.z+sin(a)*8,"r":0,"hp":DB.B["b_palisade"].hp}]); id += 1
+			Net.all("build",[id,{"t":"b_chest","x":o.x+2,"y":g.gy(o.x+2,o.z),"z":o.z,"r":0,"hp":100.0}]); g.S.boxes[str(id)] = [{"id":"i_wood","n":90,"q":1}]
+			var t := 0.0; var t1 := -1.0; var arr := -1.0; var n0: int = g.S.builds.size(); var mx := 0; Engine.time_scale = 3.0
+			while t < 230:
+				await get_tree().process_frame; t += get_process_delta_time()
+				if g.raid.on.size() and t1 < 0: t1 = t; print("рог через %.0f с, людей %d" % [t,g.raid.on.n])
+				var al := 0; for k in g.mobs: if g.mobs[k].has_meta("raid"): al += 1; if arr < 0 and g.mobs[k].position.distance_to(o) < 10: arr = t; print("дошли через %.0f с" % t)
+				mx = maxi(mx,al)
+				if t1 > 0 and g.raid.on.is_empty(): break
+			print("набег: пришло ",mx," сломано ",n0-g.S.builds.size()," конец ",int(t)," здоровье ",int(me.hp)); ok(t1 > 0 and arr > 0,"набег не случился"); get_tree().quit()
+		"rest":   # стул, кровать, костёр: садимся и ложимся по-настоящему, клавишей E
+			Main.G.merge(Main.PRE[0],true); Net.sex = args[2]; boot("rest"+args[2]); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe()
+			for q in args.slice(4): me.add(q,1)
+			for i in 32: if me.inv[i] and DB.I[me.inv[i].id].has("slot"): me.use_slot(i)
+			var o: Vector3 = me.position; var y: float = g.gy(o.x,o.z)
+			for q in [[901,"b_chair",0.0,2.0,1],[902,"b_table",0.75,2.9,1],[903,"b_bed",-2.4,.6,1],[904,"b_campfire",3.4,1.0,0]]:
+				var bx := o.x+float(q[2]); var bz := o.z+float(q[3]); Net.all("build",[q[0],{"t":q[1],"x":bx,"y":g.gy(bx,bz),"z":bz,"r":q[4],"hp":100.0}])
+			g.zoom = float(args[3]); await fr(10); g.env.tick(0,true)
+			for id in [901,903,904]:
+				var q: Dictionary = g.S.builds[id]; if id == 903: g.S.t = 1200*.93; g.env.tick(0,true); g.S.t = 1200*.93
+				if id == 904: g.S.t = 1200*.42; g.env.tick(0,true)
+				me.position = Vector3(q.x-.2,q.y,q.z+(1.3 if id != 901 else -.9)); me.yaw = .5; me.sleeping = false; await fr(6); var t: Dictionary = g.interact_target(); print("цель ",id," ",t.get("t","нет")); g.interact()
+				RenderingServer.render_loop_enabled = false; for i in 40: await get_tree().process_frame
+				RenderingServer.render_loop_enabled = true
+				g.cam_snap(); await fr(2); print("сел ",me.anim," ",me.position-Vector3(q.x,q.y,q.z)," yaw ",me.yaw); await shot("r_%s%d" % [args[2],id])
+				if id != 904: 
+					if me.sleeping: g.interact()
+					else: me.sit = false
+					RenderingServer.render_loop_enabled = false; for i in 25: await get_tree().process_frame
+					RenderingServer.render_loop_enabled = true
+					print("встал ",me.position-Vector3(q.x,q.y,q.z)," ",me.anim)
+			get_tree().quit()
 		"wolves": await wolves()
 		"zoo": await zoo()
 		"pose": await pose()
@@ -340,7 +476,9 @@ func newt():
 			var a = q0.pop_back()
 			for dv in [Vector2i(1,0),Vector2i(-1,0),Vector2i(0,1),Vector2i(0,-1)]:
 				var b = a+dv; if seen.has(b): continue
-				var o3 = Vector3(a.x,0,a.y); var n3 = Vector3(b.x,0,b.y); if g.world.climb(o3,n3).distance_to(n3) < .05 and g.world.biome(b.x,b.y) == 7 and g.world.h(b.x,b.y) > -1.3 and g.world.h(b.x,b.y) < World.CAVE_TOP: seen[b] = 1; q0.append(b)
+				var o3 = Vector3(a.x,0,a.y); var n3 = Vector3(b.x,0,b.y); var w3 = o3
+				for si in 12: w3 = g.world.climb(w3, w3+(n3-w3).limit_length(.14)) # так же мелко, как шагает сам герой
+				if w3.distance_to(n3) < .3 and g.world.biome(b.x,b.y) == 7 and g.world.h(b.x,b.y) > -1.3 and g.world.h(b.x,b.y) < World.CAVE_TOP: seen[b] = 1; q0.append(b)
 		for s in g.world.statics: if s[4] != "" and Vector2(s[1]-me.position.x,s[2]-me.position.z).length() < 115 and g.world.biome(s[1],s[2]) == 7 and Vector2i(floori(s[1]/112.0),0) != null:
 			if absf(s[1]-c.to[0]) > 56 or absf(s[2]-c.to[1]) > 104 or s[2] > c.to[1]+12: continue
 			var okk = false; for ax in range(-2,3): for az in range(-2,3): if seen.has(Vector2i(roundi(s[1])+ax,roundi(s[2])+az)): okk = true
@@ -450,7 +588,7 @@ func inp():
 	# панель на экране
 	clear(); for i in 32: me.inv[i] = null
 	me.inv[0] = {"id":"w_sword_iron","n":1,"q":1}; me.inv[1] = {"id":"i_wood","n":5,"q":1}; g.ui.dirty = true; await fr(4); await ms_(ctr(g.ui.hot[0]),1); await fr(2); ok(me.eqv[0] == "w_sword_iron","клик по панели берёт меч %s" % [me.eqv]); ok(me.act.is_empty() or me.lock <= 0.01,"клик по панели не бьёт")
-	await dr_(ctr(g.ui.hot[0]),ctr(g.ui.hot[1])); ok(me.inv[1] and me.inv[1].id == "w_sword_iron" and me.inv[0] and me.inv[0].id == "i_wood","обмен на панели %s" % [me.inv.slice(0,3)]); await dr_(ctr(g.ui.hot[0]),Vector2(800,300)); ok(me.inv[0] == null and me.count("i_wood") == 5,"убрал с панели в сумку %s" % [me.inv.slice(0,10)])
+	await dr_(ctr(g.ui.hot[0]),ctr(g.ui.hot[1])); ok(me.inv[1] and me.inv[1].id == "w_sword_iron" and me.inv[0] and me.inv[0].id == "i_wood","обмен на панели %s" % [me.inv.slice(0,3)]); await dr_(ctr(g.ui.hot[0]),Vector2(800,300)); ok(me.inv[0] == null,"бросил с панели"); me.add("i_wood",5)
 	await ms_(ctr(g.ui.hot[1]),0); await w(1.0); print("подсказка: ",g.ui.hkey if g.ui.hpan and g.ui.hpan.visible else "нет"); await shot("i6")
 	for hh in g.ui.hz: print("зона ",hh[1])
 	print("ИТОГ ввод ",errs); get_tree().quit()
@@ -606,9 +744,9 @@ func doll(): # крупно: набор брони @ поворот @ высот
 	for q in [[Vector3(-32,38,0),2.1,Color(1,.95,.88)],[Vector3(-15,-120,0),1.1,Color(.65,.8,1)],[Vector3(-10,-50,0),.35,Color(1,.95,.9)]]: var dl = DirectionalLight3D.new(); dl.rotation_degrees = q[0]; dl.light_energy = q[1]; dl.light_color = q[2]; dl.shadow_enabled = q[1] > 1.5; vp.add_child(dl)
 	var cm = Camera3D.new(); cm.projection = 1; vp.add_child(cm); var IM = Image.create(500*L.size(),860,false,Image.FORMAT_RGB8)
 	for q in L:
-		var a = q.split("@"); var k = a[0].split("+"); var n = k[0]; var e = ["","","","","",""]; if int(n) > 0: e[2] = "h_"+n; e[3] = "b_"+n; e[4] = "l_"+n
+		var a = q.split("@"); var k = a[0].split("+"); var fem = String(k[0]).begins_with("f"); var n = String(k[0]).trim_prefix("f"); var e = ["","","","","",""]; if int(n) > 0: e[2] = "h_"+n; e[3] = "b_"+n; e[4] = "l_"+n
 		for z in k.slice(1): e[{"r":0,"l":1,"t":5}[DB.I[z].get("slot","r")]] = z
-		var p = Player.new(); vp.add_child(p); p.setup(g,-90-i,{"name":"","col":Color("c8553d"),"trait":"wood"}); p.set_process(false); p.label.visible = false; p.set_eq(e); var ap = p.mdl.get_meta("ap"); p.ax.tree.active = false; ap.play(a[4] if a.size() > 4 else "idle"); ap.seek(ap.current_animation_length*float(a[5] if a.size() > 5 else ".1"),true); ap.pause(); p.mdl.rotation = Vector3(0,deg_to_rad(float(a[1])),0)
+		var p = Player.new(); vp.add_child(p); p.setup(g,-90-i,{"name":"","col":Color("c8553d") if not fem else Color("4a7a8a"),"trait":"wood","sex":"f" if fem else "m"}); p.set_process(false); p.label.visible = false; p.set_eq(e); var ap = p.mdl.get_meta("ap"); p.ax.tree.active = false; ap.play(a[4] if a.size() > 4 else "idle"); ap.seek(ap.current_animation_length*float(a[5] if a.size() > 5 else ".1"),true); ap.pause(); p.mdl.rotation = Vector3(0,deg_to_rad(float(a[1])),0)
 		cm.size = float(a[3]); cm.look_at_from_position(Vector3(0,float(a[2])+.4,9),Vector3(0,float(a[2]),0)); await fr(14); await RenderingServer.frame_post_draw; var im = vp.get_texture().get_image(); im.convert(Image.FORMAT_RGB8); IM.blit_rect(im,Rect2i(0,0,500,860),Vector2i(500*i,0)); i += 1; p.queue_free(); await fr(1)
 	IM.save_png("/tmp/s/doll.png"); get_tree().quit()
 
@@ -691,3 +829,4 @@ func parts(): # что именно долго в первый раз
 			var u = Time.get_ticks_usec(); T[k].call(); var c = (Time.get_ticks_usec()-u)/1000; var m = 0; for z in 4: await get_tree().process_frame; m = maxi(m,(Time.get_ticks_usec()-u)/1000); u = Time.get_ticks_usec()
 			o.append([c,m])
 		print(k," вызов/худший кадр: ",o)
+

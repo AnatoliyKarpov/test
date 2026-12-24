@@ -5,13 +5,13 @@
 
 ## Играть (Windows)
 
-1. Скачай два архива: [`Tish-Windows.zip`](https://github.com/AnatoliyKarpov/test/raw/tish-game/download/Tish-Windows.zip) (игра) и [`Tish-Sound.zip`](https://github.com/AnatoliyKarpov/test/raw/tish-game/download/Tish-Sound.zip) (музыка, звуки, голоса и часть моделей).
-2. Распакуй **оба в одну папку**: рядом должны лежать `Tish.exe` и `sound.pck`. Запусти `Tish.exe`.
+1. Скачай три архива: [`Tish-Windows.zip`](https://github.com/AnatoliyKarpov/test/raw/tish-game/download/Tish-Windows.zip) (игра) и [`Tish-Sound.zip`](https://github.com/AnatoliyKarpov/test/raw/tish-game/download/Tish-Sound.zip) (музыка, звуки, голоса и часть моделей), [`Tish-Heroes.zip`](https://github.com/AnatoliyKarpov/test/raw/tish-game/download/Tish-Heroes.zip) (герои и их анимации).
+2. Распакуй **все в одну папку**: рядом должны лежать `Tish.exe`, `sound.pck` и `heroes.pck`. Запусти `Tish.exe`.
 3. Windows может показать синее окно SmartScreen, потому что файл не подписан: «Подробнее» → «Выполнить в любом случае».
 
 Нужна видеокарта с Vulkan. Графика меняется в `Esc`: четыре готовых набора и отдельное окно, где каждая настройка своя и с пояснением.
 
-Версия 1.3.1. Миры и персонажи из 1.0, 1.1 и 1.2 открываются.
+Версия 1.4.0. Миры и персонажи из прошлых версий открываются.
 
 ## Играть с друзьями
 

@@ -12,7 +12,7 @@ const COLS := ["c8553d","4f8fc0","7da453","d6a23f","9a6bb5","d8d2c4","3f9a8f","c
 static var gq := 2
 static var me_: Main
 static func save_cfg() -> void:
-	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","G",G); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
+	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","sex",Net.sex); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","G",G); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
 var ip := ""
 func _ready() -> void:
 	me_ = self; Lib.textures(); var K := {"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"roll":[KEY_SPACE],"use":[KEY_E],"sneak":[KEY_CTRL,KEY_C]}
@@ -20,7 +20,7 @@ func _ready() -> void:
 	for q in [["atk",1],["blk",2]]: InputMap.add_action(q[0]); var e := InputEventMouseButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0],e)
 	var c := ConfigFile.new()
 	if c.load("user://cfg.ini") == OK:
-		Net.pname = c.get_value("p","name","Гость"); Net.pcol = c.get_value("p","col",Color("c8553d")); Net.trait_ = c.get_value("p","trait","wood"); ip = c.get_value("p","ip",""); Snd.vol.merge(c.get_value("a","vol",{}),true); Snd.apply(); gq = c.get_value("g","q",2); if c.has_section_key("g","G"): G.merge(c.get_value("g","G",{}),true)
+		Net.pname = c.get_value("p","name","Гость"); Net.pcol = c.get_value("p","col",Color("c8553d")); Net.trait_ = c.get_value("p","trait","wood"); Net.sex = c.get_value("p","sex","m"); ip = c.get_value("p","ip",""); Snd.vol.merge(c.get_value("a","vol",{}),true); Snd.apply(); gq = c.get_value("g","q",2); if c.has_section_key("g","G"): G.merge(c.get_value("g","G",{}),true)
 		else: G.merge(PRE[clampi(gq,0,3)],true)
 		if c.get_value("g","fs",true) and DisplayServer.get_name() != "headless" and not "--" in "".join(OS.get_cmdline_user_args()): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 	Net.joined.connect(_joined); Net.failed.connect(func(m): Net.close(); to_menu(m)); get_tree().auto_accept_quit = false
@@ -78,6 +78,7 @@ func _less() -> void: # снимаем самое дорогое по одном
 		if G[q[0]] > q[1]: gset(q[0],q[1]); game.ui.toast("Кадров мало, убавлено: %s. Вернуть или отключить это можно в Esc." % q[2]); return
 func _process(d: float) -> void:
 	_autoq(d)
+	if is_instance_valid(hv): hv.ax.tick(d,0.0)
 	if stage3: t += d; var c := Vector3(-70+sin(t*.03)*16,0,604+cos(t*.025)*9); c.y = w.h(c.x,c.z); RenderingServer.global_shader_parameter_set("ppos",c+Vector3(0,0,6)); cam.look_at_from_position(c+Vector3(5,15,21),c+Vector3(5,1,0)); w.update_view(c)
 func _clear() -> VBoxContainer:
 	if cl: cl.queue_free()
@@ -85,9 +86,12 @@ func _clear() -> VBoxContainer:
 	var v := VBoxContainer.new(); v.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE); v.offset_left = 110; v.offset_right = 560; v.offset_top = 24; v.offset_bottom = -24; v.add_theme_constant_override("separation",8); v.alignment = BoxContainer.ALIGNMENT_CENTER; menu.add_child(v); v.add_child(Th.lab("ТИШЬ",88,Color("f3e3c3"),true)); v.add_child(Th.lab("Остров слушает. Не молчи.",22,Color("b9ae99"))); v.add_child(HSeparator.new()); return v
 func _page_main() -> void:
 	var v := _clear()
-	if not Snd.ok: var no := Th.lab("Не найден файл sound.pck. Скачай второй архив и распакуй его рядом с Tish.exe: в нём звук и модели, без него играть нельзя.",18,Color("ff9a7a")); no.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(no)
+	if not Snd.ok: var no := Th.lab("Рядом с Tish.exe должны лежать файлы sound.pck и heroes.pck: в них звук, модели и герои. Распакуй их из архива в ту же папку, без них играть нельзя.",18,Color("ff9a7a")); no.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(no)
 	if msg != "": var m := Th.lab(msg,19,Color("ff9a7a")); m.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; v.add_child(m)
 	var h := HBoxContainer.new(); v.add_child(h); var n := LineEdit.new(); n.text = Net.pname; n.max_length = 16; n.custom_minimum_size.x = 210; n.text_changed.connect(func(x): Net.pname = x.strip_edges() if x.strip_edges() != "" else "Гость"; save_cfg()); h.add_child(Th.lab("Имя  ",18)); h.add_child(n)
+	var xb := HBoxContainer.new(); v.add_child(xb); xb.add_child(Th.lab("Герой  ",18))
+	for q in [["m","Он"],["f","Она"]]: var b := Th.btn(q[1],func(): Net.sex = q[0]; save_cfg(); msg = ""; _page_main(),18); b.toggle_mode = true; b.custom_minimum_size.x = 96; b.set_pressed_no_signal(Net.sex == q[0]); xb.add_child(b)
+	_hero_view()
 	var cb := HBoxContainer.new(); v.add_child(cb); cb.add_child(Th.lab("Цвет  ",18))
 	for c in COLS:
 		var b := Button.new(); b.custom_minimum_size = Vector2(34,30); b.focus_mode = Control.FOCUS_NONE; var on := Net.pcol.is_equal_approx(Color(c)); for k in ["normal","hover","pressed"]: b.add_theme_stylebox_override(k,Th.box(Color(c),Color.WHITE if on else Color(0,0,0,.5),15,4,3 if on else 1))
@@ -97,6 +101,14 @@ func _page_main() -> void:
 	v.add_child(Th.lab(DB.TRAITS[Net.trait_][1],16,Th.DIM)); v.add_child(HSeparator.new()); var sv := saves()
 	if sv.size(): v.add_child(Th.btn("Продолжить: "+sv[0][0]+"  ·  день %d" % sv[0][1],func(): load_world(sv[0][0]),22)); v.add_child(Th.btn("Все миры",_page_worlds,20))
 	v.add_child(Th.btn("Новый мир",_page_new,20)); v.add_child(Th.btn("Зайти к другу",_page_join,20)); v.add_child(Th.btn("Настройки",func(): var p := _clear(); UI.settings(p); p.add_child(Th.btn("Назад",_page_main)),20)); v.add_child(Th.btn("Выход",func(): get_tree().quit(),20))
+var hv: Player # живой герой справа в меню: крутится мышью
+func _hero_view() -> void:
+	if not Snd.ok and not ResourceLoader.exists("res://models/hero_m.glb"): return
+	var sc := SubViewportContainer.new(); sc.stretch = true; sc.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE); sc.offset_left = -640; sc.offset_right = -40; menu.add_child(sc); var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; sc.add_child(sv)
+	var en := WorldEnvironment.new(); var E := Environment.new(); E.background_mode = Environment.BG_COLOR; E.background_color = Color(0,0,0,0); E.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; E.ambient_light_color = Color(.62,.74,1); E.ambient_light_energy = .38; E.tonemap_mode = Environment.TONE_MAPPER_ACES; E.tonemap_white = 6.0; var sk := Sky.new(); sk.sky_material = ProceduralSkyMaterial.new(); E.sky = sk; E.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; en.environment = E; sv.add_child(en)
+	for q in [[Vector3(-34,-38,0),1.9,Color(1,.92,.80)],[Vector3(-20,150,0),1.5,Color(.62,.78,1)],[Vector3(-8,60,0),.35,Color(1,.9,.8)]]: var dl := DirectionalLight3D.new(); dl.rotation_degrees = q[0]; dl.light_energy = q[1]; dl.light_color = q[2]; dl.shadow_enabled = q[1] > 1.7; dl.directional_shadow_max_distance = 8; sv.add_child(dl)
+	var cm := Camera3D.new(); cm.fov = 24; sv.add_child(cm); cm.look_at_from_position(Vector3(0,1.25,5.6),Vector3(0,.93,0)); hv = Player.new(); sv.add_child(hv); hv.setup(null,-1,{"name":"","col":Net.pcol,"trait":Net.trait_,"sex":Net.sex}); hv.set_process(false); hv.label.visible = false; hv.set_eq(["","","","","",""]); hv.mdl.rotation.y = .42
+	sc.mouse_filter = Control.MOUSE_FILTER_STOP; sc.gui_input.connect(func(e): if e is InputEventMouseMotion and e.button_mask & 1 and is_instance_valid(hv): hv.mdl.rotation.y += e.relative.x*.012)
 func saves() -> Array:
 	var o := []
 	if not DirAccess.dir_exists_absolute("user://saves"): return o

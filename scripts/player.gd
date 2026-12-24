@@ -43,6 +43,8 @@ var wet := 0.0
 var hum := 0.0
 var sit := false
 var sleeping := false
+var strafe := false # идёт боком, глядя на врага
+var seat := 0 # id стула или кровати под нами
 var power := 0
 var power_cd := 0.0
 var send_t := 0.0
@@ -128,9 +130,9 @@ func _row(d: float, mv: Vector3) -> void:
 const ESLOT := {"ah":32,"ab":33,"al":34,"t":35}
 
 func setup(g, id: int, inf: Dictionary) -> void:
-	game = g; pid = id; info = inf; mdl = Lib.actor("player"); add_child(mdl); ax = Animx.new(); add_child(ax); ax.setup(mdl.get_meta("ap"), mdl); ax.foot.connect(_foot); skel = mdl.find_children("*","Skeleton3D",true,false)[0]
-	var t := ShaderMaterial.new(); t.shader = load("res://shaders/vc.gdshader"); t.set_shader_parameter("tint", info.col); t.set_shader_parameter("tint_white", 1.0); var tn: MeshInstance3D = mdl.find_child("tunic",true,false); tn.set_surface_override_material(0, t)
-	trail = Trail.new(); trail.p = self; game.add_child.call_deferred(trail)
+	game = g; pid = id; info = inf; var nm := "hero_f" if inf.get("sex","m") == "f" else "hero_m"; mdl = Lib.actor(nm); mdl.set_meta("nm",nm); add_child(mdl); ax = Animx.new(); add_child(ax); ax.setup(mdl.get_meta("ap"), mdl); ax.foot.connect(_foot); skel = mdl.find_children("*","Skeleton3D",true,false)[0]
+	var t := ShaderMaterial.new(); t.shader = load("res://shaders/vc.gdshader"); t.set_shader_parameter("tint", info.col); t.set_shader_parameter("tint_white", 1.0); for tq in ["tunic","tunic1"]: var tn: MeshInstance3D = mdl.find_child(tq,true,false); if tn: for ti in tn.mesh.get_surface_count(): if tn.mesh.surface_get_material(ti).resource_name == "vc": tn.set_surface_override_material(ti, t)
+	if game: trail = Trail.new(); trail.p = self; game.add_child.call_deferred(trail)
 	for b in ["hand.R","hand.L","armL.L","chest"]:
 		var a := BoneAttachment3D.new(); var bn: String = b if skel.find_bone(b) >= 0 else b.replace(".","_"); a.bone_name = bn; skel.add_child(a); hand[b] = a
 	label = Label3D.new(); label.text = info.name; label.position.y = 2.25; label.billboard = BaseMaterial3D.BILLBOARD_ENABLED; label.font_size = 36; label.pixel_size = .007; label.outline_size = 9; label.modulate = info.col.lightened(.45); label.no_depth_test = true; add_child(label)
@@ -139,16 +141,17 @@ func setup(g, id: int, inf: Dictionary) -> void:
 	_cloth(); _vis()
 func _bn(b: String) -> String: return b if skel.find_bone(b) >= 0 else b.replace(".","_")
 func _cloth() -> void: # подол и плащ живут по-настоящему: инерция, вес, ветер, не проходят сквозь ноги
-	var sb := SpringBoneSimulator3D.new(); var C := []; for i in 8: C.append(["sk%da" % i,"sk%db" % i,.9,.42,1.4,.03])
+	var sb := SpringBoneSimulator3D.new(); var C := []; 
 	for i in 3: C.append(["cp%da" % i,"cp%dd" % i,.55,.30,2.2,.035])
-	if skel.find_bone("cp0d") < 0: sb.free(); return
+	if skel.find_bone(_bn("cp0d")) < 0: sb.free(); return
+	if skel.find_bone("hb0") >= 0: C.append(["hb0","hb3",.35,.34,3.0,.028])
 	sb.setting_count = C.size()
 	for i in C.size():
-		var c: Array = C[i]; sb.set_root_bone_name(i,c[0]); sb.set_end_bone_name(i,c[1]); sb.set_extend_end_bone(i,true); sb.set_end_bone_length(i,.17 if i < 8 else .27); sb.set_end_bone_direction(i,SkeletonModifier3D.BONE_DIRECTION_FROM_PARENT)
+		var c: Array = C[i]; sb.set_root_bone_name(i,c[0]); sb.set_end_bone_name(i,c[1]); sb.set_extend_end_bone(i,true); sb.set_end_bone_length(i,.09 if String(c[0]).begins_with("hb") else .27); sb.set_end_bone_direction(i,SkeletonModifier3D.BONE_DIRECTION_FROM_PARENT)
 		sb.set_stiffness(i,c[2]); sb.set_drag(i,c[3]); sb.set_gravity(i,c[4]); sb.set_radius(i,c[5]); sb.set_enable_all_child_collisions(i,true)
 	grip = Grip.new(); skel.add_child(grip); grip.build(skel); skel.add_child(sb); cloth = sb
 	for a in ["L","R"]:
-		for q in [["legU.",.088,.46],["legL.",.066,.44]]: var k := SpringBoneCollisionCapsule3D.new(); sb.add_child(k); k.bone_name = _bn(q[0]+a); k.radius = q[1]; k.height = q[2]; k.position_offset = Vector3(0,.20,0)
+		for q in [["legU.",.104,.50],["legL.",.086,.46]]: var k := SpringBoneCollisionCapsule3D.new(); sb.add_child(k); k.bone_name = _bn(q[0]+a); k.radius = q[1]; k.height = q[2]; k.position_offset = Vector3(0,.20,0)
 	var hp_ := SpringBoneCollisionCapsule3D.new(); sb.add_child(hp_); hp_.bone_name = "hips"; hp_.radius = .165; hp_.height = .5; hp_.position_offset = Vector3(0,-.03,0)
 	var b := SpringBoneCollisionCapsule3D.new(); sb.add_child(b); b.bone_name = "chest"; b.radius = .125; b.height = .42; b.position_offset = Vector3(0,.05,0)
 func _exit_tree() -> void: if is_instance_valid(trail): trail.queue_free()
@@ -163,16 +166,16 @@ func _held(slot: String, id: String, bone: String, b: Basis, off := Vector3.ZERO
 func _vis() -> void:
 	var fw := Basis(Vector3.RIGHT, deg_to_rad(68)); var r: String = eqv[0]; var l: String = eqv[1]
 	if DB.I.has(r) and DB.I[r].t == "bow" and not DB.I[r].has("xb"): _held("r","","hand.R",fw); _held("b",r,"hand.L",Basis(Vector3.RIGHT,deg_to_rad(90)))
-	else: _held("b","","hand.L",fw); _held("r",r,"hand.R",fw)
+	else: _held("b","","hand.L",fw); _held("r",r,"hand.R",fw if not DB.I.get(r,{}).has("xb") else Basis(Vector3.RIGHT,deg_to_rad(165)))
 	if r.begins_with("w_dual") or r == "u_fang": _held("m",r,"hand.L",fw)
 	else: _held("m","","hand.L",fw)
 	if l.begins_with("w_shield"): _held("l","","hand.L",fw); _held("s",l,"armL.L",Basis(Vector3.UP,deg_to_rad(65)),Vector3(.165,-.13,.03))
 	else: _held("s","","armL.L",fw); _held("l",l,"hand.L",Basis(Vector3.RIGHT,deg_to_rad(40)))
 	var V := [0,0,0]
 	for k in 3: V[k] = int(DB.I[eqv[2+k]].vis) if eqv[2+k] != "" else 0
-	for k in 3:
-		for i in range(1,6): var q: Node = mdl.find_child("%s%d" % ["hbl"[k],i],true,false); if q: q.visible = i == V[k]
-	mdl.find_child("hair",true,false).visible = V[0] == 0; mdl.find_child("beard",true,false).visible = V[0] != 4; mdl.find_child("wraps",true,false).visible = V[2] == 0; mdl.find_child("tunic",true,false).visible = V[1] in [0,1]; var cp: Node = mdl.find_child("cape",true,false); if cp: cp.visible = eqv[5] == "t_cape"
+	var S_ := {"hands":V[1] <= 2 and V[1] != 4,"hair":V[0] == 0,"beard":V[0] != 4,"tail":V[0] != 4,"shirt0":V[1] == 0,"shirt":V[1] in [1,2,3,5],"trs":V[2] <= 1,"tunic":V[1] == 0,"tunic1":V[1] == 1,"boots":V[2] == 0,"cape":eqv[5] == "t_cape" and V[1] != 4}
+	for k in 3: for i in range(1,6): S_["%s%d" % ["hbl"[k],i]] = i == V[k]
+	for k in S_: var q: Node = mdl.find_child(k,true,false); if q: q.visible = S_[k]
 	var lum: float = DB.I[l].lum if l != "" and DB.I[l].t == "light" else 0.0
 	lamp.visible = lum > 0; lamp.omni_range = lum; lamp.light_energy = 2.6; lamp.light_color = Color("ffa85a") if l == "w_torch" else Color("e6ffd0"); lamp.shadow_enabled = is_me and lum > 0
 func _grips() -> void:
@@ -390,14 +393,14 @@ func attack() -> void:
 	if sta < w.sta*.6: game.ui.pulse_sta(); lock = .25; return
 	sta -= w.sta; regen_wait = .8; combo = (combo+1)%3 if combo_t > 0 else 0; combo_t = 1.1; yaw = game.aim_yaw()
 	fight_t = 6.0; var fin: bool = combo == 2 and w.an in ["swing","stab","great","heavy","dual"]; var id: String = s.id if s else ""; var an: String = "pu%d" % (1+combo%2)
-	if id != "": an = {"swing":("ax" if "axe" in id or "mace" in id or "club" in id else "sw")+str(combo+1),"stab":"sp%d" % (combo+1),"chop":"mine","cast":"cast","great":["gs1","gs2","sw3"][combo],"heavy":["ga1","ga2","ga1"][combo],"dual":["du1","du2","du3"][combo]}[w.an]
+	if id != "": an = {"swing":("ax" if "axe" in id or "mace" in id or "club" in id else "sw")+str(combo+1),"stab":"sp%d" % (combo+1),"chop":"mine","cast":"cast","great":["gs1","gs2","gs3"][combo],"heavy":["ga1","ga2","ga1"][combo],"dual":["du1","du2","du3"][combo]}[w.an]
 	if tool_aim() == 1 and w.an == "swing" and "axe" in id: an = "ax%d" % (1+combo%2); fin = false
 	var tm: float = w.spd*(1.3 if fin else 1.0)
 	if w.has("ramp"): tm *= 1.0-.32*ramp
 	var mul := 1.6 if fin else 1.0
 	if hvy: # сильный удар: у каждого оружия свой
 		tm = w.spd*1.35; mul = {"stab":2.1,"swing":1.9,"great":1.8,"heavy":2.1,"dual":2.4,"chop":1.5}.get(w.an,1.8); fin = true; sta -= w.sta*.7
-		an = {"stab":"sp1","great":"sw3","heavy":"ga1","dual":"du3","chop":"mine"}.get(w.an,"ax3" if "axe" in id or "mace" in id or "club" in id else ("sp2" if "dag" in id else "sw3"))
+		an = {"stab":"sp1","great":"gs3","heavy":"ga1","dual":"du3","chop":"mine"}.get(w.an,"ax3" if "axe" in id or "mace" in id or "club" in id else ("sp2" if "dag" in id else "sw3"))
 	_act(an, tm); act = {"w":w,"q":s.get("q",1) if s else 1,"mul":mul,"s":s,"hvy":hvy,"fin":fin}; hit_t = tm*.5; Snd.play("reson" if w.an == "cast" else "swing", position, 0 if fin else -3); trail.start(tm*.22, tm*.72, Color("8fdcff") if w.has("son") else Color(1,.95,.85))
 	vel += Vector3(sin(yaw),0,cos(yaw))*((9.5 if w.an == "stab" or "dag" in id else 5.5) if hvy else (4.2 if fin else 2.6))
 	hvy = false
@@ -450,10 +453,12 @@ func deal(m, dmg: float, dt: String, son: float, from: Vector3, src := "") -> vo
 	var k: Dictionary = m.def.get("res",{}); var d: float = dmg*k.get(dt,1.0)+son*k.get("sonic",1.0); var crit: bool = randf() < .06+.004*skill("melee") or m.stun > 0; d *= tm
 	if crit: d *= 1.6
 	var w: Dictionary = W; var fb := absf(angle_difference(atan2(from.x-m.position.x,from.z-m.position.z),m.yaw)); var un: bool = not m.def.has("boss") and m.st != "chase" and m.aware < .99
-	if un and not m.has_meta("bs") and (fb > 1.25 or m.st in ["sleep","eat"] or dt == "pierce" and w.get("t","") == "bow"):
+	var behind: bool = fb > 2.0 # в спину — только когда и правда зашёл сзади; не заметил — это скрытый удар
+	if un and not m.has_meta("bs"):
 		var bm: float = w.get("bs",2.2) if w.get("t","") != "bow" else 1.8; if m.def.has("elite"): bm = 1+(bm-1)*.5
-		d *= bm; crit = true; m.set_meta("bs",1); game.fx.num(m.position+Vector3(0,2.6,0),"В СПИНУ ×%s" % str(snappedf(bm,.1)),Color("ffd27a"),1.1); Snd.play("snap",m.position,-2); game.hitstop(.09); game.cam_shake(position,.25); xp("melee",3)
-	elif w.has("bs") and fb > 2.1: d *= 1.6; crit = true
+		if not behind: bm = 1+(bm-1)*.7
+		d *= bm; crit = true; m.set_meta("bs",1); game.fx.num(m.position+Vector3(0,2.6,0),("В СПИНУ ×%s" if behind else "СКРЫТЫЙ УДАР ×%s") % str(snappedf(bm,.1)),Color("ffd27a") if behind else Color("a9d3ff"),1.1); Snd.play("snap",m.position,-2); game.hitstop(.09); game.cam_shake(position,.25); xp("melee",3)
+	elif w.has("bs") and behind: d *= 1.6; crit = true; game.fx.num(m.position+Vector3(0,2.6,0),"В СПИНУ ×1.6",Color("ffd27a"),.9)
 	if m.frac < .5: d *= 1+eqd("t").get("fang",0.0)
 	var v: Vector3 = m.position-from; v.y = 0; v = v.normalized(); Net.ask("mhit", [m.id, d, v.x, v.z, crit, df, "bow" if w.get("t","") in ["bow","ammo","missile"] or src != "" else "melee"])
 	if W.has("leech"): hp = minf(max_hp(),hp+d*W.leech)
@@ -496,8 +501,8 @@ func take_hit(dmg: float, from: int, st := "", src := Vector3.ZERO, ring := fals
 	if block and absf(angle_difference(atan2(src.x-position.x, src.z-position.z), yaw)) < 1.5 and not ring:
 		var sh := eqd("l"); var bl: float = sh.get("blk", 6.0)*(1+.15*(eq("l").get("q",1)-1))
 		if block_t < .24 and sh.has("blk"):
-			Snd.play("parry", position); game.fx.burst(position+Vector3(sin(yaw),1.2,cos(yaw)), Color("ffe2a0"), 14, .06, 6, .35, 6, true); game.fx.num(position+Vector3(0,2,0), "ОТБИТО", Color("ffe2a0"), .9); Net.ask("stun", [from]); ax.play("parry",.42); send(ANIMS.find("parry"),.42); set_meta("bre",.4); fight_t = 6.0; hurt_item(eq("l"),1); sta = minf(max_sta(), sta+12); game.hitstop(.08); return true
-		sta -= minf(dmg*.45, 30); regen_wait = 1.0; dmg = maxf(0, dmg-bl); Snd.play("block", position); game.cam_shake(position, .15); ax.play("block_hit",.34); send(ANIMS.find("block_hit"),.34); set_meta("bre",.32); fight_t = 6.0; hurt_item(eq("l") if eq("l") else eq("r"), 1+int(dmg/40))
+			Snd.play("parry", position); game.fx.burst(position+Vector3(sin(yaw),1.2,cos(yaw)), Color("ffe2a0"), 14, .06, 6, .35, 6, true); game.fx.num(position+Vector3(0,2,0), "ОТБИТО", Color("ffe2a0"), .9); Net.ask("stun", [from]); var pa := "parry" if _blk() == "block" else "block_w_hit"; ax.play(pa,.42); send(ANIMS.find(pa),.42); set_meta("bre",.4); fight_t = 6.0; hurt_item(eq("l"),1); sta = minf(max_sta(), sta+12); game.hitstop(.08); return true
+		sta -= minf(dmg*.45, 30); regen_wait = 1.0; dmg = maxf(0, dmg-bl); Snd.play("block", position); game.cam_shake(position, .15); var ba := "block_hit" if _blk() == "block" else "block_w_hit"; ax.play(ba,.34); send(ANIMS.find(ba),.34); set_meta("bre",.32); fight_t = 6.0; hurt_item(eq("l") if eq("l") else eq("r"), 1+int(dmg/40))
 		if sta <= 0: sta = 0; block = false
 		if dmg <= 1: return true
 	var ar := armor(); dmg = dmg*dmg/(dmg+ar) if ar > 0 else dmg; hp -= dmg; flash(); Snd.play("hurt", position); game.ui.hurt = minf(1.0, .35+dmg/max_hp()*1.5); game.cam_shake(position, .25); game.fx.num(position+Vector3(0,2,0), "-%d" % ceil(dmg), Color("ff6a5a")); regen_wait = 1.0
@@ -506,7 +511,7 @@ func take_hit(dmg: float, from: int, st := "", src := Vector3.ZERO, ring := fals
 	if sleeping: sleeping = false
 	fight_t = 6.0; for k in ["ah","ab","al"]: if randf() < .7: hurt_item(eq(k), 1)
 	var hd := position-src; hd.y = 0; vel += hd.normalized()*minf(5.0,1.5+dmg*.07)
-	if lock <= 0 or dmg > max_hp()*.22: _act("hurt", .36)
+	if lock <= 0 or dmg > max_hp()*.22: _act("hurt" if randf() < .5 else "hurt2", .36)
 	if hp <= 0: die()
 	return true
 func die() -> void:
@@ -548,11 +553,11 @@ func _process(d: float) -> void:
 		if mv.length() > 1: mv = mv.normalized()
 	if boat != 0:
 		if not ui and (Input.is_action_just_pressed("atk") and rw_t() == "rod"): attack()
-		_row(d,mv); pstate = 4|128; _animate(d); tick += d; if tick > .25: _status(tick); tick = 0
+		_row(d,mv); pstate = 4|128|(4096 if game.life and game.life.fst > 0 else 0); _animate(d); tick += d; if tick > .25: _status(tick); tick = 0
 		regen_wait -= d; if regen_wait <= 0: sta = minf(max_sta(),sta+d*17)
 		sta = clampf(sta,0,max_sta()); send_t += d; if send_t > .05: send_t = 0; send()
 		return
-	var rn: bool = (Input.is_action_pressed("run") and not ui or game.bot) and mv.length() > .1 and sta > 1 and not block and draw <= 0
+	var rn: bool = (Input.is_action_pressed("run") and not ui or game.bot) and not (reload > 0 and eqd("r").has("xb")) and mv.length() > .1 and sta > 1 and not block and draw <= 0
 	var rw := eqd("r"); var bow: bool = rw.get("t","") == "bow"
 	if reload > 0 and bow and rw.has("xb"):
 		reload -= d; if ax.act != "xb_load" and lock <= 0: ax.play("xb_load",maxf(.4,reload)); send(ANIMS.find("xb_load"),maxf(.4,reload))
@@ -586,11 +591,13 @@ func _process(d: float) -> void:
 		if Input.is_action_just_pressed("roll"): roll(mv)
 	else: block = false; chg = 0; if draw > 0: draw = 0
 	if mv.length() > .1 and sit: sit = false
+	if seat != 0 and (not sit and not sleeping or not game.S.builds.has(seat)): _unseat()
 	sneak = Input.is_action_pressed("sneak") and not ui and not rn and draw <= 0 and not block
 	# скорость
 	var y0: float = game.gy(position.x, position.z); var depth := maxf(0, -y0); var sp := 4.0
 	if rn: sp = 6.7; sta -= d*(3.0 if fx.has("p1") else 8.0)*(1-minf(.6,.015*skill("run")+eqd("t").get("swift",0.0))); regen_wait = maxf(regen_wait, .35); xp("run", Vector2(vel.x,vel.z).length()*d*.018)
 	if sneak: sp = 2.1
+	if reload > 0 and rw.has("xb"): sp = minf(sp,2.1) # взводит арбалет: на бегу не выйдет
 	if block: sp = 2.0
 	if draw > 0: sp = 2.2
 	if chg > 0: sp = minf(sp,2.6)
@@ -625,18 +632,19 @@ func _process(d: float) -> void:
 		if np.y <= gnd:
 			np.y = gnd; air = false; if vy > 5: Snd.play("step_dirt",position,-1); game.fx.smoke(position+Vector3(0,.1,0),Color(.5,.45,.38),.5,8); lock = maxf(lock,.12)
 			if vy > 13.5 and not game.god:
-				var fd := pow(vy-13.5,1.5)*3.2; hp -= fd; flash(); game.ui.hurt = .5; Snd.play("hurt",position); game.fx.num(position+Vector3(0,2,0),"-%d" % ceil(fd),Color("ff6a5a")); game.cam_shake(position,.4); _act("hurt",.5)
+				var fd := pow(vy-13.5,1.5)*3.2; hp -= fd; flash(); game.ui.hurt = .5; Snd.play("hurt",position); game.fx.num(position+Vector3(0,2,0),"-%d" % ceil(fd),Color("ff6a5a")); game.cam_shake(position,.4); _act("hurt" if randf() < .5 else "hurt2",.5)
 				if hp <= 0: die()
 			elif vy > 9: game.cam_shake(position,.12); if ax.act == "": ax.play("roll",.5,true)
 			vy = 0
 	else: vy = 0; np.y = lerpf(position.y, gnd, minf(1, d*16))
+	if seat != 0: var sq: Dictionary = game.S.builds[seat]; np = Vector3(sq.x,sq.y,sq.z); vel = Vector3.ZERO; yaw = sq.r*PI/4; air = false; vy = 0
 	var dv := np-position; position = np
 	# направление взгляда
 	if roll_t <= 0:
 		if block or draw > 0 or chg > 0: yaw = lerp_angle(yaw, game.aim_yaw(), minf(1, d*18))
 		elif lock > 0 and not ax.act in ["eat","drink"]: pass
 		elif mv.length() > .1: yaw = lerp_angle(yaw, atan2(mv.x,mv.z), minf(1, d*13))
-	pstate = (1 if block else 0)|(2 if draw > 0 else 0)|(4 if sit else 0)|(8 if sleeping else 0)|(32 if sneak else 0)|(256 if chg > 0 else 0)|(512 if burn > 0 else 0); _animate(d); tick += d
+	pstate = (1 if block else 0)|(2 if draw > 0 else 0)|(4 if sit else 0)|(8 if sleeping else 0)|(32 if sneak else 0)|(256 if chg > 0 else 0)|(512 if burn > 0 else 0)|((1024 if sit else 2048) if seat != 0 else 0)|(4096 if game.life and game.life.fst > 0 else 0); _animate(d); tick += d
 	var br := clampf(1.0-sta/(max_sta()*.45),0,1) if sta < max_sta()*.45 else 0.0; pant.volume_db = lerpf(pant.volume_db, linear_to_db(maxf(.001,br*.5)), minf(1,d*2))
 	if br > .1 and not pant.playing: pant.play()
 	elif br <= 0 and pant.volume_db < -45 and pant.playing: pant.stop()
@@ -645,16 +653,31 @@ func _process(d: float) -> void:
 	if regen_wait <= 0 and not (sta <= 0 and rn): sta = minf(max_sta(), sta+d*(17+(9 if fx.has("rested") else 0)+(12 if fx.has("breath") else 0))*(.55 if cold > .5 or wet > .6 and not warm else 1.0)*(.4 if game.hush_on and not game.safe(position) else 1.0)*(.5 if block else 1.0))
 	sta = clampf(sta, 0, max_sta()); send_t += d
 	if send_t > .05: send_t = 0; send()
+var dk := 0; var wasd := false
+func seat_in(id: int, bed: bool) -> bool:
+	var q: Dictionary = game.S.builds[id]
+	for k in game.players: var p: Player = game.players[k]; if p != self and p.pstate & 3072 and Vector2(p.position.x-q.x,p.position.z-q.z).length() < .5: game.ui.toast("Здесь уже занято."); return false
+	seat = id; sit = not bed; sleeping = bed; draw = 0; block = false; vel = Vector3.ZERO; ax.stop(); return true
+func _unseat() -> void: # встаём на свободную сторону, а не внутрь мебели
+	var q: Dictionary = game.S.builds.get(seat,{}); var bed := pstate & 2048 != 0; seat = 0; sit = false
+	if q.is_empty(): return
+	var a: float = q.r*PI/4; var f := Vector3(sin(a),0,cos(a)); var s := Vector3(f.z,0,-f.x); var o := Vector3(q.x,position.y,q.z); var best := o; var bd := 1e9
+	for e in ([s*.95,s*-.95,f*1.5] if bed else [f*.62,s*.65,s*-.65,f*-.65]):
+		var c: Vector3 = o+e; var z: Vector3 = game.push_builds(game.world.push(c,.34),.34); var w := Vector2(z.x-c.x,z.z-c.z).length()+absf(game.gy(c.x,c.z)-o.y)*.5+bd*0.0
+		if w < bd-.05: bd = w; best = z
+	best.y = game.gy(best.x,best.z); position = best
 func _animate(d: float) -> void:
+	var dn: bool = dead_t > 0 or pstate & 16 != 0; if dn and not wasd: dk = (int(absf(global_position.x*3+global_position.z*5))+dk+1)%3
+	wasd = dn
 	var dead := dead_t > 0 or pstate & 16; var hs := Vector2(vel.x,vel.z).length(); var f := Vector3(sin(yaw),0,cos(yaw)); var fwd := vel.dot(f); var side := vel.dot(Vector3(f.z,0,-f.x)); var want := "idle"; var sp := 1.0; var aim_ := (pstate & 3) != 0
 	idle_t += d
 	if ax.full and ax.act_t > 0 and hs > .7 and (ax.act.begins_with("em_") or ax.act == "cheer"): ax.stop()
-	if dead: want = "death"
+	if dead: want = ["death","death2","death3"][dk%3]
 	elif pstate & 8: want = "sleep"
-	elif pstate & 4: want = "sit"
+	elif pstate & 4: want = "sitc" if pstate & 1024 else "sit"
 	elif hs > .45 and roll_t <= 0:
 		idle_t = 0
-		if aim_ or lock > 0 and hs < 3.2: want = ("walk_l" if side > 0 else "walk_r") if absf(side) > absf(fwd)*1.2 else ("walk_b" if fwd < 0 else "walk")
+		if aim_ or strafe or lock > 0 and hs < 3.2: want = ("walk_l" if side > 0 else "walk_r") if absf(side) > absf(fwd)*1.2 else ("walk_b" if fwd < 0 else "walk")
 		elif pstate & 32: want = "sneak"
 		elif hs < 2.3: want = "walk"
 		elif hs < 4.9: want = "jog"
@@ -667,16 +690,33 @@ func _animate(d: float) -> void:
 	anim = "sneak" if want == "sneak" else "run" if want in ["run","sprint"] else want; ax.go(want, sp)
 	# удержание щита и лука
 	var bre: float = get_meta("bre",0.0); if bre > 0: set_meta("bre", bre-d)
-	if pstate & 1 and bre <= 0 and ax.act != "block": ax.play("block", 1.0)
-	elif pstate & 2 and (ax.act == "bow" and ax.act_t < .16 or not ax.act in ["bow","bow_hold","xb_hold"]): ax.play("bow_hold" if not DB.I.get(eqv[0],{}).has("xb") else "xb_hold", 1.0)
-	elif pstate & 256 and ax.act != "chg": ax.play("chg", 1.0)
-	elif ax.hold and not pstate & (1 if ax.act == "block" else (256 if ax.act == "chg" else 2)): ax.hold = false; ax.act_t = .1
+	var H_ := ""; var it: Dictionary = DB.I.get(eqv[0],{}); var busy: bool = dead or pstate & 12 != 0 or roll_t > 0
+	if pstate & 4096: H_ = "" if ax.act == "fish_cast" and ax.act_t >= .1 else "fish"
+	elif pstate & 1: H_ = "" if bre > 0 else _blk()
+	elif pstate & 2: H_ = ("" if ax.act == "bow" and ax.act_t >= .16 else "bow_hold") if not it.has("xb") else "xb_hold"
+	elif pstate & 256: H_ = "chg"
+	elif not busy and boat == 0: H_ = _carry(it, hs)
+	if H_ != "" and ax.act != H_:
+		if not H_.begins_with("car_") or ax.act == "" or ax.hold or ax.act_t < .12: ax.play(H_, 1.0)
+	elif H_ == "" and ax.hold: ax.hold = false; ax.act_t = .1
 	_flames(pstate & 512 != 0)
-	if dead or pstate & 12: if ax.act != "": ax.stop()
-	ax.tick(d, hs)
+	if dead or pstate & 12 and not pstate & 4096: if ax.act != "": ax.stop()
+	var put_: bool = pstate & 12 != 0 and not pstate & 128 and not dead # сидя и во сне оружие убрано
+	if get_meta("put",false) != put_:
+		set_meta("put",put_); for k in hand: hand[k].visible = not put_
+		_grips(); if put_ and grip: grip.on = {"R":false,"L":false}
+	ax.tick(d, hs); var hy := .5 if pstate & 2048 and not dead else 0.0; if mdl.position.y != hy: mdl.position.y = move_toward(mdl.position.y,hy,d*2.2)
+	if dead: mdl.quaternion = mdl.quaternion.slerp(Mob.slope_q(game,global_position,yaw,1.1),minf(1,d*3)); pyaw = yaw; lean = Vector2.ZERO; return # тело ложится по склону
 	# наклоны корпуса на поворотах и разгоне
 	mdl.rotation.y = lerp_angle(mdl.rotation.y, yaw, minf(1, d*(22 if is_me else 14))); var tr := angle_difference(pyaw, mdl.rotation.y)/maxf(d,.001); pyaw = mdl.rotation.y; var k := clampf(hs/6.0,0,1) if roll_t <= 0 and not dead else 0.0
 	lean = lean.lerp(Vector2(clampf(-tr*.035,-.22,.22)*k, clampf((hs-get_meta("ohs",hs))/maxf(d,.001)*.010,-.14,.16)), minf(1,d*7)); set_meta("ohs", lerpf(get_meta("ohs",hs),hs,minf(1,d*9))); mdl.rotation.z = lean.x; mdl.rotation.x = lean.y
+func _blk() -> String: return "block" if String(eqv[1]).begins_with("w_shield") else ("block_2h" if String(eqv[0]).left(6) in ["w_gsw_","w_gax_"] else "block_w")
+func _carry(it: Dictionary, hs: float) -> String: # большое оружие держат двумя руками, копьё стоит у плеча
+	var w: String = eqv[0]
+	if w.left(6) in ["w_gsw_","w_gax_"]: return "car_g"
+	if it.has("xb"): return "car_x"
+	if w.begins_with("w_spear"): return "grd_s" if fight_t > 0 and hs < .9 else ("car_s" if hs < .9 else "")
+	return ""
 func _flames(on: bool) -> void:
 	if on == (firev != null): return
 	if not on: firev.queue_free(); firev = null; return

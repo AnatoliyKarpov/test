@@ -22,18 +22,18 @@ func wealth(q: Array) -> int:
 func host_tick(d: float) -> void:
 	_traps(d)
 	if on.size(): _run(d); return
-	var S: Dictionary = game.S; if S.t < S.raid or S.stage < 5 or game.boss or game.hush_on or game.ended or game.day() < 4: return
+	var S: Dictionary = game.S; if S.t < S.raid or S.stage < 4 or game.boss or game.hush_on or game.ended or game.day() < 4: return
 	for q in bases():
-		if q[1] < 9 or wealth(q) < 60: continue
+		if q[1] < 9 or q[1] < 22 and wealth(q) < 50: continue # большое хозяйство видно и без набитых сундуков
 		var c: Vector3 = q[0]; var near := false; for k in game.players: var pl: Player = game.players[k]; if Vector2(pl.position.x-c.x,pl.position.z-c.z).length() < 48 and not pl.sleeping: near = true
 		if not near: continue
 		if randf() > .02*d*2: return # приходят не минута в минуту
 		start(q); return
 func start(q: Array) -> void: # предупреждение, потом идут
 	var c: Vector3 = q[0]; var a := randf()*TAU; var best := Vector3.INF
-	for i in 24: var b := a+i*TAU/24; var p := c+Vector3(cos(b),0,sin(b))*randf_range(40,46); if game.gy(p.x,p.z) > .3 and game.world.slope(p.x,p.z) < .9 and _way(p,c): best = p; break
-	if best == Vector3.INF: game.S.raid = game.S.t+Game.DAY*.5; return
-	var P: int = game.players.size(); var n := clampi(3+P/2+(1 if game.S.stage > 7 else 0)+(1 if game.S.rn > 2 else 0),3,7); if game.diff == 0: n = maxi(2,n-1)
+	for i in 72: var b := a+i*TAU/24; var p := c+Vector3(cos(b),0,sin(b))*(randf_range(40,46) if i < 24 else randf_range(30,60)); if game.gy(p.x,p.z) > .3 and game.world.slope(p.x,p.z) < (.9 if i < 48 else 1.4) and _way(p,c): best = p; break
+	if best == Vector3.INF: game.S.raid = game.S.t+Game.DAY*.12; return
+	var P: int = game.players.size(); var n := clampi(3+P/2+(1 if game.S.stage > 7 else 0)+(1 if game.S.rn > 2 else 0)+int(q[1]/35),3,9); if game.diff == 0: n = maxi(2,n-1)
 	on = {"t":0.0,"c":c,"o":best,"n":n,"ids":[],"st":0,"broke":0,"took":0,"q":q}; Net.all("raid",["horn",best.x,best.z])
 func _way(a: Vector3, b: Vector3) -> bool:
 	for i in 12: var p := a.lerp(b,i/12.0); if game.world.h(p.x,p.z) < -.8: return false
@@ -42,9 +42,11 @@ func _run(d: float) -> void:
 	on.t += d
 	if on.st == 0:
 		if on.t < 24: return
-		on.st = 1; on.t = 0.0; var u: Vector3 = (on.c-on.o).normalized(); var s := Vector3(u.z,0,-u.x)
+		on.st = 1; on.t = 0.0; var u: Vector3 = (on.c-on.o).normalized(); var s := Vector3(u.z,0,-u.x); var o2 := Vector3.INF
+		if on.n >= 6: # большой отряд заходит с двух сторон
+			for k in 12: var b2 := atan2(-u.z,-u.x)+PI*.6+k*PI*.07; var p2: Vector3 = on.c+Vector3(cos(b2),0,sin(b2))*42; if game.gy(p2.x,p2.z) > .3 and game.world.slope(p2.x,p2.z) < .9 and _way(p2,on.c): o2 = p2; break
 		for i in on.n:
-			var t: String = "bandit_l" if i == 0 and on.n > 3 else ("bandit_b" if i%3 == 2 else "bandit"); var m = game.spawn(t,game.world.push(on.o+s*(i-on.n/2.0)*1.7-u*randf()*2,.5)); m.job = "loot" if i%2 == 1 else "break"; if t != "bandit": m.job = "guard"
+			var t: String = "bandit_l" if i == 0 and on.n > 3 else ("bandit_b" if i%3 == 2 else "bandit"); var m = game.spawn(t,game.world.push((o2 if o2 != Vector3.INF and i%2 == 1 else on.o)+s*(i-on.n/2.0)*1.7-u*randf()*2,.5)); m.job = "loot" if i%2 == 1 else "break"; if t != "bandit": m.job = "guard"
 			m.home = on.c; m.set_meta("raid",1); m.aware = .0; m.yaw = atan2(u.x,u.z); on.ids.append(m.id)
 		return
 	var al := 0; var lead := false
@@ -57,7 +59,7 @@ func _run(d: float) -> void:
 		if al > 0: Net.all("raid",["run",on.c.x,on.c.z])
 	if al == 0 or on.st == 2 and on.t > 45:
 		for id in on.ids: if game.mobs.has(id): game.gone(game.mobs[id])
-		game.S.rn += 1; game.S.raid = game.S.t+Game.DAY*randf_range(5.0,8.0); Net.all("raid",["end",on.took,on.broke]); on = {}
+		game.S.rn += 1; game.S.raid = game.S.t+Game.DAY*randf_range(3.0,5.0); Net.all("raid",["end",on.took,on.broke]); on = {}
 # ---------- что делает разбойник ----------
 func think(m, d: float) -> bool: # true: сам решил, обычный бой не нужен
 	if m.st == "wind" or m.st == "charge": return false
