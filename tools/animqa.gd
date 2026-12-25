@@ -4,7 +4,7 @@ extends SceneTree
 var out := {}; var runs := 0; var frames := 0
 func _initialize(): go.call_deferred()
 class Job: 
-	var sx; var r; var l; var st; var act; var dur; var pl; var t := 0; var P := {}; var pts := []; var lp := []; var prev := {}; var bad := {}; var idx := {}
+	var sx; var r; var l; var st; var act; var dur; var pl; var t := 0; var P := {}; var pts := []; var lp := []; var nr = null; var prev := {}; var bad := {}; var idx := {}
 const SP := {"idle":0.0,"fight":0.0,"walk":1.6,"jog":3.6,"run":5.2,"sprint":7.4,"sneak":1.8,"walk_b":1.6,"walk_l":2.6,"walk_r":2.6}
 func verts(n: Node) -> Array:
 	var o := []; var L := [n] if n is MeshInstance3D else []; L.append_array(n.find_children("*","MeshInstance3D",true,false))
@@ -26,15 +26,15 @@ func acts(db, id: String, l: String) -> Array:
 		"bow": return ["xb_rel","xb_load"] if w.has("xb") else ["bow","bow_rel"]
 		"rod": return ["fish_cast"]
 		"throw": return ["throw"]
-	match w.get("an",""):
-		"swing": o = ["dg1","dg2","dg3","dg4"] if "dag" in id else ["ax1","ax2","ax3"] if "axe" in id or "mace" in id or "club" in id else ["sw1","sw2","sw3"]
-		"stab": o = ["dg1","dg2","dg3","dg4"] if "dag" in id else (["ss1","ss2","ss3"] if sh else ["sp1","sp2","sp3"])
-		"chop": o = ["mine"]
-		"cast": o = ["cast"]
-		"great": o = ["gs1","gs2","gs3","gs4"]
-		"heavy": o = ["ga1","ga2","ga3"]
-		"dual": o = ["du1","du2","du3"]
-	o.append("block" if sh else ("block_2h" if db.big(id) else "block_w")); return o+["hurt","roll"]
+	if w.get("t","") == "shovel": return ["dig","fill","roll"]
+	if w.get("t","") == "scythe": return ["mow","roll"]
+	if w.get("t","") == "missile": return ["throw","hurt","roll"]
+	var c: String = db.cls(id,l != "")
+	if w.get("an","") == "chop": o = ["mine"]
+	elif c == "rs": o = ["rs1","chg_rs","rs4"]
+	elif c == "tl": o = ["build"]
+	else: o = [c+"1",c+"2",c+"3","chg_"+c,c+"4","block" if sh else "blk_"+(c if c != "ss" else "sw")]
+	return o+["hurt","roll"]
 func go():
 	await process_frame
 	var A = OS.get_cmdline_user_args(); var sxs: String = A[0] if A.size() > 0 else "mf"; var flt: String = A[1] if A.size() > 1 else ""; var db = get_root().get_node("DB"); var J := []; var root := Node3D.new(); get_root().add_child(root)
@@ -52,7 +52,7 @@ func go():
 			var q: Array = J[qi]; qi += 1; var j := Job.new(); j.sx = q[0]; j.r = q[1]; j.l = q[2]; j.st = q[3]; j.act = q[4]; j.dur = q[5]
 			if pool[j.sx].is_empty(): var pl = load("res://scripts/player.gd").new(); root.add_child(pl); pl.setup(null,-1,{"name":"","col":Color("c8553d"),"trait":"wood","sex":j.sx}); pl.set_process(false); pool[j.sx].append(pl); _cap(pl); if pl.cloth: pl.cloth.active = false
 			j.pl = pool[j.sx].pop_back(); var p = j.pl; p.ax.stop(); p.ax.amt = 0.0; p.set_eq([j.r,j.l,"","","",""]); j.pts = []; j.lp = []
-			for c in p.hand["hand.R"].get_children(): if not c.is_queued_for_deletion(): j.pts.append_array(verts(c))
+			for c in p.hand["hand.R"].get_children(): if not c.is_queued_for_deletion(): j.nr = c; var iv: Transform3D = c.transform.affine_inverse(); for v in verts(c): j.pts.append(iv*v)
 			for k in ["hand.L"]: for c in p.hand[k].get_children(): if not c.is_queued_for_deletion(): j.lp.append_array(verts(c))
 			live.append(j)
 		for j in live: _step(j,db)
@@ -68,10 +68,10 @@ func _step(j, db) -> void:
 	var pl = j.pl; var it: Dictionary = db.I.get(j.r,{}); var hs: float = SP[j.st]; var t: int = j.t; j.t += 1; pl.fight_t = 5.0 if j.st == "fight" or j.act != "" and t >= 24 else 0.0
 	pl.ax.go("idle_c" if j.st == "fight" else j.st); var H: String = pl._carry(it,hs)
 	if j.act != "" and t == 24: pl.ax.play(j.act,j.dur*1.15 if not j.act in ["hurt","roll"] else .5,j.act == "roll")
-	elif j.act != "" and t > 60 and pl.ax.hold and pl.ax.act == j.act: pl.ax.stop()
-	elif H != "" and pl.ax.act != H and (pl.ax.act == "" or pl.ax.act_t <= 0 and not pl.ax.hold): pl.ax.play(H,1.0)
-	elif H == "" and pl.ax.act.begins_with("car") or H == "" and pl.ax.act == "grd_s": pl.ax.stop()
-	pl._bear(it,hs,false); pl.ax.tick(1/60.0,hs)
+	elif j.act != "" and t > 60 and pl.ax.hold and pl.ax.act == j.act: pl.ax.hold = false; pl.ax.act_t = .1
+	elif H != "" and pl.ax.act != H and (pl.ax.act == "" or pl.ax.act_t < .1 and not pl.ax.hold): pl.ax.play(H,1.0)
+	elif H == "" and (pl.ax.act.begins_with("car") or pl.ax.act.begins_with("grd_")): pl.ax.hold = false; pl.ax.act_t = .1
+	pl._bear(it,hs,false); pl.ax.tick(1/60.0,hs); pl._slip(1/60.0)
 func note(j, k: String, v: float, lim: float) -> void:
 	if v <= lim: return
 	var cl: String = "%s %s %s" % [k,j.sx,(j.act if j.act != "" else j.st)]; cl += " "+String(j.r).trim_prefix("w_").get_slice("_",0)+("+щит" if j.l.begins_with("w_sh") else "+факел" if j.l != "" else "")
@@ -85,7 +85,8 @@ func _measure(j, db) -> bool:
 	var G: Dictionary = j.pl.get_meta("G",{}); if G.is_empty(): return false
 	var f := func(b): return G[b].origin
 	var hd: Vector3 = f.call("head")+G["head"].basis.y.normalized()*.10; var C := [["торс",f.call("hips"),f.call("spine2"),.105],["грудь",f.call("spine2"),f.call("neck")-Vector3(0,.06,0),.115],["голова",hd,hd+Vector3(0,.03,0),.095],["бедроL",f.call("legU.L"),f.call("legL.L"),.065],["бедроR",f.call("legU.R"),f.call("legL.R"),.065],["голеньL",f.call("legL.L"),f.call("foot.L"),.042],["голеньR",f.call("legL.R"),f.call("foot.R"),.042]]
-	for q in [["hand.R",j.pts,"armL.L","hand.L"],["hand.L",j.lp,"armL.R","hand.R"]]:
+	var pr := []; if j.nr and is_instance_valid(j.nr): for v in j.pts: pr.append(j.nr.transform*v)
+	for q in [["hand.R",pr,"armL.L","hand.L"],["hand.L",j.lp,"armL.R","hand.R"]]:
 		if q[1].is_empty(): continue
 		var H: Transform3D = G[q[0]]; var hp: Vector3 = H.origin
 		for v in q[1]:
@@ -100,7 +101,11 @@ func _measure(j, db) -> bool:
 		j.prev[key+"f"] = G["armL."+a].basis.get_rotation_quaternion(); j.prev[key+"u"] = G["armU."+a].basis.get_rotation_quaternion()
 		if j.prev.has(key): var dv: float = up.distance_to(j.prev[key]); note(j,"рывок руки",dv,.10 if j.act == "" else .24); var ra: float = rad_to_deg(j.prev[key+"q"].angle_to(G["hand."+a].basis.get_rotation_quaternion())); note(j,"рывок кисти",ra/100.0,.18 if j.act == "" else .50)
 		j.prev[key] = up; j.prev[key+"q"] = G["hand."+a].basis.get_rotation_quaternion()
-	if db.big(j.r) and (j.act == "" and j.st in ["idle","fight"] or j.pl.ax.act == j.act and j.pl.ax.amt > .97 and j.pl.ax.act_t > .12) and j.act in ["","gs1","gs2","gs3","gs4","ga1","ga2","ga3","block_2h"]: # вторая рука на рукояти
-		var H: Transform3D = G["hand.R"]; var gp: Vector3 = f.call("fing.R"); var far := gp; var bd := 0.0; for v in j.pts: var p: Vector3 = H*v; if p.distance_to(gp) > bd: bd = p.distance_to(gp); far = p
+	for a in ["L","R"]: # кисть: насколько согнута относительно предплечья
+		var ai := sk.find_bone(j.pl._bn("armL."+a)); var hi: int = j.idx["hand."+a]; var ra := sk.get_bone_global_rest(ai).basis.get_rotation_quaternion(); var rh := sk.get_bone_global_rest(hi).basis.get_rotation_quaternion(); var ga: Quaternion = G["armL."+a].basis.get_rotation_quaternion()*ra.inverse(); var gh: Quaternion = G["hand."+a].basis.get_rotation_quaternion()*rh.inverse(); var rq := (ga.inverse()*gh).normalized(); if rq.w < 0: rq = -rq
+		var fx := (sk.get_bone_global_rest(hi).origin-sk.get_bone_global_rest(ai).origin).normalized(); var tw := Quaternion(fx.x*Vector3(rq.x,rq.y,rq.z).dot(fx),fx.y*Vector3(rq.x,rq.y,rq.z).dot(fx),fx.z*Vector3(rq.x,rq.y,rq.z).dot(fx),rq.w).normalized(); var sg := rad_to_deg((rq*tw.inverse()).get_angle()); sg = minf(sg,360-sg); var ta := rad_to_deg(tw.get_angle()); ta = minf(ta,360-ta)
+		if a == "R" and j.pts.size() or a == "L" and j.lp.size(): note(j,"кисть вывернута",sg,62.0); note(j,"предплечье скручено",ta,100.0)
+	if db.big(j.r) and (j.act == "" and j.st in ["idle","fight"] or j.pl.ax.act == j.act and j.pl.ax.amt > .97 and j.pl.ax.act_t > .12) and j.act in ["","gs1","gs2","gs3","gs4","ga1","ga2","ga3","blk_gs","blk_ga"]: # вторая рука на рукояти
+		var H: Transform3D = G["hand.R"]; var gp: Vector3 = f.call("fing.R"); var far := gp; var bd := 0.0; for v in pr: var p: Vector3 = H*v; if p.distance_to(gp) > bd: bd = p.distance_to(gp); far = p
 		var ax: Vector3 = (far-gp).normalized(); var w: Vector3 = f.call("fing.L")-gp; note(j,"левая не на рукояти",(w-ax*w.dot(ax)).length(),.10)
 	return j.t >= n

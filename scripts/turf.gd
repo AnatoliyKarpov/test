@@ -18,7 +18,7 @@ func layer(mesh: String, n56: int, mat: ShaderMaterial, sc: Array = [], thr := .
 	for v in 4:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = me; mm.instance_count = per; V.append(mm); w.grass.append(mm)
 		for i in per: mm.set_instance_transform(i,Transform3D(Basis(),Vector3(q.randf()*C,0,q.randf()*C)))
-	var D := {"n":[],"m":sc,"thr":thr,"on":true}
+	var D := {"n":[],"m":sc,"thr":thr,"on":true,"nm":mesh}
 	for i in K*K:
 		var g := MultiMeshInstance3D.new(); g.multimesh = V[(i+(i/K)*3)%4 if (i/K)%2 == 0 else (i*3+1)%4]; g.material_override = mat; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.visible = false; add_child(g); D.n.append(g)
 	lay.append(D); return D

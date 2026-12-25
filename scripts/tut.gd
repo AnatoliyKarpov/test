@@ -28,10 +28,14 @@ const S := [
 	["Скажи другу","[G] фразы и метки. Колёсико сразу ставит метку на то, куда смотришь.","soc"]]
 func _init(g, u) -> void:
 	game = g; ui = u; mouse_filter = Control.MOUSE_FILTER_IGNORE; set_anchors_preset(Control.PRESET_FULL_RECT); i = int(Main.G.get("tut",0))
+	if Main.G.get("tutw","") != game.S.get("wid",""): i = 0 if i != -1 else -1; Main.G["tutw"] = game.S.get("wid","") # новый мир: всё с первого шага
 	if i == 0 and game.S.t > Game.DAY*.6: i = -1 # старый мир: не мешаем, включить можно в паузе
 func on() -> bool: return i >= 0 and i < S.size()
 func start() -> void: i = 0; seen = {}; done = 0.0; save()
 func stop() -> void: i = -1; save()
+func _idx(k: String) -> int:
+	for j in S.size(): if S[j][2] == k: return j
+	return 0
 func save() -> void: Main.G["tut"] = i if i != 0 else 0; Main.save_cfg()
 func _ok(k: String) -> bool:
 	var me: Player = game.me; var ax: bool = me.eqd("r").get("axe",0) > 0
@@ -69,6 +73,11 @@ func _process(d: float) -> void:
 	if game.orbit: seen["orbit"] = 1
 	if me.block: seen["block"] = 1
 	if me.chg >= .95: seen["heavy"] = 1
+	if done <= 0: # шаг не просит того, чего у героя ещё нет
+		var k: String = S[i][2]
+		if k == "axe" and not _axe() and (me.count("i_wood") < 3 or me.count("i_stone") < 2) and t > 1.5: i = _idx("pick"); t = 0
+		elif k in ["hold","wood","stone"] and not _axe(): i = _idx("axe") if ui.wkind == "inv" else _idx("inv"); t = 0
+		elif k in ["fire","bench"] and me.count("w_hammer") < 1: i = _idx("ham"); t = 0
 	if done > 0:
 		done -= d
 		if done <= 0:

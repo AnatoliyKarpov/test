@@ -35,9 +35,9 @@ func st(p: String, loop := false) -> AudioStream:
 		else: cache[p] = load("res://audio/"+p+".ogg"); cache[p].loop = loop
 	return cache[p]
 func warm() -> void: # частые звуки читаем с диска заранее
-	for n in ["pickup","ui_click","craft","equip","block","roll"]: st("sfx/"+n)
+	for n in ["pickup","ui_click","craft","equip","block","roll_cloth1","roll_leather1","roll_metal1"]: st("sfx/"+n)
 	for k in VAR: for i in VAR[k]: st("sfx/%s%d" % [k,i+1])
-const VAR := {"step_v1_":8,"step_v2_":8,"step_v3_":8,"step_v4_":8,"drip":4,"chop":4,"growl":3,"hit_flesh":4,"hit_metal":2,"hurt":4,"f_hurt":4,"mine":4,"step_dirt":5,"step_grass":8,"step_snow":5,"step_stone":5,"step_rock":6,"step_wet":8,"step_mud":6,"step_puddle":6,"dig":4,"step_water":4,"step_wood":5,"swing":4,"thunder":3}
+const VAR := {"step_v1_":8,"step_v2_":8,"step_v3_":8,"step_v4_":8,"drip":4,"chop":4,"growl":3,"hit_flesh":4,"hit_metal":2,"hurt":4,"f_hurt":4,"mine":4,"step_dirt":5,"step_grass":8,"step_snow":5,"step_stone":5,"step_rock":6,"step_wet":8,"step_mud":6,"step_puddle":6,"dig":4,"roll_cloth":3,"swing_l":3,"swing_m":3,"swing_h":3,"roll_leather":3,"roll_metal":3,"step_water":4,"step_wood":5,"swing":4,"thunder":3,"block_w":4,"wbark":4,"wgrunt":2,"gnaw":3,"cloth":3,"ice":3}
 func play(n: String, pos = null, db := 0.0, pv := .08, far := 38.0) -> void:
 	if n in ["step_grass","step_dirt"]: n = "step_v%d_" % Main.G.steps # живые записи шагов, набор выбирается в настройках
 	if VAR.has(n): n += str(randi_range(1, VAR[n]))
@@ -48,6 +48,13 @@ func play(n: String, pos = null, db := 0.0, pv := .08, far := 38.0) -> void:
 	else:
 		if get_viewport().get_audio_listener_3d() and get_viewport().get_audio_listener_3d().global_position.distance_to(pos) > far: return
 		var p := AudioStreamPlayer3D.new(); p.stream = s; p.bus = "Sfx"; p.volume_db = db+3; p.max_distance = far; p.unit_size = far*.22; p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; p.pitch_scale = randf_range(1-pv, 1+pv); p.panning_strength = .7; add_child(p); p.global_position = pos; p.play(); p.finished.connect(p.queue_free)
+func hum(pl, on: bool) -> void: # резонатор копит звук, пока держат кнопку
+	var h: AudioStreamPlayer = get_node_or_null("hum")
+	if h == null: if not on: return
+	if h == null: h = AudioStreamPlayer.new(); h.name = "hum"; h.bus = "Sfx"; h.stream = st("sfx/reson_ch"); add_child(h)
+	var tw := create_tween()
+	if on: h.volume_db = -14; h.play(); tw.tween_property(h,"volume_db",-5.0,.7)
+	else: tw.tween_property(h,"volume_db",-50.0,.12); tw.tween_callback(h.stop)
 func music(n: String, t := 3.0) -> void:
 	if n == cur: return
 	cur = n; var a := mus[mi]; mi = 1-mi; var b := mus[mi]; var tw := create_tween().set_parallel()

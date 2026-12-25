@@ -18,7 +18,7 @@ static func fight(m, d: float, P, u: Vector3, dist: float, face: float, ad: floa
 		else: go(m,-u+side*.35,m.def.run*1.02,d)
 		return
 	# уход от замаха: игрок бьёт или целится в упор
-	var thr: bool = dist < 3.6 and (P.pstate & 256 != 0 or P.ax and P.ax.act.left(2) in ["sw","ax","gs","ga","sp","ss","du"] and P.ax.act_t > .25) or dist < 14 and P.pstate & 2 != 0
+	var thr: bool = dist < 3.6 and (P.pstate & 256 != 0 or P.ax and P.ax.act.left(2) in ["sw","ax","mc","dg","gs","ga","sp","ss","du"] and P.ax.act_t > .25) or dist < 14 and P.pstate & 2 != 0
 	if thr and h.dg <= 0 and h.m != "dodge":
 		h.dg = randf_range(2.4,4.4); if randf() < (.55 if lead else .38): h.m = "dodge"; h.t = .34; h.s = -h.s if randf() < .5 else h.s
 	if h.m == "dodge":

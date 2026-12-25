@@ -99,7 +99,7 @@ func _run(d: float) -> void:
 		if al > 0: Net.all("raid",["run",on.c.x,on.c.z])
 	if al == 0 or on.st == 2 and on.t > 45:
 		for id in on.ids: if game.mobs.has(id): game.gone(game.mobs[id])
-		game.S.rn += 1; game.S.raid = game.S.t+Game.DAY*randf_range(2.1,3.3); _reward(); Net.all("raid",["end",on.took,on.broke,on.n]); on = {}
+		game.S.rn += 1; game.S.raid = game.S.t+Game.DAY*randf_range(2.1,3.3)*game.df("raid"); _reward(); Net.all("raid",["end",on.took,on.broke,on.n]); on = {}
 func _reward() -> void: # отбился: на поле остаётся их обоз. Чем крепче устоял лагерь, тем он богаче
 	var st: int = game.S.stage; var k: float = on.n*(1.0 if on.broke == 0 else (.75 if on.broke < 4 else .5))*(1.15 if on.took == 0 else .8); var u: Vector3 = (on.o-on.c).normalized(); var p: Vector3 = game.world.push(on.c+u*(on.R+6.0),.6)
 	var L := [["i_copper",.5],["i_tin",.35],["i_hide",.7],["i_coal",.6]] if st < 7 else ([["i_bronze",.5],["i_iron",.35],["i_hide",.6],["i_coal",.8]] if st < 9 else ([["i_iron",.7],["i_chain",.25],["i_core",.7],["m_heal",.25]] if st < 12 else [["i_iron",.8],["i_star",.35],["i_crystal",.35],["m_heal",.3]]))

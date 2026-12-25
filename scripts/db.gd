@@ -1,6 +1,6 @@
 extends Node
 # База: предметы, рецепты, постройки, существа, добыча
-const VER := "1.6.0"
+const VER := "1.7.0"
 var I := {}
 var R := {}      # рецепты по id
 var B := {}      # постройки
@@ -60,7 +60,7 @@ func _init() -> void:
 	w.call("w_mace_bronze","Бронзовая булава","Дробит кору и кости.",42,"blunt",.76,2.2,100,13,"swing")
 	w.call("w_mace_iron","Железная булава","Утопцы её не любят.",66,"blunt",.76,2.3,100,14,"swing")
 	w.call("w_mace_bell","Колокол на древке","Бьёт тело и слух.",76,"blunt",.78,2.5,120,15,"swing",{"son":40.0})
-	w.call("w_reson","Резонатор","Звуковой разряд. Ест батареи, сносит Тихих.",64,"sonic",.7,14.0,34,10,"cast",{"ammo":"i_battery","per":12})
+	w.call("w_reson","Резонатор","Звуковая пушка. Клик: волна веером. Держи ЛКМ: луч, что пробивает всех насквозь (3 заряда). Одна батарея — 12 зарядов.",64,"sonic",.7,14.0,34,10,"cast",{"ammo":"i_battery","per":12})
 	for a in [["w_bow_wood","Простой лук","Тянется туго, бьёт далеко.",16],["w_bow_core","Лук из смолистого бруса","Тугой и злой.",32],["w_bow_star","Звон-лук","Тетива поёт на девяти герцах.",58]]:
 		it(a[0], a[1], "bow", a[2], {"dmg":float(a[3]),"slot":"r","dt":"pierce","sta":8.0,"spd":.55})
 	for a in [["w_arrow_wood","Стрелы",8,""],["w_arrow_flint","Кремнёвые стрелы",14,""],["w_arrow_bronze","Бронзовые стрелы",22,""],["w_arrow_iron","Железные стрелы",32,""],["w_arrow_star","Кристальные стрелы",36,"son"]]:
@@ -92,6 +92,7 @@ func _init() -> void:
 	it("i_plume","Большое перо","mat","Длинное и упругое. Дальние стрелы любят такие.")
 	it("w_arrow_long","Дальние стрелы","ammo","Урон +18. Летят заметно дальше обычных.",{"dmg":18.0,"far":1.3})
 	it("t_plume","Птичий убор","trinket","+15 выносливости. Бег тратит меньше сил, шаг тише.",{"slot":"t","psta":15.0,"quiet":.8,"swift":.25})
+	it("w_scythe","Коса","scythe","[ЛКМ] косит траву полосой. Скошенное не отрастает, иногда даёт волокно.",{"slot":"r"})
 	it("w_shovel","Лопата","shovel","[ЛКМ] копать, [ПКМ] насыпать, с Shift ровнять по своему уровню.",{"slot":"r"})
 	it("i_soil","Земля","mat","Сырая и тяжёлая. Пригодится, чтобы насыпать вал или засыпать яму.",{"st":100})
 	it("w_rod","Удочка","rod","[ЛКМ] по воде: забросить. Клюнуло: снова [ЛКМ], не зевай.",{"slot":"r"})
@@ -112,17 +113,17 @@ func _init() -> void:
 	it("t_ring","Кольцо прилива","trinket","+20 к здоровью и силам. Вода расступается.",{"slot":"t","php":20.0,"psta":20.0,"swim":1.0})
 	it("t_silk","Плащ Ткачихи","trinket","Тебя замечают вдвое позже.",{"slot":"t","quiet":.5,"cold":.3})
 	# ---------- призывы ----------
-	it("o_1","Связка с костью","offer","Трава, ягоды, кость. Кто-то придёт на запах.",{"m":"i_herb"})
-	it("o_2","Лента со смолой","offer","Смола и синий гриб. Корни это любят.",{"m":"i_resin"})
-	it("o_3","Поминальная верёвка","offer","Железо, огонь и тростник. Чтобы поднять со дна.",{"m":"i_chain"})
-	it("o_4","Блок вызова","offer","Батареи, кристалл, плата. Ангар ответит.",{"m":"i_battery"})
-	it("o_5","Подношение порогу","offer","Лёд, шкура, тепло.",{"m":"i_icecore"})
-	it("o_6","Пять отзвуков","offer","Всё, что осталось от пятерых.",{"m":"i_tok3"})
+	it("o_1","Костяной камертон","offer","Трава, ягоды, кость. Звенит тепло, как луг в полдень. Не тратится.",{"m":"i_fork1"})
+	it("o_2","Смоляной камертон","offer","Смола и синий гриб. Поёт так тихо, что слышат только совы. Не тратится.",{"m":"i_fork2"})
+	it("o_3","Болотный камертон","offer","Железо, огонь и тростник. Чтобы поднять со дна. Не тратится.",{"m":"i_fork3"})
+	it("o_4","Кристальный камертон","offer","Батареи, кристалл, плата. Ангар ответит. Не тратится.",{"m":"i_fork4"})
+	it("o_5","Ледяной камертон","offer","Лёд, шкура, тепло. От него ноют зубы. Не тратится.",{"m":"i_fork5"})
+	it("o_6","Камертон пяти голосов","offer","Всё, что осталось от пятерых. Не тратится.",{"m":"i_fork6"})
 
 	# ================= РЕЦЕПТЫ =================
 	rec("w_axe_stone",{"i_wood":3,"i_stone":2},"","start")
 	rec("w_hammer",{"i_wood":2,"i_stone":1},"","start")
-	rec("w_shovel",{"i_wood":4,"i_stone":3},"bench","start")
+	rec("w_shovel",{"i_wood":4,"i_stone":3},"bench","start"); rec("w_scythe",{"i_wood":5,"i_flint":3,"i_fiber":2},"bench","start")
 	rec("w_club",{"i_wood":5},"","guess","Одна только древесина, но побольше. Уже оружие.")
 	rec("w_torch",{"i_wood":1,"i_resin":1},"","guess","Палка и то, что хорошо горит.")
 	rec("i_fiber",{"i_herb":1,"i_reed":2},"","guess","Тростник с травой скручиваются в волокно.",5)
@@ -235,6 +236,7 @@ func _init() -> void:
 	bld("b_workbench","Верстак",{"i_wood":10},"start","Станки","Открывает стройку и половину идей.",{"rad":.7,"st":"bench"})
 	bld("b_chest","Сундук",{"i_wood":8,"i_resin":2},"guess","Быт","24 ячейки. Крафт рядом берёт материалы прямо из него.",{"rad":.5,"box":24,"hint":"Доски, скреплённые смолой. Туда можно складывать."})
 	bld("b_bed","Кровать",{"i_wood":8,"i_hide":2},"guess","Быт","Точка возрождения. Ночь можно проспать, если лягут все.",{"rad":.7,"comfort":"bed","hint":"Дерево и шкура. Спать на земле надоело."})
+	bld("b_boat4","Лодка на четверых",{"i_wood":34,"i_resin":12,"i_fiber":12,"i_bronze":4},"bench","Быт","Большая, со щитами по борту. Гребёт один, трое сидят. На корму встанет сундук. Идёт чуть медленнее, зато не так боится волны.",{"rad":0.0,"m":"boat4","boat":1,"seats":[[0.0,-.30],[-.44,1.12],[.44,1.12],[0.0,2.02]],"cargo":-1.75,"L":6.6,"W":1.98,"lock":[.98,-.62,.68],"spd":.88})
 	bld("b_torch","Стоячий факел",{"i_wood":2,"i_resin":2},"bench","Быт","Свет во дворе.",{"rad":.15,"lum":8.0})
 	bld("b_forge","Горн",{"i_stone":20,"i_coal":6},"guess","Станки","Плавит и куёт.",{"rad":1.1,"st":"forge","hint":"Камень держит жар. Уголь его даёт. Место для металла."})
 	bld("b_cauldron","Котёл",{"i_stone":6,"i_tin":4},"guess","Станки","Супы, настойки, сборы. Огонь свой.",{"rad":.6,"st":"cauldron","fire":1,"hint":"Олово легко гнётся. Из него вышла бы посуда над камнями."})
@@ -243,7 +245,7 @@ func _init() -> void:
 	bld("b_waystone","Камень-путь",{"i_stone":15,"i_tin":3,"i_copper":3},"scroll","Защита","Перемещение между камнями.",{"rad":.7,"way":1})
 	bld("b_garden","Грядка",{"i_wood":6,"i_fiber":6,"i_herb":4},"scroll","Быт","Раз в день даёт травы и ягоды.",{"rad":0.0,"grow":1})
 	bld("b_drill","Бур",{"i_scrap":12,"i_battery":4,"i_iron":6},"scroll","Станки","Раз в день приносит руду и уголь.",{"rad":.8,"grow":2})
-	bld("b_boat","Лодка",{"i_wood":18,"i_resin":6,"i_fiber":6},"guess","Быт","Спускают на воду. [E] сесть, WASD грести, [E] выйти у берега.",{"rad":0.0,"m":"boat","hint":"Много дерева, смола в щели, верёвка из волокна. И вода рядом."})
+	bld("b_boat","Лодка на двоих",{"i_wood":18,"i_resin":6,"i_fiber":6},"guess","Быт","Спускают на воду. [E] сесть, WASD грести, [E] выйти у берега. На корму встанет один сундук.",{"rad":0.0,"m":"boat","boat":1,"seats":[[0.0,-.15],[0.0,.95]],"cargo":-1.12,"L":4.1,"W":1.42,"lock":[.70,-.47,.60],"spd":1.0,"hint":"Много дерева, смола в щели, верёвка из волокна. И вода рядом."})
 	for a in [["b_floor","Пол",{"i_wood":2},"cell"],["b_wall","Стена",{"i_wood":3},"edge"],["b_window","Окно",{"i_wood":3},"edge"],["b_doorway","Дверь",{"i_wood":4},"edge"],["b_half","Полустенок",{"i_wood":2},"edge"],["b_roof","Кровля",{"i_wood":3},"cell"]]:
 		bld(a[0],a[1],a[2],"bench","Дом","",{"snap":a[3]})
 	B["b_doorway"]["door"] = 1
@@ -282,7 +284,7 @@ func _init() -> void:
 	bld("b_banner","Знамя",{"i_wood":3,"i_fiber":4},"bench","Уют","",{"rad":.1,"comfort":"banner"})
 	# ---------- 1.6: дом, мебель, двор, скот ----------
 	bld("b_deck","Помост",{"i_wood":6},"bench","Дом","Настил на сваях, на 1,2 метра выше земли. На нём встают стены, кровля и мебель. Соседние помосты сами равняются по высоте.",{"snap":"cell","lift":1.2,"hp":300})
-	bld("b_stairs","Лестница",{"i_wood":6},"bench","Дом","Подъём на 1,2 метра: на помост или с помоста ещё выше. [R] крутит.",{"snap":"cell","ramp":1.2,"hp":260})
+	bld("b_stairs","Лестница",{"i_wood":6},"bench","Дом","Подъём на 1,2 метра. Марши ставятся один за другим, вверх на любую высоту; два рядом сливаются в широкую лестницу. Стрелка показывает, куда подъём.",{"snap":"cell","ramp":1.2,"hp":260})
 	bld("b_porch","Крыльцо",{"i_wood":3},"bench","Дом","Две ступеньки к двери.",{"rad":0.0})
 	bld("b_stonewin","Каменное окно",{"i_stone":8,"i_wood":1},"bench","Дом","Каменная стена с окном.",{"snap":"edge","hp":800})
 	bld("b_stonearch","Каменная арка",{"i_stone":7},"bench","Дом","Проход всегда открыт.",{"snap":"edge","hp":800,"pass":1})
@@ -325,6 +327,10 @@ func _init() -> void:
 	bld("b_haystack","Стог сена",{"i_fiber":14},"bench","Скот","Скот в 14 метрах вокруг ест почти вдвое меньше корма.",{"rad":.85})
 	bld("b_beehive","Улей",{"i_wood":6,"i_fiber":6,"i_herb":3},"bench","Скот","Раз в день даёт мёд. Рядом с клумбой мёда вдвое больше.",{"rad":.4,"grow":3})
 	bld("b_scarecrow","Пугало",{"i_wood":3,"i_fiber":5},"bench","Двор","Грядки в 12 метрах вокруг дают в полтора раза больше.",{"rad":.2})
+	for q in [[1,"Первый трофей","Память о первом страже острова. Такой один на всех."],[2,"Второй трофей","Память о втором страже острова. Такой один на всех."],[3,"Третий трофей","Память о третьем страже острова. Такой один на всех."],[4,"Четвёртый трофей","Память о четвёртом страже острова. Такой один на всех."]]: it("i_tro%d" % q[0],q[1],"mat",q[2]+" Нужен, чтобы поднять верстак на следующую ступень.",{"st":1})
+	bld("b_sorter","Плитка-сортировщик",{"i_iron":4,"i_wood":8,"i_board":2},"camp","Быт","Встань на неё: вещи из сумки сами разойдутся по сундукам, где такие уже лежат. Быстрый доступ, оружие и снаряжение не трогает.",{"rad":0.0,"sort":1})
+	for q in [["b_rug","rug",.85],["b_rug2","rug",.80],["b_rug3","rug",.95],["b_bearrug","rug",1.05],["b_sorter","rug",.95],["b_path","path",.55],["b_trap","low",.50],["b_logtrap","low",1.10],["b_garden","low",1.00],["b_snare","low",.40],["b_porch","low",.80],["b_chandelier","ceil",.60],["b_tapestry","hang",.45],["b_trophy","hang",.42],["b_wallshelf","hang",.45],["b_boat","boat",1.7],["b_boat4","boat",2.4]]: B[q[0]]["occ"] = [q[1],q[2]]
+	for q in ["b_rug","b_bearrug","b_rug2","b_rug3"]: B[q]["drape"] = 1
 	it("i_egg","Яйцо","food","Тёплое. Жареное сытнее.",{"hp":14.0,"sta":10.0,"dur":420.0,"reg":1})
 	it("i_egg_c","Яичница","food","С корочкой по краям.",{"m":"i_egg","hp":34.0,"sta":30.0,"dur":900.0,"reg":2})
 	it("i_honey","Мёд","food","Густой, пахнет лугом. Силы от него прибывают быстро.",{"m":"i_jam","hp":18.0,"sta":40.0,"dur":900.0,"reg":2})
@@ -333,8 +339,12 @@ func _init() -> void:
 	rec("i_egg_c",{"i_egg":2},"fire","start","Яйца и угли.")
 	rec("i_rune",{"i_stone":6,"i_copper":3,"i_tin":2,"i_bone":4},"bench","start","Камень с дорогой домой.")
 	# ---------- именные звери: чужая сила, до которой можно дойти рано ----------
+	# волки разных мест: береговой мельче и быстрее, чёрный лесной крупнее, зимний белый и самый тяжёлый
+	for a in [["wolf_c",38,10,7.5,.90,16,[["i_pelt",1,1,.9],["i_meat",1,1,.7],["i_bone",1,1,.4]]],["wolf_b",105,24,7.3,1.10,20,[["i_pelt",2,3,1.0],["i_meat",1,2,.8],["i_bone",1,2,.6]]]]:
+		var e: Dictionary = M["wolf"].duplicate(true); e.hp = a[1]; e.dmg = a[2]; e.run = a[3]; e["scl"] = a[4]; e.sense = a[5]; e.drop = a[6]; e["mdl"] = "wolf"; M[a[0]] = e
+	M["wolf2"]["mdl"] = "wolf"; M["wolf2"]["scl"] = 1.18
 	for a in [["e_boar","boar",9.0,1.7,1.75,[["i_meat",6,8,1.0],["i_hide",5,7,1.0],["t_belt",1,1,1.0]]],["e_bear","bear",3.2,1.45,1.5,[["i_meat",8,10,1.0],["i_hide",8,10,1.0],["i_pearl",1,1,1.0]]],["e_wolf","wolf",8.0,1.8,1.6,[["i_pelt",6,8,1.0],["t_fang",1,1,1.0]]],["e_toad","toad",6.0,1.5,2.0,[["i_gland",4,6,1.0],["i_glow",3,4,1.0],["i_iron",4,6,1.0]]],["e_foreman","hazmat",5.5,1.4,1.55,[["i_cloth",5,7,1.0],["i_board",3,4,1.0],["i_battery",4,6,1.0]]],["e_brute","brute",3.4,1.35,1.4,[["i_fur",6,8,1.0],["i_icecore",2,3,1.0]]],["e_weaver","spider",9.0,1.6,2.1,[["i_fiber",12,18,1.0],["t_silk",1,1,1.0]]],["e_mother","wolf2",7.0,1.5,1.8,[["i_pelt",6,8,1.0],["i_star",4,6,1.0],["i_icecore",1,2,1.0]]]]:
-		var e: Dictionary = M[a[1]].duplicate(true); e.hp *= a[2]; e.dmg *= a[3]; e.r *= a[4]*.9; e.reach *= 1+(a[4]-1)*.7; e.drop = a[5]; e["mdl"] = a[1]; e["scl"] = a[4]; e["elite"] = 1; e.sense = maxf(e.sense, 16); M[a[0]] = e
+		var e: Dictionary = M[a[1]].duplicate(true); e.hp *= a[2]; e.dmg *= a[3]; e.r *= a[4]*.9; e.reach *= 1+(a[4]-1)*.7; e.drop = a[5]; e["mdl"] = M[a[1]].get("mdl",a[1]); e["scl"] = a[4]; e["elite"] = 1; e.sense = maxf(e.sense, 16); M[a[0]] = e
 	var by := FileAccess.get_file_as_bytes("res://data/story.bin")
 	var k := "gorn9tish".to_utf8_buffer()
 	for i in by.size(): by[i] = by[i] ^ k[i % k.size()]
@@ -375,14 +385,16 @@ var M := {
 	"b_raven":{"scl":1.3,"hp":5,"dmg":0,"run":9.4,"walk":.8,"r":.16,"ai":"bird","alt_h":3.4,"drop":[["i_feather",1,1,1.0]],"snd":"","sense":7,"flk":[2,4]},
 	"b_owl":{"scl":1.2,"hp":9,"dmg":0,"run":8.6,"walk":.4,"r":.2,"ai":"bird","alt_h":2.6,"drop":[["i_feather",1,2,1.0],["i_plume",1,1,.4]],"snd":"","sense":8,"flk":[1,1]},
 	"b_eagle":{"scl":1.08,"hp":18,"dmg":0,"run":11.0,"walk":.6,"r":.28,"ai":"bird","alt_h":4.6,"soar":1,"drop":[["i_plume",1,2,1.0],["i_feather",1,2,1.0]],"snd":"","sense":14,"flk":[1,1]},
-	"boss1":{"hp":620,"dmg":22,"run":6.6,"walk":2.0,"r":1.4,"wind":.55,"reach":4.0,"cd":1.5,"ai":"boss","boss":1,"pat":[["melee","charge","slam"],["charge","slam","volley","melee"]],"col":"ffd27a","drop":[["i_tok1",2,2,1.0],["i_hide",6,8,1.0],["i_meat",6,8,1.0],["i_bone",5,8,1.0]],"snd":"roar1","sense":40,"music":"boss_a"},
-	"boss2":{"hp":1900,"dmg":38,"run":3.4,"walk":1.4,"r":1.5,"wind":.7,"reach":5.0,"cd":3.0,"ai":"boss","boss":2,"pat":[["melee","rain","slam"],["rain","slam","summon","melee","volley"]],"add":"wood","col":"8fd04a","st":"poison","res":{"pierce":.6,"fire":1.5,"slash":1.15},"drop":[["i_tok2",1,1,1.0],["i_core",12,18,1.0],["i_resin",10,14,1.0]],"snd":"creak","sense":40,"music":"boss_a"},
-	"boss3":{"hp":3400,"dmg":50,"run":3.6,"walk":1.4,"r":1.4,"wind":.7,"reach":4.8,"cd":1.4,"ai":"boss","boss":3,"pat":[["melee","ring","slam"],["ring","summon","rain","melee","slam"]],"add":"drowned","col":"b6ff7a","res":{"blunt":1.2,"pierce":.8},"drop":[["i_tok3",2,2,1.0],["i_chain",6,8,1.0],["i_iron",8,12,1.0]],"snd":"bell_mid","sense":40,"music":"boss_b"},
-	"boss4":{"hp":5400,"dmg":60,"run":4.6,"walk":1.8,"r":2.0,"wind":.6,"reach":5.4,"cd":1.2,"ai":"boss","boss":4,"pat":[["melee","volley","charge"],["ring","volley","rain","charge","slam","summon"]],"add":"shard","col":"5ff0dd","res":{"slash":.75,"blunt":1.2},"drop":[["i_tok4",2,2,1.0],["i_board",6,8,1.0],["i_crystal",10,14,1.0],["i_battery",5,6,1.0]],"snd":"roar3","sense":40,"music":"boss_b"},
-	"boss5":{"hp":8200,"dmg":78,"run":4.6,"walk":1.6,"r":1.6,"wind":.7,"reach":6.0,"cd":1.2,"ai":"boss","boss":5,"pat":[["melee","slam","rain"],["ring","charge","rain","melee","slam"],["ring","rain","volley","charge","summon","slam"]],"add":"wolf2","col":"a8e4ff","st":"chill","drop":[["i_tok5",2,2,1.0],["i_star",8,12,1.0],["i_fur",5,7,1.0]],"snd":"roar2","sense":45,"music":"boss_b"},
-	"boss6":{"hp":13500,"dmg":84,"run":3.4,"walk":1.8,"r":2.6,"wind":.8,"reach":7.0,"cd":1.1,"ai":"boss","boss":6,"pat":[["melee","ring","volley"],["slam","rain","summon","volley","melee"],["ring","ring","rain","slam","volley","summon"]],"add":"echo","col":"9fd8ff","res":{"sonic":1.4},"drop":[["i_tok6",1,1,1.0]],"snd":"roar3","sense":60,"music":"boss_c","fly":1},
+	"boss1":{"hp":620,"dmg":22,"run":4.8,"walk":2.0,"r":1.9,"wind":.55,"reach":4.6,"cd":1.5,"ai":"boss","boss":1,"bai":1,"col":"ffd27a","drop":[["i_tok1",2,2,1.0],["i_hide",6,8,1.0],["i_meat",6,8,1.0],["i_bone",5,8,1.0]],"snd":"b_horn","sense":40,"music":"boss_a"},
+	"boss2":{"hp":1900,"dmg":38,"run":4.4,"walk":1.6,"r":1.3,"wind":.7,"reach":5.0,"cd":3.0,"ai":"boss","boss":2,"bai":1,"col":"ffb060","res":{"pierce":1.15,"fire":1.4},"drop":[["i_tok2",1,1,1.0],["i_plume",6,9,1.0],["i_feather",14,20,1.0],["i_core",10,14,1.0]],"snd":"b_hoot","sense":40,"music":"boss_a"},
+	"boss3":{"hp":3400,"dmg":50,"run":3.6,"walk":1.4,"r":1.4,"wind":.7,"reach":4.8,"cd":1.4,"ai":"boss","boss":3,"bai":1,"add":"drowned","col":"b6ff7a","res":{"blunt":1.2,"pierce":.8},"drop":[["i_tok3",2,2,1.0],["i_chain",6,8,1.0],["i_iron",8,12,1.0]],"snd":"b_tide","sense":40,"music":"boss_b"},
+	"boss4":{"hp":5400,"dmg":60,"run":4.6,"walk":1.8,"r":2.0,"wind":.6,"reach":5.4,"cd":1.2,"ai":"boss","boss":4,"bai":1,"add":"shard","col":"5ff0dd","res":{"slash":.75,"blunt":1.2},"drop":[["i_tok4",2,2,1.0],["i_board",6,8,1.0],["i_crystal",10,14,1.0],["i_battery",5,6,1.0]],"snd":"roar3","sense":40,"music":"boss_b"},
+	"boss5":{"hp":8200,"dmg":78,"run":4.6,"walk":1.6,"r":1.6,"wind":.7,"reach":6.0,"cd":1.2,"ai":"boss","boss":5,"bai":1,"add":"wolf2","col":"a8e4ff","st":"chill","drop":[["i_tok5",2,2,1.0],["i_star",8,12,1.0],["i_fur",5,7,1.0]],"snd":"b_roar","sense":45,"music":"boss_b"},
+	"boss6":{"hp":13500,"dmg":84,"run":3.4,"walk":1.8,"r":2.6,"wind":.8,"reach":7.0,"cd":1.1,"ai":"boss","boss":6,"bai":1,"add":"echo","col":"9fd8ff","res":{"sonic":1.4},"drop":[["i_tok6",1,1,1.0]],"snd":"b_scream","sense":60,"music":"boss_c","fly":1},
+	"e_elk":{"mdl":"m_elk","elite":1,"bai":1,"hp":1250,"dmg":30,"run":6.8,"walk":2.0,"r":1.15,"wind":.55,"reach":4.2,"cd":1.4,"ai":"boss","col":"9fd8ff","drop":[["i_hide",8,11,1.0],["i_bone",7,10,1.0],["i_meat",8,10,1.0]],"snd":"deer","sense":26,"scl":1.25},
+	"e_tree":{"mdl":"m_tree","elite":1,"bai":1,"hp":1700,"dmg":36,"run":3.2,"walk":1.3,"r":1.4,"wind":.7,"reach":5.2,"cd":1.6,"ai":"boss","col":"8fd04a","st":"poison","res":{"pierce":.6,"fire":1.5,"slash":1.15},"drop":[["i_core",14,20,1.0],["i_resin",12,16,1.0]],"snd":"creak","sense":24},
 }
-const MOB_IDS := ["boar","deer","hare","wolf","husk","wood","spider","bear","drowned","toad","wisp","hazmat","probe","shard","wolf2","brute","echo","brute2","boss1","boss2","boss3","boss4","boss5","boss6","e_boar","e_bear","e_wolf","e_toad","e_foreman","e_brute","e_weaver","e_mother","bandit","bandit_b","bandit_l","fox","seal","frog","b_part","b_ptar","b_grouse","b_duck","b_gull","b_raven","b_owl","b_eagle"]
+const MOB_IDS := ["boar","deer","hare","wolf","husk","wood","spider","bear","drowned","toad","wisp","hazmat","probe","shard","wolf2","brute","echo","brute2","boss1","boss2","boss3","boss4","boss5","boss6","e_boar","e_bear","e_wolf","e_toad","e_foreman","e_brute","e_weaver","e_mother","bandit","bandit_b","bandit_l","fox","seal","frog","b_part","b_ptar","b_grouse","b_duck","b_gull","b_raven","b_owl","b_eagle","e_elk","e_tree","wolf_c","wolf_b"]
 # ---------- ресурсы мира: прочность, инструмент, уровень, добыча ----------
 const P := {
 	"tree_birch":[45,"axe",1,.32,[["i_wood",5,7,1.0],["i_resin",1,1,.3]]],"tree_birch2":[40,"axe",1,.32,[["i_wood",4,6,1.0],["i_resin",1,1,.3]]],"tree_oak":[95,"axe",2,.5,[["i_wood",9,13,1.0],["i_resin",1,2,.5]]],
@@ -398,7 +410,9 @@ const P := {
 const TAKE := {"wheat":[["i_fiber",1,3,1.0]],"heather":[["i_fiber",1,1,1.0],["i_herb",1,1,.25]],"kelp":[["i_kelp",2,3,1.0]],"glowshroom":[["i_mushroom_blue",1,2,1.0],["i_glow",1,1,.12]],"p_branch":[["i_wood",1,2,1.0]],"p_stone":[["i_stone",1,2,1.0]],"p_flint":[["i_flint",1,2,1.0]],"bush_berry":[["i_berry",3,5,1.0]],"bush_snow":[["i_frostberry",2,4,1.0]],"mushroom":[["i_mushroom",1,3,1.0]],"mushroom_blue":[["i_mushroom_blue",1,2,1.0]],"herb":[["i_herb",1,2,1.0]],"reed":[["i_reed",2,3,1.0]],"bones":[["i_bone",1,2,1.0]]}
 const TAKE_N := {"wheat":"Колосья","heather":"Вереск","kelp":"Водоросли","glowshroom":"Светящиеся грибы","p_branch":"Ветка","p_stone":"Камни","p_flint":"Кремень","bush_berry":"Ягоды","bush_snow":"Морозника","mushroom":"Грибы","mushroom_blue":"Синие грибы","herb":"Тысячелистник","reed":"Тростник","bones":"Кости"}
 # ступени: чьё железо против кого
-const TIER := {"boar":1,"deer":1,"hare":1,"wolf":1,"husk":1,"bandit":1,"bandit_b":1,"bandit_l":1,"wood":2,"spider":2,"bear":2,"drowned":3,"toad":3,"wisp":3,"hazmat":3,"probe":3,"shard":3,"wolf2":4,"brute":4,"echo":4,"brute2":4,"boss1":1,"boss2":2,"boss3":3,"boss4":3,"boss5":4,"boss6":4}
+# сложность: [прогулка, обычная, суровая]. Те же цифры описаны в меню нового мира
+const DF := {"dmg":[.65,1.0,1.4],"boss":[.75,1.0,1.35],"mob":[.75,1.0,1.2],"rest":[1.33,1.0,.67],"cold":[.67,1.0,1.33],"food":[.67,1.0,1.33],"sense":[.8,1.0,1.2],"raid":[1.4,1.0,.75]}
+const TIER := {"boar":1,"deer":1,"hare":1,"wolf":1,"husk":1,"bandit":1,"bandit_b":1,"bandit_l":1,"wood":2,"spider":2,"bear":2,"drowned":3,"toad":3,"wisp":3,"hazmat":3,"probe":3,"shard":3,"wolf2":4,"brute":4,"echo":4,"brute2":4,"boss1":1,"boss2":2,"boss3":3,"boss4":3,"boss5":4,"boss6":4,"e_elk":2,"e_tree":2,"wolf_c":1,"wolf_b":2}
 const TN := ["","камень и кость","бронза","железо","звон-сталь"]
 func tier(id: String) -> int:
 	var D: Dictionary = I.get(id,{}); if D.has("tier"): return D.tier
@@ -432,7 +446,7 @@ const LOOT := {
 	"snow":[["i_star_ore",3,6,.8],["m_cold",2,3,.8],["i_star",1,2,.4],["m_heal",2,4,.7],["i_battery",1,3,.5],["i_can",2,3,.6],["i_fur",1,2,.4]],
 }
 const TRAITS := {"wood":["Лесоруб","+30% к рубке и добыче, больше древесины.","w_axe_flint"],"cook":["Повар","Еда действует на 40% дольше и сытнее.","i_meat"],"eng":["Инженер","Удачный опыт иногда не тратит материалы. Постройки крепче.","i_resin"],"scout":["Разведчик","+10% к скорости, шире обзор карты.","w_bow_wood"]}
-const POWERS := {1:["Отзвук Рогача","Бег почти не тратит силы, 5 мин",300.0],2:["Отзвук Корневика","Раны затягиваются сами, 4 мин",240.0],3:["Отзвук Звонаря","Урон по вам и друзьям рядом −40%, 3 мин",180.0],4:["Отзвук Добровольца","Удары бьют звуком, 3 мин",180.0],5:["Отзвук Привратника","Холод не берёт, урон +30%, 3 мин",180.0]}
+const POWERS := {1:["Отзвук Трубача","Бег почти не тратит силы, 5 мин",300.0],2:["Отзвук Неясыти","Шаг без звука: звери и Тихие почти не слышат, удар исподтишка вдвое злее, 4 мин",240.0],3:["Отзвук Звонаря","Урон по вам и друзьям рядом −40%, 3 мин",180.0],4:["Отзвук Добровольца","Удары бьют звуком, 3 мин",180.0],5:["Отзвук Привратника","Холод не берёт, урон +30%, 3 мин",180.0]}
 const SK := {"melee":"Ближний бой","bow":"Стрельба","gather":"Добыча","run":"Бег","craft":"Ремесло"}
 
 func nm(id: String) -> String:
@@ -452,8 +466,29 @@ func roll(tab: Array, mul := 1.0, cut := 1.0) -> Array: # cut < 1: чуть ме
 			if n > 0: o.append([e[0], n])
 	return o
 # ---------- прочность: d в ячейке, нет d значит целая ----------
+# верстак растёт строго по порядку: что нужно и что даст. Сам верстак при разборке возвращает всё
+const BENCH := {2:{"n":"Бронзовый верстак","in":{"i_bronze":8,"i_core":6,"i_tro1":1},"d":"Общий лагерь: в радиусе 45 м материалы берутся из любого сундука, а все станки видны от любого станка и костра."},
+	3:{"n":"Железный верстак","in":{"i_iron":10,"i_chain":4,"i_tro2":1},"d":"Открывает плитку-сортировщик: встал на неё, и вещи из сумки сами разошлись по сундукам."},
+	4:{"n":"Звонкий верстак","in":{"i_star":6,"i_iron":8,"i_tro3":1},"d":"Крепкий лагерь: все постройки в радиусе 45 м прочнее на 15%."},
+	5:{"n":"Поющий верстак","in":{"i_crystal":10,"i_star":10,"i_tro4":1},"d":"Рука мастера: снаряжение, сделанное в лагере, на 20% чаще выходит лучшего качества."}}
 func mdur(s) -> int: return int(round(I[s.id].dur*1.15*(1+.25*(s.get("q",1)-1)))) if s and I[s.id].has("dur") and I[s.id].t != "food" else 0
 func dur(s) -> int: return mini(int(s.get("d",mdur(s))),mdur(s))
+func cls(id: String, left := false) -> String: # чем и как бьют: от этого зависят хват, стойка и удары
+	if id == "" or not I.has(id): return ""
+	var D: Dictionary = I[id]
+	if "dag" in id: return "dg"
+	if "mace" in id or "club" in id: return "mc"
+	if id.begins_with("w_gsw"): return "gs"
+	if id.begins_with("w_gax") or id == "u_butcher": return "ga"
+	if "axe" in id: return "ax"
+	if id.begins_with("w_spear") or id == "u_thorn": return "ss" if left else "sp"
+	if id == "u_fang": return "du"
+	if id == "w_reson": return "rs"
+	if D.t in ["missile","throw"]: return "jv"
+	if D.t in ["shovel","rod","scythe"]: return "lt"
+	if D.t in ["hammer","tool"] or D.get("an","") == "chop": return "tl"
+	if D.t == "bow": return "xb" if D.has("xb") else "bow"
+	return "sw" if D.t == "weapon" else "tl"
 func big(id: String) -> bool: return id.left(6) in ["w_gsw_","w_gax_"] or id == "u_butcher" # держат двумя руками
 func enc(s) -> int: return int(s.get("q",1))+((int(s.d)+1)*16 if s.has("d") else 0)
 func dec(id: String, n: int, q: int) -> Dictionary:

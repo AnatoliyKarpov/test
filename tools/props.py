@@ -114,12 +114,21 @@ def grass(c1,c2,n=9,h=.42,sp=.28,w=.03):
         x,y=U(-sp,sp),U(-sp,sp);H=h*U(.6,1.2);a=U(0,6.28);dx,dy=math.cos(a)*w,math.sin(a)*w;bx,by=U(-.12,.12),U(-.12,.12)
         P=Part([(x-dx,y-dy,0),(x+dx,y+dy,0),(x+dx*.7+bx*.4,y+dy*.7+by*.4,H*.55),(x+bx,y+by,H),(x-dx*.7+bx*.4,y-dy*.7+by*.4,H*.55)],[(0,1,2,3,4)],c1,n=np.array([[0,0,1.]]*5));P.grad(c2,0,H);o.append(P)
     return o
+def tuft7(L,W,H,lean=.30,sp=.10):
+    """кустик: снимки травы крест-накрест, края отклонены наружу. L: какой снимок на каждой карточке"""
+    o=[];n=len(L)
+    for i,k in enumerate(L):
+        a=i*math.pi/n+U(-.2,.2);s=np.array([math.cos(a),math.sin(a),0]);f=np.array([-s[1],s[0],0])*(1 if i%2 else -1);c=np.array([U(-sp,sp),U(-sp,sp),0]);w=W*U(.9,1.1);h=H*U(.88,1.12);v=[];uv=[]
+        for t in(0,.45,1.):
+            for j in(-.5,.5):v.append(c+s*w*j+f*(lean*h*t**1.5+.02)+np.array([0,0,h*t*(1-.08*t)]));uv.append((.5+j*.99,1-t*.99))
+        P=Part(v,[(0,1,3,2),(2,3,5,4)],'#ffffff',jit=0,n=np.array([f*.6+[0,0,1.]]*6),mat='leaf');P.rp=np.c_[np.array(uv),[k]*6];o.append(P)
+    return o
 @prop
-def g_meadow():return grass('#ffffff','#ffffff',12,.42,.42,.032)
+def g_meadow():return tuft7((0,1,0),.86,.60)
 @prop
-def g_dry():return grass('#ffffff','#ffffff',8,.5,.4,.022)
+def g_dry():return tuft7((3,3),.7,.55)
 @prop
-def g_moss():return grass('#ffffff','#ffffff',10,.18,.4,.045)
+def g_moss():return tuft7((2,2),.62,.46,.35)
 def flower(c,c2):
     o=[]
     for i in range(5):
@@ -228,7 +237,7 @@ def b_stonewall():
 def b_stairs():return [box((1.9,.5,.12),WD[i%4],.01).tr((0,-.75+.5*i,-.9+.3*i)) for i in range(4)]
 @prop
 def b_spikes():return [lathe([(.07,0),(.055,.9),(0,1.25)],6,WD[i%4]).tr((-.8+.4*i,.25,0),(38,0,0)) for i in range(5)]+[box((2,.1,.1),POST).tr((0,-.1,.4)),lathe([(.06,0),(.0,.9)],6,POST).tr((-.6,-.15,0),(-40,0,0)),lathe([(.06,0),(.0,.9)],6,POST).tr((.6,-.15,0),(-40,0,0))]
-def fire(z,s=1.):return [cone(.13*s,.5*s,'#ff8a2a',6,glow=True).tr((0,0,z)),cone(.08*s,.62*s,'#ffd27a',5,glow=True).tr((.03,.02,z)),cone(.08*s,.36*s,'#ff6a1f',5,glow=True).tr((-.1*s,.05,z),(0,-14,0)),cone(.07*s,.33*s,'#ff6a1f',5,glow=True).tr((.1*s,-.05,z),(0,16,0))]
+def fire(z,s=1.):return [flames([(0,0,z-.03*s,.78*s),(.045*s,.02*s,z-.02*s,.54*s),(-.04*s,-.03*s,z-.02*s,.50*s)])]
 @prop
 def b_campfire():return [rock(.15,'#777a78',1,.3,(1,1,.8),i).tr((.52*math.cos(i*.7),.52*math.sin(i*.7),.05)) for i in range(9)]+[cyl(.065,.75,6,'#4a3423').tr((.3*math.cos(a),.3*math.sin(a),.05),(0,-52,math.degrees(a))) for a in(0,1.57,3.14,4.71)]
 @prop
@@ -419,7 +428,7 @@ def leafq(p,a,L,w,c,c2,tilt=.2):
 @prop
 def sc_leaf():return [leafq((U(-.5,.5),U(-.5,.5),U(.005,.03)),U(0,6.28),U(.07,.13),U(.022,.04),['#8a5a2a','#a8742e','#6b4526','#b58a3a','#7a3f22'][i%5],['#c9963f','#8a5a2a','#d0a24a'][i%3],U(.05,.35)) for i in range(22)]
 @prop
-def sc_peb():return [rock(U(.02,.09)*(1.5 if i==0 else 1),['#8d8f8c','#8f8a7f','#a59f93','#77796f'][i%4],1,.3,(1.1,1,.65),i).tr((U(-.4,.4),U(-.4,.4),.0)) for i in range(9)]
+def sc_peb():return [rock(U(.018,.075)*(1.5 if i==0 else 1),['#a19c90','#8f8a7f','#b0a898','#857f74'][i%4],2,.34,(1.2,1,.6),i,smooth=True,mat='stone').tr((U(-.4,.4),U(-.4,.4),-.008),(0,0,U(0,360))) for i in range(7)]
 @prop
 def sc_twig():
     o=[]
@@ -571,6 +580,8 @@ def beacon():
 def pier():
     o=[]
     for i in range(16):o.append(box((1.9+U(-.12,.12),.46,.07),WD[i%4],.012,mat='planks').tr((U(-.04,.04),-i*.5+.5,.78),(0,U(-1,1),U(-2,2))))
+    for i in range(4):o.append(box((1.7+U(-.08,.08),.40,.07),WD[(i+1)%4],.012,mat='planks').tr((U(-.03,.03),.92+.36*i,.66-.20*i),(-29,U(-1,1),U(-2,2))))   # сходни на берег
+    o+=[tube([(s_*.62,.70,.70),(s_*.62,2.15,-.12)],[.06,.06],POST,6,mat='bark') for s_ in(-1,1)]
     for i in range(5):
         for s_ in(-1,1):o.append(tube([(s_*.95,-i*1.8+.4,-2.4),(s_*.95,-i*1.8+.4,1.05+U(0,.25))],[.1,.09],POST,8,mat='bark'))
     o+=[tube([(s_*.7,.7,.7),(s_*.7,-7.2,.7)],[.07,.07],POST,6,mat='bark') for s_ in(-1,1)]+[tube([(.95+.12*math.cos(a),-6.8+.12*math.sin(a),.95+.02*a) for a in np.linspace(0,18,24)],[.025]*24,'#b59a6a',5)];return o

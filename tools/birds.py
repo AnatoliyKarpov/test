@@ -24,7 +24,7 @@ class Fs:
     def add(s,F,w):
         v,f,c=F;o=len(s.v);s.v+=list(v);s.f+=[tuple(i+o for i in q) for q in f];s.c+=list(c);s.w+=[w]*len(v)
     def part(s,mat='plain'):P=Part(np.array(s.v),s.f,'#fff',mat=mat);P.c=np.clip(np.array(s.c),0,1);P.w=s.w;return P
-def birdie(name,S,L,r,span,ch,back,belly,head,wing,tip,tail,beak,leg,nk=.35,lh=.32,bill=(.22,.06),tl=.5,fan=.5,hr=.62,ex=None,eye='#0c0a08',flap=.3,amp=52,hook=False,bar=None,edge=None,spot=None,nw=1.):
+def birdie(name,S,L,r,span,ch,back,belly,head,wing,tip,tail,beak,leg,nk=.35,lh=.32,bill=(.22,.06),tl=.5,fan=.5,hr=.62,ex=None,eye='#0c0a08',flap=.3,amp=52,hook=False,bar=None,edge=None,spot=None,nw=1.,nf=720,fs=1.,extra=None):
     """S масштаб; L длина тела; r полутолщина; span полуразмах; ch хорда"""
     reset();rng.bit_generator.state=np.random.default_rng(len(name)*31+ord(name[-1])).bit_generator.state;q=np.random.default_rng(len(name)+ord(name[-1]))
     z=lh*S;L*=S;r*=S;span*=S;ch*=S;C=np.array([0,0,z+r]);nb=C+[0,-L*.36,r*.35];hd=nb+np.array([0,-nk*.42,nk])*S;hr*=r;tl_=tl*S
@@ -45,14 +45,14 @@ def birdie(name,S,L,r,span,ch,back,belly,head,wing,tip,tail,beak,leg,nk=.35,lh=.
         return c
     bd.c=np.array([pal(p,n)*.62 for p,n in zip(b.V,b.N)]);F=Fs()
     fl=lambda p:np.array([p[0]*.25/r*.4,1.,-.12]) if p[1]>nb[1]+L*.02 else np.array([0,.55,-1.])
-    for i,p in pick(b,lambda p:p[2]>z*.55 and p[1]<C[1]+L*.52 and not(p[1]<hd[1]-hr*.72),int(720),5):
-        n=b.N[i];hd_=p[2]>nb[2]*.4+hd[2]*.6 and p[1]<nb[1]+L*.06;l=(hr*.42 if hd_ else r*.40)*q.uniform(.8,1.2);c=pal(np.array(p),n)*q.uniform(.86,1.12);d=nz_(fl(p)+q.normal(size=3)*.10);F.add(feather(np.array(p)-n*l*.03,d+n*.10,n,l,l*.62,c*.80,(c*1.10 if edge is None or hd_ else c*.35+lin(edge)*.65),-.03),b.WD[i])
+    for i,p in pick(b,lambda p:p[2]>z*.55 and p[1]<C[1]+L*.52 and not(p[1]<hd[1]-hr*.72),int(nf),5):
+        n=b.N[i];hd_=p[2]>nb[2]*.4+hd[2]*.6 and p[1]<nb[1]+L*.06;l=(hr*.42 if hd_ else r*.40)*fs*q.uniform(.8,1.2);c=pal(np.array(p),n)*q.uniform(.86,1.12);d=nz_(fl(p)+q.normal(size=3)*.10);F.add(feather(np.array(p)-n*l*.03,d+n*.10,n,l,l*.62,c*.80,(c*1.10 if edge is None or hd_ else c*.35+lin(edge)*.65),-.03),b.WD[i])
     M=[bd,F.part()]
     # клюв, глаза
     b0=hd+[0,-hr*1.22,hr*.0];bl,bw=bill[0]*S,bill[1]*S
     M+=[tube([b0+[0,bl*.35,bw*.12],b0-[0,bl*.35,-bw*.12],b0-[0,bl*.82,bl*.04],b0-[0,bl*1.0,bl*(.42 if hook else .1)]],[bw,bw*.78,bw*.40,.002*S],beak,12,bone='head',mat='bone'),tube([b0+[0,bl*.3,-bw*.42],b0-[0,bl*.45,bw*.42],b0-[0,bl*.82,bl*.06+bw*.2]],[bw*.62,bw*.42,.0015*S],beak,9,bone='head',mat='bone')]
     ry_=hr*(.17 if eye!='#0c0a08' else .15)
-    for x in(-1,1):
+    for x in((-1,1) if nf<1000 else ()):
         o=hd+[x*hr*.2,-hr*.62,hr*.28];h=b.bvh.ray_cast(Vector((o+[x*hr*2,0,0]).tolist()),Vector((-x,0,0)));p=np.array(h[0]) if h[0] is not None else o+[x*hr*.7,0,0]
         if eye!='#0c0a08':M.append(ell(ry_*1.0,eye,12,9,bone='head',mat='gloss').tr(p))
         M+=[ell(ry_*(.72 if eye!='#0c0a08' else 1.),'#070606',11,8,bone='head',mat='gloss').tr(p+[x*ry_*.42,-ry_*.12,0]),ell(ry_*.22,'#ffffff',6,5,bone='head',glow=True).tr(p+[x*ry_*1.02,-ry_*.45,ry_*.42])]
@@ -96,6 +96,9 @@ def birdie(name,S,L,r,span,ch,back,belly,head,wing,tip,tail,beak,leg,nk=.35,lh=.
                     k=(i+.3)/m;X=x*span*(-.03+.80*k);bn='w1'+s if k<.55 else 'w2'+s;sw=x*(max(0,k-.48)*1.95)**1.45*1.05;d=np.array([math.sin(sw),math.cos(sw),0]);p=sh+[X,-ch*(.10-.03*lay)+ch*.10*max(0,k-.7),(zz+.0012*(i%2))*S*sd];prim=lay==0 and k>.52;l=ch*ln*(.94+(.55 if prim else .1)*max(0,k-.45));cc=(tc if k>.60 else wc*.86) if lay==0 else wc*(1.+.06*lay);
                     if sd<0:cc=cc*.55+bc*.45
                     F.add(feather(p,d+np.array([0,0,-.03*sd]),np.array([0,0,1.*sd]),l,span*(.088 if not prim else .066)*(1+.05*lay),cc*.82,(tc if lay==0 else cc*1.12 if edge is None else cc*.5+lin(edge)*.5),0,.10),{bn:1.})
+        if nf>1000:   # у великана передний край крыла тоже покрыт мелким пером
+            for i in range(260):
+                k=q.uniform(.0,.96);an=q.uniform(-2.2,1.6);bn='w1'+s if k<.5 else 'w2'+s;rr=ch*np.interp(k,[0,.25,.5,.75,.96],[.19,.155,.115,.075,.03]);p=sh+np.array([x*span*(-.04+.86*k),-ch*np.interp(k,[0,.25,.5,.75,1],[-.02,.10,.14,.09,0])-math.cos(an)*rr*.9,math.sin(an)*rr*.9]);n=nz_(np.array([0,-math.cos(an),math.sin(an)]));cc=wc*q.uniform(.8,1.15);F.add(feather(p,nz_(np.array([x*.55,.8,.0])+n*.12),n,ch*.17*(1.2-.5*k),ch*.085,cc*.75,(cc*.5+lin(edge)*.5) if i%3==0 else cc*1.1,0,.14),{bn:1.})
         W.append(F.part())
     R.skin(W,'spread')
     G={}
@@ -132,6 +135,7 @@ def birdie(name,S,L,r,span,ch,back,belly,head,wing,tip,tail,beak,leg,nk=.35,lh=.
             u=sm(min(1,t*1.8));bn=math.sin(math.pi*min(1,max(0,(t-.5)*3)))*.02*S;dz=-(lh*S+r*(.02 if rl>120 else .10 if rl>60 else .12))*u;return add(lg((40 if rl>60 else -60)*u,(64 if rl>60 else 50)*u,(30 if rl>60 else 90)*u,-24*u),{'body':(6*u,x*rl*u,yw*u,0,0,dz+bn),'neck':((40 if rl>60 else 62)*u,0,x*50*u),'head':(20*u,x*20*u,x*20*u),'tail':(-6*u,0,0)})
         return f
     for i in range(3):R.anim('death%s'%('' if i==0 else i+1),.8,dead(i))
+    if extra:extra(R,add,lg,fl,U,S)
     fin(name,R)
 def crest(B,C,hd,hr,S):return [ell((hr*.3,hr*.12,hr*.5),'#c8281e',8,6,bone='head',mat='skin').tr(hd+[x*hr*.5,-hr*.35,hr*.72]) for x in(-1,1)]
 def brow(B,C,hd,hr,S):return [ell((hr*.16,hr*.5,hr*.14),'#c8281e',8,6,bone='head',mat='skin').tr(hd+[x*hr*.72,-hr*.45,hr*.62]) for x in(-1,1)]

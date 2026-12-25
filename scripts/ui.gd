@@ -87,11 +87,10 @@ func altar(pl: String) -> void:
 	v.add_child(Th.lab("На камне высечено:",16,Th.DIM)); _offer_view(v,pl); var pay: bool = game.can_pay(r.in) and (r.at == "" or game.stations().has(r.at))
 	var go := func(): 
 		close(); var me: Player = game.me
-		if me.count(o[0]) > 0: me.remove(o[0],1)
-		else: game.pay(r.in); Net.ask("ev",["craft",o[0]])
+		if me.count(o[0]) == 0: game.pay(r.in); me.add(o[0],1); Net.ask("ev",["craft",o[0]])
 		Net.ask("altar",[pl]); me._act("gather",.8)
-	var b := Th.btn("Положить подношение",go,20); b.disabled = not have and not pay; v.add_child(b)
-	v.add_child(Th.lab("Готово. Тот, кто придёт на зов, сильнее всех вокруг: подлечись и позови друга." if have or pay else ("Это складывают за столом: %s." % Game.STN[r.at] if r.at != "" else "Собери всё и вернись. Подсказка записана в журнал [J]."),16,Th.DIM))
+	var b := Th.btn("Ударить камертоном" if have else "Собрать камертон и ударить",go,20); b.disabled = not have and not pay; v.add_child(b)
+	v.add_child(Th.lab("Камни сыграют напев. Повторишь его теми же камнями, и страж проснётся. Камертон останется у тебя. Подлечись и позови друга." if have or pay else ("Это складывают за столом: %s." % Game.STN[r.at] if r.at != "" else "Собери всё и вернись. Подсказка записана в журнал [J]."),16,Th.DIM))
 func talk(k: String) -> void:
 	var q: Dictionary = DB.story.npc[k]; var v := _win("talk",q.n,Vector2(640,360)); talk_i += 1; var day: int = game.day(); var t := Th.lab(q.hi[(day+talk_i) % q.hi.size()],21,Color("ded4bd")); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size = Vector2(600,60); v.add_child(t); v.add_child(HSeparator.new()); Snd.play("think",null,-10)
 	var T := []
@@ -121,7 +120,8 @@ func begin() -> void: # хозяин нажал «Начать»
 	if lob: lob.queue_free(); lob = null; intro()
 var hdrag := false
 var mhold := false
-func on_bar() -> bool: # мышь занята панелью
+func on_bar() -> bool: return dev.over() or _on_bar()
+func _on_bar() -> bool: # мышь занята панелью
 	if soc and soc.on or lob or win: mhold = true
 	elif mhold and not (Input.is_mouse_button_pressed(1) or Input.is_mouse_button_pressed(2)): mhold = false; return true # кнопку отпустили: этот щелчок принадлежал окну, удара не будет
 	if hdrag or mhold: return true
@@ -175,7 +175,7 @@ func _tippos(z: Vector2) -> Vector2:
 	if p.x+z.x > root.size.x-8: p.x -= z.x+30
 	if p.y+z.y > root.size.y-8: p.y = root.get_local_mouse_position().y-z.y-10
 	return p
-func modal() -> bool: return TopWin.open() or lob != null or win != null or chate.visible or over.color.a > .9
+func modal() -> bool: return dev.typing() or TopWin.open() or lob != null or win != null or chate.visible or over.color.a > .9
 const SEA := Color("24394a")
 func _fog2() -> Image: # неразведанное: с запасом за краем карты и мягкими краями
 	var o := Image.create(168,168,false,Image.FORMAT_L8); var g := 20
@@ -196,7 +196,7 @@ func _process(d: float) -> void:
 	itms.visible = win == null; mini.visible = win == null; hud.queue_redraw(); mini.queue_redraw()
 	if hudt > 3: hudt = 0; exptex.update(_fog2())
 	if win == null and not game.me.sleeping and game.me.dead_t <= 0: var t: Dictionary = game.interact_target(); prompt.text = "[E]  "+t.t if t else ""; _mark(t)
-	else: prompt.text = "Сон… [E] встать" if game.me.sleeping else ""
+	else: prompt.text = "" if not game.me.sleeping else ("Лежишь. Поспать до утра можно, когда стемнеет.   [WASD] встать" if game.night() <= .5 else ("[E]  Поспать до утра        [WASD] встать" if game.sl_all() else "Лежат %d из %d. Ждём остальных.   [WASD] встать" % game.slc))
 	if game.me.boat != 0 and win == null: prompt.text = "[E]  Сойти на берег" if game.me.bv < 1.5 and game.life.fst == 0 else ""
 	if game.life.fst == 2: prompt.text = "Клюёт! [ЛКМ]"
 	ban.visible = win == null; _drag_tick(); _hints(d)
@@ -248,14 +248,15 @@ func _draw_hud() -> void:
 	if game.boss and is_instance_valid(game.boss) and not game.boss.dead:
 		var b: Mob = game.boss; var w := 620.0; var p := Vector2(H.x/2-w/2,58); bflash = lerpf(bflash,b.frac,.04); hud.draw_string_outline(Th.head,p+Vector2(0,-10),DB.story.bosses[b.type][0],HORIZONTAL_ALIGNMENT_CENTER,w,28,8,Color(0,0,0,.8)); hud.draw_string(Th.head,p+Vector2(0,-10),DB.story.bosses[b.type][0],HORIZONTAL_ALIGNMENT_CENTER,w,28,Color("f0dcb8"))
 		hud.draw_style_box(Th.box(Color(.03,.03,.035,.88),Color(.45,.36,.24),3,0),Rect2(p,Vector2(w,17))); hud.draw_rect(Rect2(p+Vector2(3,3),Vector2((w-6)*bflash,11)),Color("e0c090",.6)); hud.draw_rect(Rect2(p+Vector2(3,3),Vector2((w-6)*b.frac,11)),Color("b02f22")); 
-		for i in range(1,b.def.pat.size()): hud.draw_rect(Rect2(p+Vector2(3+(w-6)*(1.0-float(i)/b.def.pat.size()),1),Vector2(2,15)),Color(.9,.8,.6,.8))
+		for i in range(1,BossAI.L[b.type].size()): hud.draw_rect(Rect2(p+Vector2(3+(w-6)*(1.0-float(i)/BossAI.L[b.type].size()),1),Vector2(2,15)),Color(.9,.8,.6,.8))
 	else: bflash = 1.0
 	var py := 268.0
 	for k in game.players:
 		if k == me.pid: continue
 		var o: Player = game.players[k]; hud.draw_string_outline(Th.body,Vector2(H.x-224,py),o.info.name,HORIZONTAL_ALIGNMENT_LEFT,150,16,4,Color(0,0,0,.7)); hud.draw_string(Th.body,Vector2(H.x-224,py),o.info.name,HORIZONTAL_ALIGNMENT_LEFT,150,16,o.info.col.lightened(.3)); hud.draw_rect(Rect2(H.x-224,py+5,200,6),Color(0,0,0,.6)); hud.draw_rect(Rect2(H.x-223,py+6,198*clampf(o.hp/100.0,0,1),4),Color("b8402f")); py += 32
-	if game.building: var D: Dictionary = DB.B[game.btype]; var p := Vector2(H.x/2-150,H.y-150); hud.draw_style_box(Th.box(Color(.05,.05,.055,.85),Th.LINE,5,0),Rect2(p,Vector2(300,58))); hud.draw_texture_rect(Lib.icon(game.btype),Rect2(p+Vector2(6,4),Vector2(50,50)),false); hud.draw_string(Th.body,p+Vector2(64,23),(D.n+"   [ПКМ] выбрать  [C] [X]" if game.moving == 0 else "Перенос: "+D.n+"   [C] отмена"),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Th.TXT)
-	if game.building:
+	if game.building and game.btype == "": var p := Vector2(H.x/2-170,H.y-128); hud.draw_style_box(Th.box(Color(.05,.05,.055,.85),Th.LINE,5,0),Rect2(p,Vector2(340,34))); hud.draw_string(Th.body,p+Vector2(0,22),"[ПКМ] что строить   [C] перенести   [X] разобрать",HORIZONTAL_ALIGNMENT_CENTER,340,15,Th.TXT)
+	elif game.building: var D: Dictionary = DB.B[game.btype]; var p := Vector2(H.x/2-150,H.y-150); hud.draw_style_box(Th.box(Color(.05,.05,.055,.85),Th.LINE,5,0),Rect2(p,Vector2(300,58))); hud.draw_texture_rect(Lib.icon(game.btype),Rect2(p+Vector2(6,4),Vector2(50,50)),false); hud.draw_string(Th.body,p+Vector2(64,23),(D.n+("   колесо: крутить" if D.snap != "edge" else "")+"  [ПКМ] меню" if game.moving == 0 else "Перенос: "+D.n+"   [C] отмена"),HORIZONTAL_ALIGNMENT_LEFT,-1,15,Th.TXT)
+	if game.building and game.btype != "":
 		var D: Dictionary = DB.B[game.btype]; var p := Vector2(H.x/2-150,H.y-150); var cx := 64.0
 		for k in D.in: hud.draw_texture_rect(Lib.icon(k),Rect2(p+Vector2(cx,29),Vector2(24,24)),false); var n: int = game.total(k); var s := "%d/%d" % [mini_(n,999),D.in[k]]; hud.draw_string(Th.body,p+Vector2(cx+27,47),s,HORIZONTAL_ALIGNMENT_LEFT,-1,15,Th.TXT if n >= D.in[k] else Th.RED); cx += 78
 func chg_on(me: Player) -> bool: return me.chg > .02
@@ -441,7 +442,7 @@ func _outside(b: int) -> void:
 func tip(id: String, s) -> Control:
 	var v := VBoxContainer.new(); v.custom_minimum_size.x = 260; var D: Dictionary = DB.I.get(id,DB.B.get(id,{}))
 	if D.is_empty(): return v
-	var hh := HBoxContainer.new(); v.add_child(hh); var ic := TextureRect.new(); ic.texture = Lib.icon(id); ic.custom_minimum_size = Vector2(54,54); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; hh.add_child(ic); var hv := VBoxContainer.new(); hh.add_child(hv); hv.add_child(Th.lab(D.n,20,Th.GOLD,true)); hv.add_child(Th.lab({"weapon":"Оружие","missile":"Метательное","bow":"Лук","shield":"Щит","armor":"Броня","trinket":"Оберег","light":"Свет","food":"Еда","potion":"Снадобье","ammo":"Стрелы","mat":"Материал","throw":"Бросок","offer":"Подношение","kit":"Ремонт","rod":"Удочка","hammer":"Инструмент"}.get(D.get("t",""),"Постройка"),14,Th.DIM))
+	var hh := HBoxContainer.new(); v.add_child(hh); var ic := TextureRect.new(); ic.texture = Lib.icon(id); ic.custom_minimum_size = Vector2(54,54); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; hh.add_child(ic); var hv := VBoxContainer.new(); hh.add_child(hv); hv.add_child(Th.lab(D.n,20,Th.GOLD,true)); hv.add_child(Th.lab({"weapon":"Оружие","missile":"Метательное","bow":"Лук","shield":"Щит","armor":"Броня","trinket":"Оберег","light":"Свет","food":"Еда","potion":"Снадобье","ammo":"Стрелы","mat":"Материал","throw":"Бросок","offer":"Подношение","kit":"Ремонт","rod":"Удочка","hammer":"Инструмент","shovel":"Инструмент","scythe":"Инструмент"}.get(D.get("t",""),"Постройка"),14,Th.DIM))
 	var o := []; var q: int = s.q if s else 1; var m := 1+.15*(q-1); var cmp = null
 	if D.has("slot") and game and game.me and not (s and s.get("e",false)): cmp = game.me.eq(D.slot)
 	var df := func(a: float, key_: String, mm: float) -> String:
@@ -455,7 +456,7 @@ func tip(id: String, s) -> Control:
 		if D.has("son"): o.append("Звук +%d" % D.son)
 	if D.has("bs"): o.append("Удар в спину ×%d" % D.bs)
 	if D.get("t","") in ["weapon","bow","missile","ammo"]: o.append("Ступень: %s" % DB.TN[DB.tier(id)])
-	if D.get("t","") == "weapon" and D.get("an","") != "chop": o.append("Держи ЛКМ: "+{"stab":"рывок с уколом","great":"круговой взмах","heavy":"удар с двух рук","dual":"вихрь клинков","cast":"разряд"}.get(D.an,"удар, что оглушает вокруг" if D.dt == "blunt" else ("рывок в спину" if D.has("bs") else "сильный удар")))
+	if D.get("t","") == "weapon" and D.get("an","") != "chop": o.append("Держи ЛКМ: "+{"stab":"рывок с уколом","great":"круговой взмах","heavy":"удар с двух рук","dual":"вихрь клинков","cast":"луч насквозь"}.get(D.an,"удар, что оглушает вокруг" if D.dt == "blunt" else ("рывок в спину" if D.has("bs") else "сильный удар")))
 	if D.has("uniq"): o.append("Именная вещь: второй такой нет")
 	if D.get("t","") == "trinket": for tq in [["php","Здоровье +%d"],["psta","Выносливость +%d"]]: if D.has(tq[0]): o.append(tq[1] % D[tq[0]])
 	if D.has("per"): o.append("Заряд: %d из %d" % [s.get("ch",0) if s else 0,D.per])
@@ -635,7 +636,7 @@ static func sort_cells(L: Array, from: int, to := 999) -> void:
 		if st > 1:
 			for q in a: if q.id == s.id and q.n < st and s.n > 0: var k := mini(s.n,st-q.n); q.n += k; s.n -= k
 		if s.n > 0: a.append(s)
-	var O := ["weapon","bow","missile","throw","ammo","shield","light","hammer","shovel","armor","trinket","kit","potion","food","offer","mat"]; var ids := DB.I.keys()
+	var O := ["weapon","bow","missile","throw","ammo","shield","light","hammer","shovel","scythe","armor","trinket","kit","potion","food","offer","mat"]; var ids := DB.I.keys()
 	a.sort_custom(func(x,y): var p: int = O.find(DB.I[x.id].t); var q: int = O.find(DB.I[y.id].t); return p < q or p == q and (ids.find(x.id) < ids.find(y.id) or x.id == y.id and x.n > y.n))
 	for i in range(from,to): L[i] = a[i-from] if i-from < a.size() else null
 # ---------- снаряжение ----------
@@ -643,7 +644,25 @@ func _rune(H: Vector2, me: Player) -> void: # руна возврата: ост�
 	if me.eq("rn").is_empty(): return
 	var r := Rect2(H.x*.5+(330 if me.power > 0 else 262),H.y-76,58,58); var l: float = game.home.left(); var ok := l <= 0; hud.draw_style_box(Th.box(Color(.07,.11,.13,.9),Color("7fdcff") if ok else Color(.24,.28,.31),29,0,2),r); hud.draw_texture_rect(Lib.icon("i_rune"),r.grow(-9),false,Color.WHITE if ok else Color(1,1,1,.3)); _key(r.position+Vector2(29,-16),"H",ok)
 	if not ok: hud.draw_arc(r.get_center(),27,-PI/2,-PI/2+TAU*(1-l/Home.CD),40,Color("7fdcff"),2.5,true); hud.draw_string(Th.body,r.position+Vector2(0,36),"%d:%02d" % [int(l)/60,int(l)%60] if l >= 60 else str(ceili(l)),HORIZONTAL_ALIGNMENT_CENTER,58,16,Th.TXT)
-func open_station(st: String) -> void: stf = st; tab = 0; rsel = ""; cat = "all"; _open_inv("craft",{"bench":"Верстак","forge":"Горн","cauldron":"Котёл","lab":"Лабораторный стол"}[st])
+var bench := 0
+func open_station(st: String, id := 0) -> void:
+	stf = st; tab = 0; rsel = ""; cat = "all"; bench = id if st == "bench" else 0; var lv: int = game.S.builds[id].get("lv",1) if bench else 1
+	_open_inv("craft",{"bench":"Верстак" if lv < 2 else DB.BENCH[lv].n,"forge":"Горн","cauldron":"Котёл","lab":"Лабораторный стол"}[st])
+	if bench: var b := Th.btn("Улучшить верстак" if lv < 5 else "Ступени верстака",open_bench); body_.get_meta("tb").add_child(b); if lv < 5 and game.can_pay(DB.BENCH[lv+1].in): b.add_theme_color_override("font_color",Th.GOLD)
+func open_bench() -> void: # все ступени сразу: что уже есть, что дальше и что для этого нужно
+	var id := bench; if not game.S.builds.has(id): return
+	var lv: int = game.S.builds[id].get("lv",1); var v := _win("bench","Ступени верстака",Vector2(860,560)); v.add_child(Th.lab("Ступени открываются по порядку. Если разобрать верстак, вернётся всё, что в него вложено.",15,Th.DIM))
+	for k in range(1,6):
+		var q: Dictionary = DB.BENCH.get(k,{"n":"Верстак","in":{},"d":"Открывает стройку и простые рецепты."}); var pc := PanelContainer.new(); pc.add_theme_stylebox_override("panel",Th.box(Color(.10,.095,.09,.9) if k != lv+1 else Color(.17,.145,.10,.95),Th.GRN if k <= lv else (Th.GOLD if k == lv+1 else Th.LINE),6,10,1)); v.add_child(pc)
+		var h := HBoxContainer.new(); h.add_theme_constant_override("separation",14); pc.add_child(h); var ic := TextureRect.new(); ic.texture = Lib.icon("b_workbench"+(str(k) if k > 1 else "")); ic.custom_minimum_size = Vector2(72,72); ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; ic.modulate = Color.WHITE if k <= lv+1 else Color(1,1,1,.45); h.add_child(ic)
+		var c := VBoxContainer.new(); c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(c); c.add_child(Th.lab("%d. %s%s" % [k,q.n,"   ✓" if k <= lv else ""],19,Th.GRN if k <= lv else (Th.GOLD if k == lv+1 else Th.TXT),true)); var dl := Th.lab(q.d,15,Th.TXT if k <= lv+1 else Th.DIM); dl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; dl.custom_minimum_size.x = 520; c.add_child(dl)
+		if k > lv and q.in.size():
+			var r := HFlowContainer.new(); r.add_theme_constant_override("h_separation",12); c.add_child(r)
+			for m in q.in: var hh := HBoxContainer.new(); var i2 := TextureRect.new(); i2.texture = Lib.icon(m); i2.custom_minimum_size = Vector2(26,26); i2.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; hh.add_child(i2); var hv: int = game.total(m); hh.add_child(Th.lab("%s %d/%d" % [DB.nm(m),mini(hv,999),q.in[m]],15,Th.TXT if hv >= q.in[m] else Th.RED)); r.add_child(hh)
+		if k == lv+1:
+			var b := Th.btn("Улучшить",func():
+				if not game.can_pay(q.in): toast("Не хватает материалов."); Snd.play("ui_fail",null,-6); return
+				game.pay(q.in); Net.ask("bup",[id,k]); close()); b.disabled = not game.can_pay(q.in); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(b)
 func open_inv() -> void: stf = ""; _open_inv("inv","Снаряжение")
 func _open_inv(kind: String, title: String) -> void:
 	var v := _win(kind,title,Vector2(1290,640)); var h := HBoxContainer.new(); h.add_theme_constant_override("separation",22); v.add_child(h); invs.clear(); eqs.clear(); boxs.clear(); h.add_child(_invcol()); h.add_child(_dollcol()); var r := VBoxContainer.new(); r.size_flags_horizontal = Control.SIZE_EXPAND_FILL; r.custom_minimum_size = Vector2(500,530); h.add_child(r); var tb := HBoxContainer.new(); r.add_child(tb)
@@ -715,7 +734,7 @@ func _cat(id: String) -> String:
 	var D: Dictionary = DB.I[id]
 	if D.t in ["food","potion"]: return "food"
 	if D.t in ["armor","trinket","shield"]: return "wear"
-	if D.get("axe",0) > 0 or D.get("pick",0) > 0 or D.t in ["hammer","shovel","light","kit"]: return "tool"
+	if D.get("axe",0) > 0 or D.get("pick",0) > 0 or D.t in ["hammer","shovel","scythe","light","kit"]: return "tool"
 	return "arms" if D.t in ["weapon","bow","ammo","throw","missile"] else "mat"
 func _tab_rec(keep: int) -> void:
 	var st: Dictionary = game.stations(); var n := []; for k in st: n.append(game.STN[k])
@@ -771,7 +790,7 @@ func _tab_char(_k: int) -> void:
 	var s1 := Th.lab("Повержено %d  ·  пробуждений %d  ·  пройдено %.1f км  ·  создано %d" % [me.stats.kills,me.stats.deaths,me.stats.dist/1000,me.stats.crafted],15,Th.DIM); body_.add_child(s1); var pw := []; for i in range(1,6): if game.S.flags.has("boss%d" % i): pw.append(i)
 	if pw.size(): body_.add_child(Th.lab("Отзвуки [Q]",22,Color("f0dcb8"),true))
 	for i in pw: var b := Th.btn(DB.POWERS[i][0]+": "+DB.POWERS[i][1],func(): me.power = i; _fill_tab(),15); b.toggle_mode = true; b.set_pressed_no_signal(me.power == i); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; body_.add_child(b)
-func show_build(_on: bool) -> void: if _on: toast("ПКМ: что строить · колесо и R: повернуть · C: перенести · X: разобрать · держи Alt: осмотреться")
+func show_build(_on: bool) -> void: pass
 func open_build() -> void:
 	var v := _win("build","Стройка",Vector2(720,520)); var sc := ScrollContainer.new(); sc.custom_minimum_size = Vector2(680,450); v.add_child(sc); var l := VBoxContainer.new(); sc.add_child(l); var cats := {}
 	for id in DB.B: if game.S.kb.has(id): var c: String = DB.B[id].cat; if not cats.has(c): cats[c] = []
@@ -811,7 +830,7 @@ func journal() -> void:
 func _note_body(p: Control, id: String, w: float) -> void:
 	var q: Dictionary = DB.story.notes[id]; p.add_child(Th.lab(q.title,26,Th.GOLD,true)); var t := Th.lab(q.t.replace("{NAME}",game.me.info.name),20,Color("ded4bd")); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size.x = w; p.add_child(t); if q.vo: p.add_child(Th.btn("▶  Прослушать",func(): Snd.hush_up(); Snd.say(q.vo)))
 func note(id: String) -> void:
-	var v := _win("note","",Vector2(620,240)); _note_body(v,id,580); v.add_child(Th.btn("Закрыть  [E]",close)); Snd.play("pickup"); var q: Dictionary = DB.story.notes[id]
+	var v := _win("note","",Vector2(620,240)); _note_body(v,id,580); v.add_child(Th.btn("Закрыть  [E]",close)); Snd.play("page"); var q: Dictionary = DB.story.notes[id]
 	if q.vo: Snd.say(q.vo)
 func open_ways() -> void:
 	var v := _win("ways","Камни-пути",Vector2(420,300)); v.add_child(Th.lab("Камень помнит дорогу к другим.",17,Th.DIM)); var go := func(x: float, z: float): close(); Snd.play("teleport"); over.color.a = 0; var tw := create_tween(); tw.tween_property(over,"color",Color(.8,.93,1,1),.7); tw.tween_callback(func(): game.me.position = Vector3(x,game.gy(x,z),z); game.me.fx["safe"] = 4.0; game.cam_snap(); game.world.update_view(game.me.position)); tw.tween_interval(.4); tw.tween_property(over,"color",Color(.8,.93,1,0),.9)
@@ -821,7 +840,8 @@ func open_ways() -> void:
 	var n := 0
 	for id in game.S.builds: var b: Dictionary = game.S.builds[id]; if b.t == "b_waystone": n += 1; v.add_child(Th.btn("Свой камень %d" % n,func(): go.call(b.x+1.4,b.z+1.4)))
 func pause() -> void:
-	var v := _win("pause","Пауза",Vector2(480,300)); get_tree().paused = multiplayer.get_peers().is_empty(); v.add_child(Th.btn("Продолжить",close)); v.add_child(Th.btn("Пропустить обучение" if tut.on() else "Пройти обучение",func(): (tut.stop() if tut.on() else tut.start()); close(),16)); settings(v)
+	var v := _win("pause","Пауза",Vector2(480,300)); get_tree().paused = multiplayer.get_peers().is_empty(); v.add_child(Th.btn("Продолжить",close)); v.add_child(Th.btn("Пропустить обучение" if tut.on() else "Пройти обучение",func(): (tut.stop() if tut.on() else tut.start()); close(),16)); if Net.is_host(): var dh := HBoxContainer.new(); v.add_child(dh); dh.add_child(Th.lab("Сложность  ",17)); for i in 3: var b := Th.btn(Main.DIFF[i][0],func(): pass,16); b.toggle_mode = true; b.set_pressed_no_signal(game.diff == i); b.tooltip_text = Main.DIFF[i][1]+"\n— "+"\n— ".join(PackedStringArray(Main.DIFF[i][2])); b.pressed.connect(func(): Net.all("diff",[i]); for j in 3: dh.get_child(j+1).set_pressed_no_signal(j == i)); dh.add_child(b)
+	settings(v)
 	if Net.is_host() and multiplayer.multiplayer_peer is ENetMultiplayerPeer: v.add_child(Th.lab({"":"Открываю порт на роутере…","ok":"Друзья заходят по адресу:  %s" % Net.ip_ext,"fail":"Роутер не открыл порт. Radmin VPN или проброс UDP 27474."}[Net.up],16,Th.GOLD))
 	if Net.ip_ext != "": v.add_child(Th.btn("Скопировать адрес",func(): DisplayServer.clipboard_set(Net.ip_ext)))
 	v.add_child(Th.lab("WASD ход · Shift бег · Ctrl красться · Пробел кувырок · ЛКМ удар · ПКМ блок\nдержи Alt и веди мышь: осмотреться · E действие, верстак, горн · держи ЛКМ: сильный удар · F фляга · G или колёсико: метки, фразы, жесты · R прошлое оружие · Tab вещи и крафт · B молот · M карта · J журнал\nQ отзвук · T чат · V метка · колесо: камера",15,Th.DIM)); v.add_child(Th.btn("Сохранить и выйти в меню",func(): game.save(); game.get_parent().to_menu("")))

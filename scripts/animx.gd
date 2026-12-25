@@ -12,12 +12,13 @@ var hold := false        # удерживаемая поза (щит, лук)
 var phase := 0.0
 var bsp := 1.0
 var full := false
+var rate := 1.0        # темп гребли
 var nat := {}
 signal foot(right: bool)
-const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sitc","sleep","stun","death","death2","death3"]
-const ACT := ["sw1","gs4","ga3","dg1","dg2","dg3","dg4","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","ss1","ss2","ss3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s","port"]
+const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sitc","row","sleep","stun","death","death2","death3"]
+const ACT := ["sw1","gs4","ga3","dg1","dg2","dg3","dg4","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","ss1","ss2","ss3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s","port","grd_sw","chg_sw","sw4","grd_ax","chg_ax","ax4","grd_mc","mc1","mc2","mc3","chg_mc","mc4","grd_sp","chg_sp","sp4","grd_ss","chg_ss","ss4","grd_gs","chg_gs","grd_ga","chg_ga","ga4","grd_du","chg_du","du4","dig","fill","mow","grd_jv","grd_rs","rs1","chg_rs","rs4","blk_sw","blk_ax","blk_mc","blk_dg","blk_du","blk_sp","blk_gs","blk_ga","grd_dg","chg_dg","car_r"]
 const WHOLE := ["roll","gather","cheer","em_bow","em_dance","em_laugh","port"]
-const HOLD := ["block","bow_hold","chg","xb_hold","block_w","block_2h","fish","car_g","car_s","car_x","grd_s"]
+const HOLD := ["block","bow_hold","xb_hold","block_w","fish","car_x","grd_sw","chg_sw","grd_ax","chg_ax","grd_mc","chg_mc","grd_sp","chg_sp","grd_ss","chg_ss","grd_gs","chg_gs","grd_ga","chg_ga","grd_du","chg_du","grd_jv","grd_rs","chg_rs","blk_sw","blk_ax","blk_mc","blk_dg","blk_du","blk_sp","blk_gs","blk_ga","grd_dg","chg_dg","car_r"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
 static var _nat := {}
 const LOCO := ["walk","jog","run","sprint"]
@@ -59,6 +60,7 @@ func setup(p: AnimationPlayer, mdl: Node3D) -> void:
 			if lc and names[i] == "loco":
 				var bs := AnimationNodeBlendSpace1D.new(); bs.min_space = 0; bs.max_space = 11; bs.sync = true; for n in LOCO: var an := AnimationNodeAnimation.new(); an.animation = _norm(n); bs.add_blend_point(an,nat[n])
 				t.add_node(q[0]+"_loco_",bs); var ts := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_loco",ts); t.connect_node(q[0]+"_loco",0,q[0]+"_loco_"); continue
+			if lc and names[i] == "row": var a3 := AnimationNodeAnimation.new(); a3.animation = "row"; ap.get_animation("row").loop_mode = Animation.LOOP_LINEAR; t.add_node(q[0]+"_row_",a3); var t3 := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_row",t3); t.connect_node(q[0]+"_row",0,q[0]+"_row_"); continue
 			if lc and names[i] in SIDE: var a2 := AnimationNodeAnimation.new(); a2.animation = _norm(names[i]); t.add_node(q[0]+"_"+names[i]+"_",a2); var t2 := AnimationNodeTimeScale.new(); t.add_node(q[0]+"_"+names[i],t2); t.connect_node(q[0]+"_"+names[i],0,q[0]+"_"+names[i]+"_"); continue
 			var a := AnimationNodeAnimation.new(); a.animation = names[i]; t.add_node(q[0]+"_"+names[i], a)
 			ap.get_animation(names[i]).loop_mode = Animation.LOOP_LINEAR if (lc and not String(names[i]).begins_with("death")) or names[i] in HOLD else Animation.LOOP_NONE
@@ -84,7 +86,7 @@ func play(n: String, dur: float, whole := false) -> void:
 	act = n; act_len = dur; act_t = dur; hold = n in HOLD; full = whole
 	ak = 1-ak; tree["parameters/A%d/transition_request" % ak] = n; tree["parameters/SA%d/scale" % ak] = len_of(n)/dur if not hold else 1.0
 	axb = float(ak); amt = 1.0; if whole: leg = 0.0
-	if inert: inert.jolt(clampf(dur*.26,.10,.17) if not hold else .20)
+	if inert: inert.jolt(clampf(dur*.26,.10,.17) if not hold else .22)
 var inert: Inert
 func stop() -> void: act_t = 0; hold = false; act = ""
 func tick(d: float, speed: float) -> void:
@@ -96,6 +98,7 @@ func tick(d: float, speed: float) -> void:
 		for q in ["B0","B1"]: tree["parameters/%s_loco_/blend_position" % q] = pos; tree["parameters/%s_loco/scale" % q] = fr
 	elif base in SIDE: fr = clampf(speed/maxf(.1,nat.get(base,1.0)*len_of(base)),.0,2.6); if base == "sneak" and speed < .3: fr = 0.0
 	if base in SIDE: for q in SIDE: tree["parameters/B0_%s/scale" % q] = fr; tree["parameters/B1_%s/scale" % q] = fr
+	if base == "row": for q in ["B0","B1"]: tree["parameters/%s_row/scale" % q] = rate
 	var on := (hold or act_t > .10) and act != ""
 	if not on and amt > 0: amt = 0.0; if inert: inert.jolt(.26)
 	leg = move_toward(leg, 1.0 if speed > .9 and not full else 0.0, d*7)

@@ -32,7 +32,7 @@ static var vol_fog := true
 
 func _ready() -> void:
 	sun = DirectionalLight3D.new(); sun.shadow_enabled = true; sun.directional_shadow_max_distance = 85; sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS; sun.directional_shadow_blend_splits = true; sun.directional_shadow_split_1 = .32; sun.shadow_blur = 1.0; sun.light_angular_distance = .55; sun.shadow_bias = .04; sun.shadow_normal_bias = 1.2; sun.light_volumetric_fog_energy = 2.2; add_child(sun)
-	moon = DirectionalLight3D.new(); moon.light_color = Color("86a6ee"); moon.rotation_degrees = Vector3(-52,-38,0); moon.shadow_enabled = false; moon.directional_shadow_max_distance = 60; moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; moon.light_angular_distance = .8; moon.light_volumetric_fog_energy = 1.6; add_child(moon)
+	moon = DirectionalLight3D.new(); moon.light_color = Color("b4c4e8"); moon.rotation_degrees = Vector3(-52,-38,0); moon.shadow_enabled = false; moon.directional_shadow_max_distance = 60; moon.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; moon.light_angular_distance = .8; moon.light_volumetric_fog_energy = 1.6; add_child(moon)
 	bolt = DirectionalLight3D.new(); bolt.light_color = Color("cfdcff"); bolt.shadow_enabled = true; bolt.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL; bolt.directional_shadow_max_distance = 60; bolt.visible = false; add_child(bolt)
 	we = WorldEnvironment.new(); E = Environment.new(); we.environment = E; add_child(we); sky = ProceduralSkyMaterial.new(); sky.sun_angle_max = 24; sky.sun_curve = .12; var sk := Sky.new(); sk.sky_material = sky; sk.radiance_size = Sky.RADIANCE_SIZE_128; sk.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	E.sky = sk; E.background_mode = Environment.BG_SKY; E.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; E.ambient_light_sky_contribution = 1.0; E.reflected_light_source = Environment.REFLECTION_SOURCE_SKY; E.tonemap_mode = Environment.TONE_MAPPER_ACES; E.tonemap_white = 6.0; E.tonemap_exposure = 1.0
@@ -43,9 +43,9 @@ func _ready() -> void:
 	E.adjustment_enabled = true; E.adjustment_contrast = 1.03; E.adjustment_saturation = 1.08
 	cavel = OmniLight3D.new(); cavel.light_color = Color("e8dcc8"); cavel.light_energy = 2.4; cavel.omni_range = 13.0; cavel.omni_attenuation = .8; cavel.visible = false; add_child(cavel)
 	var cl := CanvasLayer.new(); cl.layer = 0; add_child(cl); post = ColorRect.new(); post.set_anchors_preset(Control.PRESET_FULL_RECT); post.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/post.gdshader"); post.material = m; cl.add_child(post)
-	_drops("rain",1500,.62,Vector3(25,4.5,23),22.0,Vector3(.0075,.42,.0075),Color(.75,.85,.95,.36),10,[.50,1.42],[.22,1.65],12.0)
-	_drops("rain2",260,.46,Vector3(22,2.0,20),29.0,Vector3(.0125,.72,.0125),Color(.82,.9,1.0,.46),10,[.62,1.38],[.40,1.6],10.0)
-	_drops("rain3",420,1.15,Vector3(24,3.5,22),8.0,Vector3(.010,.085,.010),Color(.8,.88,.96,.42),8,[.5,1.5],[.5,1.6],16.0)
+	_drops("rain",1500,.62,Vector3(25,4.5,23),23.0,Vector3(.0066,.46,.0066),Color(.78,.86,.95,.40),10,[.88,1.12],[.45,1.35],1.2)
+	_drops("rain2",220,.46,Vector3(22,2.0,20),29.0,Vector3(.0094,.80,.0094),Color(.82,.9,1.0,.42),10,[.90,1.10],[.6,1.25],1.0)
+	_drops("rain3",420,1.15,Vector3(24,3.5,22),9.5,Vector3(.0066,.11,.0066),Color(.8,.88,.96,.34),8,[.85,1.15],[.6,1.4],2.0)
 	# [имя, сколько, жизнь, где, скорость, размер, вид, цвет, высота, яркость]
 	_part("snow",900,6.0,Vector3(26,1,24),Vector3(-1.2,-2.3,.4),Vector2(.075,.075),4,Color(1,1,1,.92),9)
 	_part("ash",260,8.0,Vector3(26,4,24),Vector3(.5,-.5,.2),Vector2(.07,.045),0,Color(.50,.46,.46,.85),6)
@@ -60,20 +60,21 @@ func _ready() -> void:
 	_part("gust",7,2.6,Vector3(20,1.0,16),Vector3(5.5,.0,.9),Vector2(.42,3.4),6,Color(1,1,1,.12),1.6)
 	_part("rays",9,11.0,Vector3(17,.5,13),Vector3(.10,0,.05),Vector2(2.6,15.0),5,Color(1,.86,.60,.09),4.2)
 	var g := GPUParticles3D.new(); g.amount = 26; g.lifetime = 14; g.preprocess = 10; g.visibility_aabb = AABB(Vector3(-50,-10,-50),Vector3(100,30,100)); var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(32,.3,28); pm.direction = Vector3.RIGHT; pm.spread = 20; pm.initial_velocity_min = .3; pm.initial_velocity_max = 1.0; pm.gravity = Vector3.ZERO; pm.scale_min = 9; pm.scale_max = 17
-	var gr := Gradient.new(); gr.offsets = [0,.3,.7,1]; gr.colors = [Color(1,1,1,0),Color(1,1,1,.07),Color(1,1,1,.07),Color(1,1,1,0)]; var gt := GradientTexture1D.new(); gt.gradient = gr; pm.color_ramp = gt; g.process_material = pm; var q := QuadMesh.new(); q.material = Fx.puff(); g.draw_pass_1 = q; g.local_coords = false; add_child(g); P["mist"] = g
+	var gr := Gradient.new(); gr.offsets = [0,.3,.7,1]; gr.colors = [Color(1,1,1,0),Color(1,1,1,.07),Color(1,1,1,.07),Color(1,1,1,0)]; var gt := GradientTexture1D.new(); gt.gradient = gr; pm.color_ramp = gt; g.process_material = pm; var q := QuadMesh.new(); var mi_ := ShaderMaterial.new(); mi_.shader = load("res://shaders/mist.gdshader"); q.material = mi_; g.draw_pass_1 = q; g.local_coords = false; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.set_meta("k",mi_); add_child(g); P["mist"] = g
 # дождь: три слоя. Струи, крупные капли и морось летят каждая со своей скоростью, длиной и наклоном, порывы их косят
 func _drops(n: String, am: int, life: float, ext: Vector3, sp: float, sz: Vector3, c: Color, y: float, vr: Array, sr: Array, spread: float) -> void:
 	var g := GPUParticles3D.new(); g.amount = am; g.lifetime = life; g.preprocess = life; g.randomness = 1.0; g.visibility_aabb = AABB(Vector3(-50,-30,-50),Vector3(100,60,100)); g.local_coords = false; g.fixed_fps = 30
 	var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; m.emission_box_extents = ext; m.direction = Vector3.DOWN; m.spread = spread; m.initial_velocity_min = sp*vr[0]; m.initial_velocity_max = sp*vr[1]; m.gravity = Vector3(0,-7,0); m.color = c; m.scale_min = sr[0]; m.scale_max = sr[1]; m.particle_flag_align_y = true; m.lifetime_randomness = .6
-	if n == "rain3": m.turbulence_enabled = true; m.turbulence_noise_strength = 1.6; m.turbulence_noise_scale = 2.2; m.turbulence_influence_min = .05; m.turbulence_influence_max = .22
 	var gr := Gradient.new(); gr.offsets = [0,.5,1]; gr.colors = [Color(1,1,1,.45),Color(1,1,1,1),Color(.8,.9,1,.6)]; var gt := GradientTexture1D.new(); gt.gradient = gr; m.color_initial_ramp = gt
 	g.process_material = m; var b := BoxMesh.new(); b.size = sz; var k := StandardMaterial3D.new(); k.vertex_color_use_as_albedo = true; k.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; k.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; k.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; k.distance_fade_min_distance = 4.0; k.distance_fade_max_distance = 10.0; b.material = k; g.draw_pass_1 = b; g.emitting = false; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.set_meta("y",y); add_child(g); P[n] = g
 var gust := 0.0
 var pudl := 0.0
+var rlum := 1.0
+var dark := 0.0            # хранитель гасит свет
 func _rainy(d: float) -> void: # порывы: косой дождь то ложится, то выпрямляется
 	gust += d; var a := .5+.5*sin(gust*.83)*sin(gust*.31+1.7); var k: float = wind*(.10+.42*a*a)+.05*sin(gust*2.7); var z := .10*sin(gust*.47)*wind
 	for n in ["rain","rain2","rain3"]:
-		var m: ParticleProcessMaterial = P[n].process_material; m.direction = Vector3(-k*(1.0 if n == "rain" else (.75 if n == "rain2" else 1.9)),-1,z).normalized()
+		var m: ParticleProcessMaterial = P[n].process_material; m.direction = Vector3(-k,-1,z).normalized(); var dm: StandardMaterial3D = (P[n].draw_pass_1 as BoxMesh).material; dm.albedo_color = Color(rlum,rlum,rlum,lerpf(.42,1.0,smoothstep(.15,1.0,rlum))) # все капли в одну сторону; ночью тусклее
 	P["rain"].amount_ratio = clampf(pow(rain,.85)*(.80+.35*a),.03,1); P["rain2"].amount_ratio = clampf(smoothstep(.30,1.0,rain)*(.6+.6*a),.01,1); P["rain3"].amount_ratio = clampf(smoothstep(0,.18,rain)*(1-.55*rain),.02,1)
 func _part(n: String, am: int, life: float, ext: Vector3, v: Vector3, sz: Vector2, kind: int, c: Color, y: float, gain := 1.0) -> void:
 	var g := GPUParticles3D.new(); g.amount = am; g.lifetime = life; g.preprocess = life*.6; g.visibility_aabb = AABB(Vector3(-50,-30,-50),Vector3(100,60,100)); g.local_coords = false; var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; m.emission_box_extents = ext; m.direction = v.normalized(); m.spread = 4.0 if kind >= 5 else 30.0; m.initial_velocity_min = v.length()*.8; m.initial_velocity_max = v.length()*1.2; m.gravity = Vector3.ZERO; m.color = c; m.scale_min = .6; m.scale_max = 1.3
@@ -88,11 +89,11 @@ func _part(n: String, am: int, life: float, ext: Vector3, v: Vector3, sz: Vector
 		var b := QuadMesh.new(); b.size = Vector2.ONE; var k := ShaderMaterial.new(); k.shader = load("res://shaders/mote.gdshader"); k.set_shader_parameter("kind",kind); k.set_shader_parameter("sz",sz); k.set_shader_parameter("gain",gain); b.material = k; g.draw_pass_1 = b; g.set_meta("k",k); g.set_meta("gain",gain)
 	g.process_material = m; g.emitting = false; g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; g.set_meta("y", y); add_child(g); P[n] = g
 func _motes(n: float, f: float, bio: int) -> void: # воздух живёт вместе со светом: ночью всё тише, лучи идут от солнца
-	var day := clampf(1.0-n,0.0,1.0); var lum := lerpf(.24,1.0,day)*(1.0-.35*cloud)
+	var day := clampf(1.0-n,0.0,1.0); var lum := lerpf(.24,1.0,day)*(1.0-.35*cloud); rlum = lerpf(.16,1.0,day*day)
 	for q in ["snow","ash","moth"]: P[q].get_meta("k").set_shader_parameter("gain",P[q].get_meta("gain")*(lum if q != "moth" else .8))
 	P["pollen"].get_meta("k").set_shader_parameter("gain",.55+sun.light_energy*.55); P["fluff"].get_meta("k").set_shader_parameter("gain",.35+.65*lum)
 	var dir := sun.global_transform.basis.z; var k: ShaderMaterial = P["rays"].get_meta("k"); var low := 1.0-smoothstep(.35,.85,dir.y); k.set_shader_parameter("ax",dir); k.set_shader_parameter("gain",clampf(sun.light_energy*(.35+.9*low)*(1.0-smoothstep(.35,.8,cloud)),0,1.6)); (P["rays"].process_material as ParticleProcessMaterial).color = Color(sun.light_color.r,sun.light_color.g*.97,sun.light_color.b*.9,.13 if bio == 2 else .06)
-	var ga: GPUParticles3D = P["gust"]; ga.get_meta("k").set_shader_parameter("ax",Vector3(5.5,0,.9).normalized()); ga.get_meta("k").set_shader_parameter("gain",lum)
+	var ga: GPUParticles3D = P["gust"]; ga.get_meta("k").set_shader_parameter("ax",Vector3(5.5,0,.9).normalized()); ga.get_meta("k").set_shader_parameter("gain",lum*.45*(1.0-smoothstep(0.0,.12,maxf(rain,wet*.5))))
 const SUNC := [[0.0,"ff8a4a",0.0],[.21,"ff7a3a",0.0],[.27,"ffa566",1.0],[.36,"ffe9c8",1.45],[.5,"fff5e4",1.6],[.66,"ffe6bd",1.45],[.75,"ffa262",1.2],[.80,"ff7a48",0.0],[1.0,"ff8a4a",0.0]]
 func tick(d: float, snap := false) -> void:
 	var g = game; if g == null or g.me == null: return
@@ -109,18 +110,18 @@ func tick(d: float, snap := false) -> void:
 		else: rain = move_toward(rain,rt,d/65.0)
 		storm = move_toward(storm,1.0 if w == "storm" else 0.0,d/70.0); cloud = move_toward(cloud,ct if rain < .25 or ct > cloud else maxf(ct,.8),d/75.0); snowf = move_toward(snowf,{"clear":.22,"cloud":.45,"fog":.3,"rain":.8,"storm":1.0}[w],d/80.0)
 		wet = clampf(wet+d*(rain*.022 if rain > .03 else -.0065*(1.4-cloud)),0,1)
-		pudl = clampf(pudl+d*(rain*.0105 if rain > .06 else -.0019*(1.5-cloud)),0,1); g.S["pud"] = pudl # лужи копятся минуты полторы и сохнут долго
+		pudl = clampf(pudl+d*(rain*.0068 if rain > .06 else -.0016*(1.5-cloud)),0,1); g.S["pud"] = pudl # лужи копятся минуты полторы и сохнут долго
 	wind = lerpf(wind, ({"clear":.3,"cloud":.5,"fog":.12,"rain":.5+.35*wi,"storm":1.25}[w])*(1.35 if bio == 5 else 1.0), minf(1,d*.035) if not snap else 1.0); hush = move_toward(hush, 1.0 if g.hush_on and not g.safe(p) else (.45 if g.hush_on else 0.0), d*.35)
 	wind *= 1-hush*.03; _mood(p,k,n,bio,d)
 	var u2 := clampf((f-.22)/.56,0,1); sun.rotation = Vector3(-(.34+.72*sin(u2*PI)), lerpf(2.0,-1.6,u2), 0); sun.light_color = c; sun.light_energy = e*1.45*(1-.72*smoothstep(.45,1.0,cloud))*(1-.5*hush)*(1.0+.12*mood); sun.visible = sun.light_energy > .02
-	moon.rotation.y = -.7+sin(g.S.t*.004)*.5; moon.light_energy = n*1.15*(1-.45*cloud)*(1-.5*hush); moon.visible = n > .03
+	moon.rotation.y = -.7+sin(g.S.t*.004)*.5; moon.light_energy = n*.98*(1-.35*cloud)*(1-.5*hush); moon.visible = n > .03
 	var low := (1-n)*(1-smoothstep(.0,.55,sin(u2*PI))) # низкое солнце: рассвет, закат
 	var amb := {1:Color("9fc0ea"),2:Color("88b0b4"),3:Color("93a077"),4:Color("b2958a"),5:Color("b4d2f6"),6:Color("7fbce4"),7:Color("3a4a5a"),0:Color("a4c6ea")}[bio] as Color; bio_col = bio_col.lerp(amb, k)
 	var gnd := {1:Color("6f6a3c"),2:Color("3f4a2c"),3:Color("45462a"),4:Color("54423a"),5:Color("a9bccd"),6:Color("3f7f98"),7:Color("1c2226"),0:Color("8a8260")}[bio] as Color; gcol = gcol.lerp(gnd, k)
-	var grey := bio_col.lerp(Color(.62,.66,.70), smoothstep(.4,1.0,cloud)*.6); var top := grey.lerp(Color("1d3064"), n).lerp(Color("5f6cb4"), low*.62); var hor := grey.lerp(Color.WHITE,.25).lerp(Color("2c4680"), n).lerp(c, low*.36); var bot := gcol.lerp(Color("121c30"), n)
+	var grey := bio_col.lerp(Color(.62,.66,.70), smoothstep(.4,1.0,cloud)*.6); var top := grey.lerp(Color("2a3654"), n).lerp(Color("5f6cb4"), low*.62); var hor := grey.lerp(Color.WHITE,.25).lerp(Color("45557a"), n).lerp(c, low*.36); var bot := gcol.lerp(Color("20283a"), n)
 	if bio == 5 and n > .5 and cloud < .5: # северное сияние ходит по снегу
-		var au := .5+.5*sin(g.S.t*.21); var a2 := (n-.5)*2*(.55+.45*sin(g.S.t*.13+1.0)); moon.light_color = Color("86a6ee").lerp(Color("5cf0b0").lerp(Color("a07cf0"),au),a2*.75); top = top.lerp(Color("2a8a6a").lerp(Color("5a3a9a"),au),a2*.5)
-	else: moon.light_color = Color("86a6ee")
+		var au := .5+.5*sin(g.S.t*.21); var a2 := (n-.5)*2*(.55+.45*sin(g.S.t*.13+1.0)); moon.light_color = Color("b4c4e8").lerp(Color("5cf0b0").lerp(Color("a07cf0"),au),a2*.75); top = top.lerp(Color("2a8a6a").lerp(Color("5a3a9a"),au),a2*.5)
+	else: moon.light_color = Color("b4c4e8")
 	var se := lerpf(.92+.22*cloud, .85, n)*(1-.35*hush)*(1+1.5*n*(1-n))*(1.0+.30*low)+flash*1.6; skt -= d
 	if snap or skt < 0:
 		skt = .25; var q0 := [top,hor,bot,se]
@@ -135,9 +136,13 @@ func tick(d: float, snap := false) -> void:
 	if bio == 7: var T: Array = CAVES[cid]; E.fog_light_color = T[3]; E.fog_light_energy = 1.0; E.fog_density = T[4]*.30; E.fog_height_density = .05; E.fog_height = p.y+.7; E.volumetric_fog_density = T[4]*.42; E.volumetric_fog_albedo = (T[2] as Color).lerp(Color.WHITE,.3)
 	# цветокоррекция: тёплые света, холодные тени; у каждого края свой тон
 	var tw: Vector3 = [Vector3(1,1,1),Vector3(1.05,.99,.94),Vector3(1.0,1.03,.93),Vector3(1.0,1.0,.88),Vector3(1.03,.98,.95),Vector3(1.01,1.01,1.0),Vector3(.95,1.02,1.06),Vector3(1.05,1.0,.92)][bio]; var tc: Vector3 = [Vector3(.95,1,1.06),Vector3(.93,1.0,1.08),Vector3(.88,1.0,1.06),Vector3(.94,1.0,.95),Vector3(.94,.97,1.08),Vector3(.90,.98,1.10),Vector3(.86,.98,1.12),Vector3(.86,.97,1.14)][bio]
-	tw = tw.lerp(Vector3(1.07,1.0,.92),low*.7).lerp(Vector3(.96,1.0,1.06),n*.6); tc = tc.lerp(Vector3(.80,.92,1.20),n*.6); if bio != 7: tw *= Vector3.ONE.lerp(dtone[0],1-n); tc *= Vector3.ONE.lerp(dtone[1],1-n)
+	tw = tw.lerp(Vector3(1.07,1.0,.92),low*.7).lerp(Vector3(1.02,1.0,1.0),n*.6); tc = tc.lerp(Vector3(.90,.96,1.11),n*.6); if bio != 7: tw *= Vector3.ONE.lerp(dtone[0],1-n); tc *= Vector3.ONE.lerp(dtone[1],1-n)
 	gr_w = gr_w.lerp(tw,k); gr_c = gr_c.lerp(tc,k)
 	_lights(d,p)
+	var bq: Dictionary = g.world.info.poi.get("bor",{}); var gl := 0.0; if bq.size() and nor: gl = 1.0-smoothstep(24.0,48.0,Vector2(p.x-bq.x,p.z-bq.z).length())
+	if gl > .01: sun.light_energy *= 1-.52*gl; E.ambient_light_energy *= 1-.30*gl; E.volumetric_fog_density += .010*gl # в чёрном бору сумрак и дымка
+	if dark > .001: var q_ := 1.0-.965*dark; sun.light_energy *= q_; moon.light_energy *= 1-.93*dark; E.ambient_light_energy *= q_; E.fog_light_energy = q_; E.background_energy_multiplier = 1-.97*dark; E.tonemap_exposure *= 1-.25*dark; set_meta("dk",1)
+	elif has_meta("dk"): remove_meta("dk"); E.fog_light_energy = 1.0
 	flash = move_toward(flash, 0, d*3.5)
 	if storm > .08 and nor:
 		bt -= d
@@ -149,7 +154,7 @@ func tick(d: float, snap := false) -> void:
 	for q in P: P[q].emitting = on[q]; P[q].global_position = Vector3(p.x, p.y+P[q].get_meta("y",.5), p.z-3)
 	if rain > .02: _rainy(d)
 	_motes(n,f,bio)
-	P["snow"].amount_ratio = snowf; P["snow"].speed_scale = lerpf(.85,1.7,snowf); var steam := clampf(wet-rain*2,0,1)*(1-n)*.5; mistv = move_toward(mistv,clampf((.8 if bio in [3,6,7] else .12)+n*.3+(.6 if w == "fog" else 0.0)+steam+hush,0,1),d*.03 if not snap else 9.0); P["mist"].amount_ratio = mistv
+	P["snow"].amount_ratio = snowf; P["snow"].speed_scale = lerpf(.85,1.7,snowf); var steam := clampf(wet-rain*2,0,1)*(1-n)*.5; mistv = move_toward(mistv,clampf((.8 if bio in [3,6,7] else .12)+n*.3+(.6 if w == "fog" else 0.0)+steam+hush,0,1),d*.03 if not snap else 9.0); P["mist"].amount_ratio = mistv; P["mist"].get_meta("k").set_shader_parameter("lit",Vector3(fc.r,fc.g,fc.b)*lerpf(.55,1.15,1-n))
 	# экран
 	var me: Player = g.me; var pm: ShaderMaterial = post.material; pm.set_shader_parameter("hush", hush); pm.set_shader_parameter("gw", gr_w); pm.set_shader_parameter("gc", gr_c); pm.set_shader_parameter("hurt", maxf(g.ui.hurt, clampf(1-me.hp/me.max_hp()*2.6,0,1)*(.6+.25*sin(Time.get_ticks_msec()*.006)))); pm.set_shader_parameter("cold", me.cold); pm.set_shader_parameter("hum", smoothstep(.25,1.0,me.hum)); pm.set_shader_parameter("vig", .26+n*.14)
 	# звук
@@ -158,7 +163,7 @@ func tick(d: float, snap := false) -> void:
 	var riv := 0.0
 	for a in 8: var v := Vector2.from_angle(a*TAU/8); if g.world.h(p.x+v.x*7,p.z+v.y*7) < -.2 or g.world.h(p.x+v.x*13,p.z+v.y*13) < -.2: riv += .2
 	riv = minf(1,riv)*(1-minf(1,sea*2)) if bio in [1,2,3,5] else 0.0
-	Snd.ambient({"amb_wind":(.25+wind*.5)*in_ if not bio in [5,7] else 0.0,"amb_snow":(.45+wind*.35)*in_ if bio in [5,6] else 0.0,"amb_birds":.6*in_*(1-3*rain) if bio in [1,2] and n < .5 and rain < .3 else 0.0,"amb_night":.55*in_ if bio in [1,2] and n >= .5 and rain < .3 else 0.0,"amb_swamp":.65*in_ if bio == 3 else 0.0,"amb_ash":.6 if bio == 4 else 0.0,"amb_deep":.7 if bio in [6,7] else 0.0,"amb_river":riv*.55,"amb_sea":sea*.7*in_ if hs < 9 else sea*.4,"amb_drizzle":.75*in_*smoothstep(0,.10,rain)*(1-smoothstep(.34,.62,rain)) if nor else 0.0,"amb_rain":.80*in_*smoothstep(.20,.50,rain)*(1-.65*smoothstep(.70,1.0,rain))*(.8 if me.cover < 1 else 1.0) if nor else 0.0,"amb_pour":.95*in_*smoothstep(.58,.95,rain) if nor else 0.0,"amb_roof":.95*pow(rain,.6) if nor and me.shelter and rain > .02 else 0.0,"amb_storm":.55*in_*storm*minf(1,rain*1.6) if nor else 0.0,"amb_hush":hush}, d)
+	Snd.ambient({"amb_wind":(.25+wind*.5)*in_ if not bio in [5,7] else 0.0,"amb_snow":(.45+wind*.35)*in_ if bio in [5,6] else 0.0,"amb_birds":.6*in_*(1-3*rain) if bio in [1,2] and n < .5 and rain < .3 else 0.0,"amb_night":.55*in_ if bio in [1,2] and n >= .5 and rain < .3 else 0.0,"amb_swamp":.65*in_ if bio == 3 else 0.0,"amb_ash":.6 if bio == 4 else 0.0,"amb_deep":.7 if bio in [6,7] else 0.0,"amb_river":riv*.40,"amb_lap":(riv*.55+minf(sea,.35)*.6)*in_*(1-.6*wind),"amb_meadow":.42*in_*(1-3*rain) if bio == 1 and n < .5 and rain < .3 else 0.0,"amb_howlw":(.30*in_+.35*wind) if bio in [5,6] else (.40*storm*in_ if nor else 0.0),"amb_sea":sea*.7*in_ if hs < 9 else sea*.4,"amb_drizzle":.75*in_*smoothstep(0,.10,rain)*(1-smoothstep(.34,.62,rain)) if nor else 0.0,"amb_rain":.80*in_*smoothstep(.20,.50,rain)*(1-.65*smoothstep(.70,1.0,rain))*(.8 if me.cover < 1 else 1.0) if nor else 0.0,"amb_pour":.95*in_*smoothstep(.58,.95,rain) if nor else 0.0,"amb_roof":.95*pow(rain,.6) if nor and me.shelter and rain > .02 else 0.0,"amb_storm":.55*in_*storm*minf(1,rain*1.6) if nor else 0.0,"amb_hush":hush}, d)
 	Snd.set_hush(maxf(hush*.96, .55*smoothstep(.6,1.0,me.hum)))
 	mt -= d
 	if mt < 0 or snap: mt = 1.0; _music(bio, n, p)

@@ -18,7 +18,7 @@ func go():
 		var anim=an; if "@" in q: anim=q.get_slice("@",1).get_slice(":",0); m=q.get_slice("@",0).get_slice(":",0)
 		var tt=t; if "%" in anim: tt=float(anim.get_slice("%",1)); anim=anim.get_slice("%",0)
 		var act=FileAccess.file_exists("res://models/"+m+".glb") 
-		nd=L.actor(m) if load("res://models/"+m+".glb").instantiate().find_child("AnimationPlayer",true,false) else L.inst(m,"*"); root.add_child(nd)
+		nd=L.actor(m) if load("res://models/"+m+".glb").instantiate().find_child("AnimationPlayer",true,false) else L.inst(m,"*"); root.add_child(nd); if nd.has_meta("ap"): load("res://scripts/bossanim.gd").add(nd,m); load("res://scripts/mobmo.gd").add(nd,m)
 		var bb=AABB(); var first=true
 		for mi in ([nd] if nd is MeshInstance3D else nd.find_children("*","MeshInstance3D",true,false)):
 			var nm=String(mi.name)

@@ -10,7 +10,7 @@ void fragment(){
 	float deep=-hb(w); float m=max(smoothstep(0.03,0.30,pudd(w,cutm(w).y)),smoothstep(-0.02,0.04,deep)); // где вода
 	float s=0.0; ivec2 D[4]=ivec2[](ivec2(1,0),ivec2(-1,0),ivec2(0,1),ivec2(0,-1)); for(int k=0;k<4;k++){ vec4 q=at(i+D[k]); s+=q.b>0.25?q.r:c.r; } // берег отражает волну
 	float s2=0.0; ivec2 E_[4]=ivec2[](ivec2(1,1),ivec2(-1,1),ivec2(1,-1),ivec2(-1,-1)); for(int k=0;k<4;k++){ vec4 q=at(i+E_[k]); s2+=q.b>0.25?q.r:c.r; }
-	float lap=(4.0*s+s2-20.0*c.r)/6.0; float h=c.r+(c.r-c.g)*mix(0.984,0.992,smoothstep(0.0,0.5,deep))+lap*0.26; h*=0.9985;
+	float lap=(4.0*s+s2-20.0*c.r)/6.0; float h=c.r+(c.r-c.g)*mix(0.965,0.991,smoothstep(0.0,0.5,deep))+lap*0.26; h*=0.9985;
 	for(int k=0;k<cnt;k++){ float d=length(w-sp[k].xy)/sp[k].z; if(d<2.4) h+=sp[k].w*(1.0-d*d*0.9)*exp(-d*d*1.4); }
 	vec2 e=min(UV,1.0-UV); h*=smoothstep(0.0,0.05,min(e.x,e.y)); h=clamp(h,-0.25,0.25)*step(0.02,m); COLOR=vec4(h,c.r*step(0.02,m),m,1.0);
 }

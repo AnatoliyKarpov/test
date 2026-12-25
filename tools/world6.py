@@ -35,13 +35,9 @@ def ore(kind,base,c,seed,glow=False,spiky=False,dark=None):
         for i,(x,y,r) in enumerate(((0,0,.68),(.72,.34,.44),(-.66,.36,.48),(.42,-.62,.40),(-.46,-.56,.34),(.05,.78,.30))):
             R=rock(r,[base,dk][i%2],3 if i<3 else 2,.36,(1.15,1,.78),seed+i*7).tr((x,y,r*.12));o.append(R)
             if i<5:o+=seam(R,c,q,q.uniform(0,6),(.35,1.35),2.2,6 if i==0 else 4,.13 if i==0 else .10,lim=.05,**k)
-    else:         # расколотый валун, жила в разломе
-        for s in(-1,1):
-            R=rock(.92,[base,dk][s>0],3,.32,(.60,1.02,1.0),seed+(s+1)*4).tr((.46*s,0,.04),(0,13*s,0));R.v[:,0]=np.where(R.v[:,0]*s<.13,.13*s+(R.v[:,0]-.13*s)*.12,R.v[:,0]);o.append(R)
-        for i in range(12):
-            t=i/11;a=math.pi*(.06+.88*t);y=.78*math.cos(a);z=.66*math.sin(a);s=.15*(.75+.5*math.sin(math.pi*t))*q.uniform(.85,1.15)
-            if spiky:h=s*q.uniform(2.6,4.4);d=np.array([q.uniform(-.25,.25),y*.8,z+.35]);d/=np.linalg.norm(d);o.append(tube([(0,y*.8,z*.7),np.array([0,y*.8,z*.7])+d*h*.72,np.array([0,y*.8,z*.7])+d*h],[s*.55,s*.46,.004],c,6,glow=glow,smooth=False))
-            else:o.append(rock(s,c,2,.34,(.85,1.2,1),int(q.integers(1e4)),glow=glow).tr((q.uniform(-.03,.03),y,z)))
+    else:         # скальный гребень: наклонная глыба с глыбой поменьше у подножия, жилы идут по ней поясами
+        A=rock(.94,base,3,.36,(.86,.80,1.28),seed+2).tr((-.12,.10,.22),(-10,14,20));C=rock(.62,dk,3,.36,(1.2,.95,.86),seed+9).tr((.70,-.30,.06),(6,-12,-30));o=[A,C,rock(.34,base,2,.35,(1.2,1,.7),seed+13).tr((-.72,-.52,.0))]
+        o+=seam(A,c,q,q.uniform(0,6),(.05,.62),2.4,8,.15,**k)+seam(A,c,q,q.uniform(0,6),(.62,1.12),-2.1,8,.13,**k)+seam(C,c,q,q.uniform(0,6),(.25,1.1),2.2,7,.12,lim=.05,**k)
     return o
 OR=dict(copper=('#6d6f6e','#b8683a',11,{}),tin=('#565a5c','#c9ccd4',12,{}),iron=('#4a4234','#8a3b22',13,dict(dark='#3d382f')),crystal=('#2e3a3e','#3fa79d',14,dict(glow=True,spiky=True)),star=('#4a5a6a','#7f9fc0',15,dict(glow=True)))
 for _n,(b_,c_,s_,k_) in OR.items():
@@ -56,7 +52,7 @@ def mossy(ax,r0,x0,x1,a=(-1.1,1.1),q=None,c1='#4d6433',c2='#87a04c',nu=26,nv=13,
             b=noise.noise(Vector((x*17+ph[2],an*8,3)));r=r0(x)+(-.03 if g<0 else .008+h*math.sqrt(max(0,g))*(1+.35*b));c=np.array(ax(x));V.append(c+np.array([0,math.sin(an)*r,math.cos(an)*r]));t=np.clip(.35+.5*g+.35*b,0,1);C.append(k1*(1-t)+k2*t)
     for i in range(nu-1):
         for j in range(nv-1):F.append((i*nv+j,i*nv+j+1,(i+1)*nv+j+1,(i+1)*nv+j))
-    P=Part(V,F,'#fff',mat='bark');P.c=np.array(C);return P
+    P=Part(V,F,'#fff',mat='bark-');P.c=np.array(C);return P
 def capm(s,c,tilt=(0,0,0),stem='#d9cfb8',h=None):
     """гриб: ножка и шляпка с загнутым краем"""
     h=h or s*1.5;b=.35*s;return [tube([(0,0,-.03),(b*.3,0,h*.5),(0,0,h)],[.24*s,.17*s,.15*s],stem,7),lathe([(.0,.0),(.62*s,-.04*s),(1.*s,-.10*s),(1.04*s,.02*s),(.86*s,.30*s),(.48*s,.52*s),(0,.58*s)],13,c).tr((0,0,h),tilt)]

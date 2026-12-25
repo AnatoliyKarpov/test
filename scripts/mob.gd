@@ -3,7 +3,7 @@ var game
 var id := 0
 var type := ""
 var def := {}
-var mdl: Node3D
+var mdl: Node3D; var pelt: Pelt = null; var fid := 8.0; var gnw := .5
 var ap: AnimationPlayer
 var mat: ShaderMaterial
 var hp := 1.0
@@ -28,6 +28,11 @@ var cd := 1.0
 var vel := Vector3.ZERO
 var zone := -1
 var phase := 0
+var seq: Array = []          # расписание приёма хранителя
+var drive := Callable()
+var last := ""
+var nextm := ""
+var mcd := {}
 var pi := 0
 var charge := 0.0
 var cdir := Vector3.ZERO
@@ -54,8 +59,8 @@ var held_t := 0.0          # сидит в капкане
 var job := ""              # набег: loot, break, guard, run
 var loot := []
 const HUM := [{},{"r":["w_club","w_axe_flint","w_sword_bone","w_mace_stone"],"l":"w_shield_wood","b":"w_bow_wood","g":"w_gax_stone","a":1},{"r":["w_axe_bronze","w_sword_bronze","w_mace_bronze","w_spear_bronze"],"l":"w_shield_wood","b":"w_bow_wood","g":"w_gax_bronze","a":1},{"r":["w_axe_iron","w_sword_iron","w_mace_iron","w_spear_iron"],"l":"w_shield_bronze","b":"w_bow_core","g":"w_gax_iron","a":2},{"r":["w_axe_iron","w_sword_iron","w_mace_iron","w_dual_iron"],"l":"w_shield_iron","b":"w_bow_core","g":"w_gsw_iron","a":3}]
-const HUNT := {"wolf":["deer","hare"],"wolf2":["deer","hare"],"fox":["hare","b_part","b_ptar"]}
-func air() -> float: return fly if def.ai == "bird" else 0.0
+const HUNT := {"wolf":["deer","hare"],"wolf2":["deer","hare"],"wolf_c":["hare","deer"],"wolf_b":["deer","hare"],"fox":["hare","b_part","b_ptar"]}
+func air() -> float: return absf(fly) if def.ai == "bird" or def.has("bai") else 0.0
 static func hum_tier(stage: int) -> int: return 1 if stage < 7 else (2 if stage < 9 else (3 if stage < 12 else 4))
 var hum_ := false
 func _human() -> void:
@@ -72,36 +77,60 @@ const AN := ["idle","walk","run","graze"]
 func setup(g, i: int, t: String, p: Vector3) -> void:
 	game = g; id = i; type = t; def = DB.M[t]; tr = DB.mtier(t)
 	if def.has("hum"): _human()
-	else: mdl = Lib.actor(def.get("mdl",t)); add_child(mdl)
+	else: mdl = Lib.actor(def.get("mdl",t)); add_child(mdl); pelt = mdl.get_meta("pelt") if mdl.has_meta("pelt") else null; if pelt: pelt.set_coat(t)
 	hum_ = def.has("hum");  hunger = randf_range(8,60); ap = mdl.get_meta("ap") if not hum_ else null; mat = mdl.get_meta("mat"); position = p; tpos = p; home = p; goal = p; mhp = def.hp; hp = mhp; fly = .5 if def.has("fly") and not def.has("boss") else 0.0; yaw = randf()*TAU; tyaw = yaw
 	if def.has("glow"): var l := OmniLight3D.new(); l.light_color = Color(def.glow); l.omni_range = 5.0; l.light_energy = 1.6; l.position.y = 1.3; add_child(l)
 	if type == "boss6" or type == "boss4": var l := OmniLight3D.new(); l.light_color = Color(def.col); l.omni_range = 12.0; l.light_energy = 2.5; l.position.y = 4; add_child(l)
 	if not hum_: mdl.scale = Vector3.ONE*(.94+.12*fposmod(i*.37,1.0))*def.get("scl",1.0) if not def.has("boss") else Vector3.ONE
 	if NAT.is_empty(): NAT = JSON.parse_string(FileAccess.get_file_as_string("res://data/anims.json"))
-	nat = NAT.get(def.get("mdl",t),{})
-	if def.has("elite"): mat.set_shader_parameter("tint",Color(.72,.70,.74)); var l := Label3D.new(); l.text = DB.mob_name(t); l.position.y = 1.9+def.r*2.0; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.font_size = 40; l.pixel_size = .008; l.outline_size = 12; l.modulate = Color("ffcf8a"); l.no_depth_test = true; add_child(l)
+	nat = NAT.get(def.get("mdl",t),{}); if def.has("bai"): BossAnim.add(mdl,def.get("mdl",t)) # сначала: опирается на прямую стойку
+	if not hum_: MobMo.add(mdl,def.get("mdl",t))
+	if t == "boss1": mdl.scale = Vector3.ONE*1.18
+	if def.has("elite"): _mp("tint",Color(.72,.70,.74)); var l := Label3D.new(); l.text = DB.mob_name(t); l.position.y = 1.9+def.r*2.0; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.font_size = 40; l.pixel_size = .008; l.outline_size = 12; l.modulate = Color("ffcf8a"); l.no_depth_test = true; add_child(l)
 	if not def.has("boss") and def.ai != "bird": eye = Label3D.new(); eye.position.y = 1.7+def.r*1.7+fly; eye.billboard = BaseMaterial3D.BILLBOARD_ENABLED; eye.font_size = 64; eye.pixel_size = .009; eye.outline_size = 14; eye.no_depth_test = true; eye.visible = false; add_child(eye)
 	if type == "echo": pass
 	_play("idle"); vt = randf()*6
-	mat.set_shader_parameter("rim_amt", .5 if type in ["echo","brute2","boss6"] else .25)
+	_mp("rim_amt", .5 if type in ["echo","brute2","boss6"] else .25)
 func _play(a: String, sp := 1.0, bl := .15) -> void:
 	if hum_: anim = a; return
 	if ap.has_animation(a): anim = a; ap.play(a, bl, sp); if def.ai == "bird": Lib.wings(mdl,a in ["fly","glide"])
+	_bw(a)
+func _bw(a: String) -> void: # крылья хранителей видны только раскрытыми
+	if type == "boss2": Lib.wings(mdl,a in ["fly","glide","attack1","cast","gust","slam","dive","spawn"])
+	elif type == "boss1": var w := mdl.find_child("wings",true,false); if w: w.visible = a in ["leap","hover","land"]
 func do_anim(a: String, dur: float) -> void:
 	if hum_:
-		var an: String = DB.I[pl.eqv[0]].get("an","swing") if pl.eqv[0] != "" else "swing"; var axe: bool = "axe" in pl.eqv[0] or "mace" in pl.eqv[0] or "club" in pl.eqv[0]; var k: String = {"attack1":{"stab":["dg1","dg2"][randi()%2] if "dag" in pl.eqv[0] else "ss1" if pl.eqv[1].begins_with("w_shield") else "sp1","heavy":["ga1","ga2"][randi()%2],"great":["gs1","gs2"][randi()%2],"dual":"du1"}.get(an,["ax1","ax2"][randi()%2] if axe else ["sw1","sw2"][randi()%2]),"slam":("ga3" if an == "heavy" else "gs3") if an in ["heavy","great"] else "ax3","cast":"bow","hurt":"hurt","drink":"drink"}.get(a,"")
+		var c: String = pl.wc if pl.wc in ["sw","ax","mc","dg","du","sp","ss","gs","ga"] else "sw"; var k: String = {"attack1":c+str(1+randi()%2),"slam":c+"3","cast":"bow","hurt":"hurt","drink":"drink"}.get(a,"")
 		if a == "death": pl.pstate = 16; pl.ax.stop()
 		elif k != "": pl.ax.play(k,dur,true); if a in ["attack1","slam"]: pl.trail.start(dur*.22,dur*.7,Color(1,.9,.8))
 		anim = a; set_meta("al",dur); return
+	if a == "attack1" and pelt and ap.has_animation("attack3"): a = ["attack1","attack2","attack1","attack3"][randi()%4]
+	if pelt and is_inside_tree(): match a:
+		"attack1","attack2","attack3": get_tree().create_timer(dur*.5).timeout.connect(func(): if not dead: Snd.play("jaws",position,-3,.12,26))
+		"roar": Snd.play("wbark",position,0,.08,50); get_tree().create_timer(dur*.17).timeout.connect(func(): if not dead: Snd.play("wbark",position,1,.08,50))
+		"hurt": Snd.play("wgrunt",position,-2,.12,28)
+	if a == "hurt" and randf() < .5 and ap.has_animation("hurt2"): a = "hurt2"
 	if a == "death": a = Lib.death_of(mdl,id); if def.ai == "bird": Lib.wings(mdl,false)
-	if ap.has_animation(a): anim = a; ap.play(a, .08, ap.get_animation(a).length/dur); set_meta("al", dur)
-func flash() -> void: var tw := create_tween(); tw.tween_method(func(v): mat.set_shader_parameter("flash", v), .9, 0.0, .18)
+	if ap.has_animation(a): anim = a; ap.play(a, .08 if not def.has("bai") else .16, ap.get_animation(a).length/dur); set_meta("al", dur); _bw(a)
+func _mp(k: String, v) -> void: # мех рисуется слоями: параметр нужен каждому
+	if pelt: pelt.all(k,v)
+	else: mat.set_shader_parameter(k,v)
+func flash() -> void: var tw := create_tween(); tw.tween_method(func(v): _mp("flash", v), .9, 0.0, .18)
 func hurt(d: float, crit: bool, f: float, df := 0) -> void:
 	frac = f; flash(); game.fx.num(position+Vector3(0,1.6 if def.r < 1 else 3.4,0), str(int(ceil(d))), Color("ffd27a") if crit and df >= 0 else (Color.WHITE if df >= 0 else Color(.62,.62,.64)), (1.25 if crit else 1.0)*(1.0 if df == 0 else (1.12 if df > 0 else .72)))
 	if df < 0: Snd.play("block",position,-9,.15); game.fx.burst(position+Vector3(0,1.1,0),Color("ffd9a0"),6,.035,4.5,.25,6,true)
 	aware = 1.0; var c := {"wood":"6b4f33","boss2":"6b4f33","probe":"ffb45a","boss4":"6ff0e0","shard":"6ff0e0","echo":"9fd8ff","boss6":"9fd8ff","husk":"b9bdb9","brute2":"9fd8ff","wisp":"d8ffb0","drowned":"4f7a5a","toad":"8fae3a"}; if def.ai == "bird": game.fx.burst(position+Vector3(0,.3,0),Color(.85,.82,.76),16,.07,2.4,1.1,2.0)
 	game.fx.burst(position+Vector3(0,1,0), Color(c.get(def.get("mdl",type),"7a1712")), 18, .042, 3.8, .5, 11); _bar()
 	if not def.has("boss") and get_meta("al",0.0) <= 0 and def.r < .85: do_anim("hurt", .3)
+func _wild_idle(d: float) -> void: # между делом: принюхаться, отряхнуться; в кольце вокруг человека скалится
+	if dead: return
+	pelt.all("wetb",move_toward(float(pelt.last.get("wetb",0.0)),1.0 if game.env.rain > .3 or position.y < .05 else 0.0,d*(.12 if game.env.rain > .3 or position.y < .05 else .02)))
+	pelt.all("hack",move_toward(float(pelt.last.get("hack",0.0)),1.0 if st in ["chase","wind"] else 0.0,d*2.5))
+	var hs := Vector2(vel.x,vel.z).length(); if anim in ["sniff","shake"] and (hs > .35 or st in ["chase","wind"]): set_meta("al",0.0)
+	if anim == "graze" and get_meta("al",0.0) <= 0: gnw -= d; if gnw < 0: gnw = randf_range(3.0,5.5); Snd.play("gnaw",position,-6,.1,20)
+	fid -= d
+	if fid < 0:
+		fid = randf_range(8,22); if anim == "idle" and st in ["idle","walk","wait"] and get_meta("al",0.0) <= 0: var wt: bool = float(pelt.last.get("wetb",0.0)) > .5; var a := "shake" if wt or randf() < .22 else "sniff"; do_anim(a,1.7 if a == "shake" else 4.0); if a == "shake" and wt: pelt.all("wetb",.25); game.fx.burst(position+Vector3(0,.8,0),Color(.75,.82,.88,.7),26,.03,3.2,.6,7)
 func _bar() -> void:
 	if def.has("boss"): return
 	if bar == null:
@@ -112,14 +141,16 @@ func kill() -> void:
 	dead = true; frac = 0; if bar: bar.visible = false
 	if eye: eye.visible = false
 	if not hum_ and def.ai != "bird" and not def.has("fly") and not def.has("boss"): var gs := create_tween(); gs.tween_property(mdl,"quaternion",slope_q(game,position,yaw,def.r),.55)
-	set_meta("al", 99.0); do_anim("death", 1.0 if not def.has("boss") else 2.6)
+	set_meta("al", 99.0); do_anim("death", (1.0 if not pelt else ap.get_animation(Lib.death_of(mdl,id)).length*.92) if pelt else (1.0 if not MobMo.H.has(def.get("mdl",type)) else 1.9) if not def.has("boss") else 2.8)
 	if def.ai == "bird": var tb := create_tween(); tb.tween_property(self,"position:y",game.gy(position.x,position.z)+.05,maxf(.1,fly*.16)).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD); tb.tween_interval(1.4); tb.tween_callback(queue_free); return
-	if type in Life.CORP: get_tree().create_timer(1.3).timeout.connect(queue_free); return
+	if type in Life.CORP: get_tree().create_timer(1.3 if not pelt else 2.15).timeout.connect(queue_free); return
 	var L := 3.0 if not def.has("boss") else 7.0; var tw := create_tween(); tw.tween_interval(45.0 if hum_ else L) # тело лежит на земле, потом тает на месте, а не проваливается
 	var GI := find_children("*","GeometryInstance3D",true,false); tw.tween_method(func(v): for q in GI: if is_instance_valid(q): q.transparency = v,0.0,1.0,2.2); tw.tween_callback(queue_free)
 	if type in ["husk","echo","brute2","boss6"]: game.fx.smoke(position+Vector3(0,1,0), Color(.75,.8,.85), 1.2+def.r, 14)
 func _process(d: float) -> void:
+	if pelt: pelt.upd(game.cam.global_position,d); _wild_idle(d)
 	if dead:
+		var dv: Vector3 = get_meta("dv",Vector3.ZERO); if dv.length() > .05: position += dv*d; position.y = lerpf(position.y,game.gy(position.x,position.z),minf(1,d*10)); set_meta("dv",dv*exp(-4.0*d)) # падает с разбега и проезжает
 		if hum_: pl.vel = Vector3.ZERO; pl.yaw = yaw; pl.pstate = 16; pl._animate(d); position.y = lerpf(position.y,game.gy(position.x,position.z),minf(1,d*10))
 		return
 	stun = maxf(0, stun-d)
@@ -143,12 +174,14 @@ func _process(d: float) -> void:
 	elif get_meta("al",0.0) <= 0:
 		var hs := Vector2(vel.x,vel.z).length(); var w := "idle"; var tr: bool = ap.has_animation("trot"); var wl: float = maxf(def.walk*1.35,1.5); var md: float = lerpf(def.walk,def.run,.62)
 		if st == "stalk" and hs > .15 and hs < 3.0 and ap.has_animation("stalk"): w = "stalk"
-		elif hs > .22: w = "walk" if hs < wl else ("trot" if tr and hs < md else "run")
+		elif hs > .22: w = "walk" if hs < wl or not ap.has_animation("run") else ("trot" if tr and hs < md else ("lope" if pelt and hs < def.run*.80 and ap.has_animation("lope") else "run"))
 		elif st == "sleep" and ap.has_animation("sleep"): w = "sleep"
 		elif st in ["graze","eat"] and ap.has_animation("graze"): w = "graze"
-		if anim != w and (w in ["idle","sleep","graze"] or anim in ["idle","sleep","graze"] or get_meta("aw",0.0) <= 0): _play(w, 1.0, .22 if w != "sleep" else .7); set_meta("aw",.25)
+		if w == "idle" and pelt: if st in ["chase","wind"] and ap.has_animation("snarl"): w = "snarl"
+		if w == "idle" and pelt and get_meta("lz",0) == 1 and ap.has_animation("lie"): w = "lie"
+		if anim != w and (w in ["idle","sleep","graze","snarl","lie"] or anim in ["idle","sleep","graze","snarl","lie"] or get_meta("aw",0.0) <= 0): _play(w, 1.0, .22 if w != "sleep" else .7); set_meta("aw",.25)
 		set_meta("aw",get_meta("aw",0.0)-d)
-		if anim in ["walk","trot","run","stalk"]: var nt: float = nat.get(anim,hs)*mdl.scale.x; ap.speed_scale = clampf(hs/maxf(.2,nt), .45, 1.9)
+		if anim in ["walk","trot","lope","run","stalk"]: var nt: float = nat.get(anim,hs)*mdl.scale.x; ap.speed_scale = clampf(hs/maxf(.2,nt), .45, 1.9)
 		else: ap.speed_scale = 1.0
 	else: ap.speed_scale = 1.0
 	if sp > .3 and not def.has("fly") and def.ai != "bird": # следы зверя
@@ -173,12 +206,16 @@ func _near() -> Array:
 	for k in game.players:
 		var p = game.players[k]
 		if p.has_meta("dead") and p.get_meta("dead"): continue
-		if k == 1 and game.ui.dev.ghost or game.S.get("lob",0): continue
+		if game.ui.dev.gh.has(k) or game.S.get("lob",0): continue
 		var q := Vector2(p.position.x-position.x, p.position.z-position.z).length()
 		if q < bd: bd = q; b = k
 	return [b, bd]
 func ai(d: float) -> void:
 	born += d; cd -= d; stt -= d; enr = maxf(0, enr-d)
+	if def.has("bai"):
+		if stun > 0:
+			BossAI.stop(self); if st == "wind": stt = 0.0
+		else: BossAI.tick(self,d)
 	if stun > 0: return
 	if held_t > 0 and st != "wind": return
 	if def.ai == "bird": _bird(d); return
@@ -223,14 +260,16 @@ func ai(d: float) -> void:
 		if bs and st == "chase" and dist > 60: hp = minf(mhp, hp+mhp*.01*d*10)
 		aware = 0; _wander(d); return
 	if st != "chase":
-		st = "chase"; cd = maxf(cd, .55)
-		for k in game.mobs: var m = game.mobs[k]; if m != self and m.type == type and not m.dead and m.position.distance_to(position) < 10: m.aware = maxf(m.aware,.95); m.lastp = lastp
+		st = "chase"; cd = maxf(cd, .55); lost = 0.0; lastp = P.position; lastv = Vector3.ZERO
+		for k in game.mobs: var m = game.mobs[k]; if m != self and m.type == type and not m.dead and m.position.distance_to(position) < 10: m.aware = maxf(m.aware,.95); m.lastp = lastp; m.lost = 0.0
 		if def.has("call") and randf() < .5: Net.all("snd", [def.call, position.x, position.z, 2, 70])
 		elif def.has("elite"): Net.all("snd", ["roar4", position.x, position.z, 0, 80])
 	var v: Vector3 = P.position-position; v.y = 0; var u := v.normalized(); var face := atan2(u.x,u.z); var ad := absf(angle_difference(face, yaw))
 	# огонь отпугивает Тихих
 	if type == "husk" and game.near_fire(P.position, 4.5) and dist < 9 and enr <= 0: _move(-u.rotated(Vector3.UP,.7), def.walk*1.6, d); return
-	if def.has("boss"): _boss(d, P, u, dist, face, ad); return
+	if def.has("bai"): BossAI.think(self,d,P,u,dist,face,ad); return
+	if lost > .55 and not (type in ["husk","echo"] and enr > 0): _seek(d); return
+	sgoal = Vector3.INF
 	if wf: Pack.fight(self,d,P,u,dist,face,ad); return
 	if hum_: Hum.fight(self,d,P,u,dist,face,ad); return
 	var want: float = def.reach*.75+def.r*.4
@@ -273,12 +312,24 @@ func lob(at: Vector3) -> void: # навесной выстрел в точку: 
 		var q := at-position; var l := Vector2(q.x,q.z).length(); var fc := atan2(q.x,q.z); var hs := 13.0; var T := l/hs; var vy: float = (game.gy(at.x,at.z)-position.y-1.3)/T+.5*15.0*T
 		Net.all("proj",[[id,position.x+sin(fc)*.6,position.y+1.3,position.z+cos(fc)*.6,fc+randf_range(-.03,.03),hs,def.dmg,"ffffff","",4.0,"i_arrow_fly",0,"",vy,"w_arrow_flint",0,""]]); Net.all("snd",["bow_shoot",position.x,position.z,-2,40]))
 # взгляд и слух
+var lost := 0.0 # сколько секунд никого не видит и не слышит
+var lastv := Vector3.ZERO
+var sgoal := Vector3.INF
+func _seek(d: float) -> void: # потерял след: бежит туда, где видел в последний раз, обнюхивает всё вокруг и только потом уходит
+	var e := lastp+lastv*minf(lost,1.1)*.8; e.y = position.y; var v := e-position; v.y = 0
+	if lost < 5.0 and v.length() > 1.8 and sgoal == Vector3.INF: _move(v.normalized(),def.run*(.95 if lost < 1.5 else .72),d); return
+	if sgoal == Vector3.INF or Vector2(sgoal.x-position.x,sgoal.z-position.z).length() < 1.2:
+		if get_meta("sn",0.0) <= 0: set_meta("sn",randf_range(1.0,2.2)); sgoal = lastp+Vector3(randf_range(-1,1),0,randf_range(-1,1))*(3.0+lost*.7)
+	if get_meta("sn",0.0) > 0: set_meta("sn",get_meta("sn")-d); yaw += sin(born*2.1+id)*d*1.3; return
+	_move((Vector3(sgoal.x,position.y,sgoal.z)-position).normalized(),def.walk*1.7,d)
+	if lost > 13.0+fmod(id*1.7,6.0): aware = 0; enr = 0; st = "idle"; goal = home; stt = 4; sgoal = Vector3.INF; lost = 0.0
 func _look(P, dist: float, d: float) -> void:
 	if def.has("boss"): aware = 1.0 if dist < def.sense else 0.0; return
 	var sn: bool = P.pstate & 32; var qt: float = DB.I[P.eqv[5]].get("quiet",1.0) if P.eqv[5] != "" else 1.0; var ng: float = game.night(); var lit: bool = P.eqv[1] in ["w_torch","w_lantern"]
-	var rg: float = def.sense*1.45*(1.0-(.32*ng if not lit else -.15*ng))*(.55 if sn else 1.0)*qt*((1.0-.3*game.env.rain)*(.62 if game.weather == "fog" else 1.0)); if sn and game.world.grass_at(P.position.x,P.position.z) > .45: rg *= .68
+	var rg: float = def.sense*game.df("sense")*1.45*(1.0-(.32*ng if not lit else -.15*ng))*(.55 if sn else 1.0)*qt*((1.0-.3*game.env.rain)*(.62 if game.weather == "fog" else 1.0)); if sn and game.world.grass_at(P.position.x,P.position.z) > .45: rg *= .68
 	if st in ["sleep","eat"]: rg *= .3 if st == "sleep" else .7
 	if P.boat != 0: rg *= .7
+	if P.pstate & 32768: rg *= .4; qt *= .2 # отзвук Неясыти
 	var an := absf(angle_difference(atan2(P.position.x-position.x,P.position.z-position.z), yaw)); var g := 0.0
 	if dist < rg and an < 1.0: g = (1.0-.75*dist/rg)*2.1
 	elif dist < rg*.55 and an < 1.85: g = .7*(1.0-dist/(rg*.55))
@@ -286,8 +337,10 @@ func _look(P, dist: float, d: float) -> void:
 	var nr: float = (1.2 if sn else {"run":10.5,"jog":6.0,"walk":4.0}.get(P.anim,1.6))*qt; if P.ax.act != "" and P.ax.act.substr(0,2) in ["sw","ax","mi","sp","ss"]: nr = maxf(nr,12)
 	if P.anim == "sneak" and P.vel.length() < .4: nr = .5
 	if dist < nr: g += .45+1.0*(1.0-dist/nr)
-	if g > 0: aware = minf(1.0,aware+g*d); lastp = P.position
-	else: aware = maxf(0,aware-d*(.13 if st == "chase" else .2))
+	if type in Pack.W and g <= 0 and dist < 15 and aware < .62: # чует по ветру: настораживается, но не знает, где именно
+		var wd := Vector2(position.x-P.position.x,position.z-P.position.z).normalized(); if wd.dot(Vector2(.987,.161)) > .55: aware = minf(.62,aware+d*.34); lastp = P.position+Vector3(randf_range(-5,5),0,randf_range(-5,5)) if fmod(born,1.4) < d else lastp
+	if g > 0: aware = minf(1.0,aware+g*d); lastp = P.position; lastv = P.vel; lost = 0.0
+	else: aware = maxf(0,aware-d*(.09 if st == "chase" else .2)); lost += d
 	if panic > 0 and def.ai != "flee": aware = 1
 func _los(q: Vector3) -> bool:
 	var a := position+Vector3(0,1.2,0); var b := q+Vector3(0,1.1,0)
@@ -307,7 +360,7 @@ func _calm(d: float) -> void:
 	if st == "eat": return
 	if st in ["hunt","stalk"]: _hunt(d); return
 	if type in Pack.W and prey != null: _hunt(d); return
-	if type in ["deer","hare","boar","bear","wolf","wolf2"] and (game.night() > .6) == (not type in ["wolf","wolf2"]) and not game.hush_on and enr <= 0 and not (type in ["wolf","wolf2"] and game.night() > .2) and ap.has_animation("sleep"):
+	if (type in ["deer","hare","boar","bear"] or type in Pack.W) and (game.night() > .6) == (not type in Pack.W) and not game.hush_on and enr <= 0 and not (type in Pack.W and game.night() > .2) and ap.has_animation("sleep"):
 		if position.distance_to(home) > 9: _wander(d); return
 		if st != "sleep": stt = randf_range(1,6) if get_meta("sl",0) == 0 else stt; set_meta("sl",1); if stt <= .1: st = "sleep"
 		if st == "sleep": return
@@ -359,44 +412,6 @@ func _move(u: Vector3, sp: float, d: float) -> void:
 	b = game.world.cave_clip(position,b); position.x = b.x; position.z = b.z
 	if hum_ or def.has("boss") or def.has("fly") or def.ai == "bird": yaw = lerp_angle(yaw, atan2(u.x,u.z) if look_y == INF else look_y, minf(1,d*(9 if hum_ else 7)))
 
-func _boss(d: float, P, u: Vector3, dist: float, face: float, ad: float) -> void:
-	var f := hp/mhp; var np: int = def.pat.size(); var ph := mini(np-1, int((1-f)*np))
-	if ph > phase: phase = ph; Net.all("snd", [def.snd, position.x, position.z, 6, 120]); Net.all("bphase", [id, phase]); _wind("cast", 1.6); stt = 1.4; cd = .6; Net.all("tele", [[id,3,position.x,position.z,0,16.0,0,1.5,def.dmg*.6,"",1]]); return
-	var want: float = def.reach*.8
-	if cd > 0 or (ad > .7 and dist < 12):
-		if dist > want: _move(u, def.run*(.75 if cd > 0 else 1.0)*(1+.12*phase), d)
-		else: yaw = lerp_angle(yaw, face, minf(1,d*4))
-		return
-	var L: Array = def.pat[phase]; var k: String = L[pi%L.size()]; var fast := 1.0-.13*phase
-	if k == "melee" and dist > def.reach+1.0:
-		if dist < 16:
-			_move(u, def.run*(1.1+.12*phase), d)
-			if born-get_meta("cs",born) > 3.0: pi += 1; set_meta("cs", born)
-		else: pi += 1
-		if not has_meta("cs"): set_meta("cs", born)
-		return
-	pi += 1; remove_meta("cs"); cd = def.cd*fast*randf_range(.8,1.2); var D: float = def.dmg; var s: String = def.get("st",""); yaw = face; var p := position
-	match k:
-		"melee": var w: float = def.wind*fast; _wind("attack1", w/.5); stt = w+.35; _tele(0, p, face, def.reach+def.r*.6, 1.05, w, D, s, 1); if phase > 0: get_tree().create_timer(w+.45).timeout.connect(func(): if not dead and stun <= 0: do_anim("attack1", .9); Net.all("manim",[id,"attack1",.9]); _tele(0, position, yaw, def.reach+def.r*.6, 1.05, .45, D*.9, s, 1)); stt = w+1.0
-		"slam": var w := 1.15*fast; _wind("slam", w/.52); stt = w+.5; _tele(1, p, face, def.reach*1.35, 0, w, D*1.35, s, 1); if phase > 0: get_tree().create_timer(w).timeout.connect(func(): if not dead: Net.all("tele", [[id,3,p.x,p.z,0,17.0,0,1.5,D*.7,"",1]]))
-		"charge": var w := .9*fast; _wind("attack1", w/.5); _tele(2, p, face, 15.0, def.r+.5, w, D*1.2, s, 1); cdir = Vector3(sin(face),0,cos(face)); st = "wind"; stt = w+.05; get_tree().create_timer(w).timeout.connect(func(): if not dead and stun <= 0: st = "charge"; charge = 1.0; Net.all("snd",[def.snd,position.x,position.z,0,60]))
-		"volley": _wind("cast", 1.3); stt = 1.1; for w2 in 1+phase: get_tree().create_timer(.65+.45*w2).timeout.connect(func():
-				if dead: return
-				var a := []; var n := 12+4*phase if def.boss in [4,6] and w2%2 == 0 else 5+2*phase; var full := n >= 12; var fc := atan2(P.position.x-position.x, P.position.z-position.z) if is_instance_valid(P) else yaw
-				for i in n: a.append([id, position.x, position.y+1.3, position.z, (TAU*i/n+w2*.2) if full else fc+(i-(n-1)/2.0)*.2, 9.0+phase, D*.55, def.col, s, 2.6, "orb", 0, ""])
-				Net.all("proj", a); Net.all("snd", ["cast",position.x,position.z,0,60]))
-		"rain": _wind("cast", 1.6); stt = 1.2; for w2 in 3+phase*2: get_tree().create_timer(.4+.42*w2).timeout.connect(func():
-				if dead: return
-				var a := []
-				for k2 in game.players: var q = game.players[k2]; if q.position.distance_to(position) < 45: a.append([id,1,q.position.x+q.vel.x*.35,q.position.z+q.vel.z*.35,0,2.3+.25*phase,0,.95,D*.8,s,1])
-				for i in 2+phase: a.append([id,1,position.x+randf_range(-13,13),position.z+randf_range(-13,13),0,2.3,0,1.1,D*.8,s,1])
-				Net.all("tele", a))
-		"ring": _wind("slam", 1.7); stt = 1.6; for w2 in 1+phase: get_tree().create_timer(.85+.75*w2).timeout.connect(func(): if not dead: Net.all("tele", [[id,3,position.x,position.z,0,20.0,0,1.9,D*.75,"",1]]); Net.all("snd", ["bell_mid",position.x,position.z,2,90]))
-		"summon":
-			var c := 0
-			for k2 in game.mobs: if game.mobs[k2].type == def.add and not game.mobs[k2].dead and game.mobs[k2].position.distance_to(position) < 40: c += 1
-			if c >= 4+game.players.size(): cd = .1; return
-			_wind("cast", 1.5); stt = 1.3; for i in 1+phase+game.players.size()/2: var a := randf()*TAU; var m = game.spawn(def.add, position+Vector3(cos(a),0,sin(a))*7); m.enr = 40; m.set_meta("add", id)
 # ---------- птицы: клюют, пугаются, улетают ----------
 func flush(from: Vector3) -> void: # взлёт от опасности
 	if st == "fly" and flyt > 0 and circ == Vector3.INF: return
@@ -436,6 +451,6 @@ func _bird(d: float) -> void:
 		if v.length() < .2 or (def.has("water") != (game.world.h(goal.x,goal.z) < -.05) and not type in ["b_gull"]): st = "idle"; return
 		position += v.normalized()*def.walk*d; yaw = lerp_angle(yaw,atan2(v.x,v.z),minf(1,d*8))
 
-const PK := {"boar":1,"deer":1,"e_boar":1,"boss1":1,"wolf":2,"wolf2":2,"e_wolf":2,"fox":2,"hare":2,"bear":2,"e_bear":2,"boss5":2,"toad":3,"e_toad":3,"frog":3,"spider":4,"e_weaver":4,"e_mother":4,"seal":4} # вид следа
+const PK := {"boar":1,"deer":1,"e_boar":1,"boss1":1,"wolf":2,"wolf2":2,"wolf_c":2,"wolf_b":2,"e_wolf":2,"fox":2,"hare":2,"bear":2,"e_bear":2,"boss5":2,"toad":3,"e_toad":3,"frog":3,"spider":4,"e_weaver":4,"e_mother":2,"seal":4} # вид следа
 static func slope_q(g, p: Vector3, y: float, r: float) -> Quaternion: # тело лежит на склоне, а не висит над ним
 	var L := clampf(r*.8,.3,1.4); var n := Vector3(g.gy(p.x-L,p.z)-g.gy(p.x+L,p.z),L*2,g.gy(p.x,p.z-L)-g.gy(p.x,p.z+L)).normalized(); return Quaternion(Vector3.UP,n)*Quaternion(Vector3.UP,y)

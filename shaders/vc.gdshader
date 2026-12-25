@@ -9,7 +9,8 @@ uniform float scl = 1.0;
 uniform float wetb = 0.0;
 uniform float rot = 0.0;
 varying vec3 rp; varying flat float mid;
-void vertex(){ rp=vec3(UV.x,UV2.x,UV.y); mid=UV2.y; }
+uniform float slim=0.0; // на сколько вжать ткань, чтобы она пряталась под доспехом
+void vertex(){ rp=vec3(UV.x,UV2.x,UV.y); mid=UV2.y; VERTEX-=NORMAL*slim; }
 void fragment(){
 	Det d=detail(rp,mid,scl); int m=int(mid+0.02);
 	vec3 k0=COLOR.rgb; float wm=mix(1.0,step(0.93,min(k0.r,min(k0.g,k0.b))/max(max(k0.r,max(k0.g,k0.b)),1e-4)),tint_white); vec3 c=matcol(k0*mix(vec3(1.0),tint.rgb,wm),d.col); c*=0.62+0.5*d.h;

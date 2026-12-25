@@ -20,14 +20,14 @@ func go():
 			if OS.has_environment('PH') and t < P.find(z)*int(OS.get_environment('PH')): continue
 			var pl = z[0]; var st: String = z[1][0]; var act := ""; if "+" in st: act = st.get_slice("+",1); st = st.get_slice("+",0)
 			var hs: float = SP.get(st,0.0); pl.fight_t = 5.0 if st == "fight" or act != "" else 0.0; pl.ax.go("idle_c" if st == "fight" else st); var off_: bool = st in ["sit","sitc","sleep","death","death2","death3"]; var it: Dictionary = get_root().get_node("DB").I.get(pl.eqv[0],{}); var H: String = pl._carry(it,hs)
-			if act in ["bow_hold","xb_hold","block","block_w","block_2h","chg"]:
+			if act in ["bow_hold","xb_hold","block","block_w"] or act.begins_with("chg_") or act.begins_with("blk_"):
 				if pl.ax.act != act: pl.ax.play(act,1.0)
 			elif act != "":
 				if OS.has_environment("VID"):
 					var ls: Array = act.split(","); if t%27 == 3: pl.ax.play(ls[(t/27)%ls.size()],.85); pl.fight_t = 5.0
 				elif t == T-1-int(z[1][3] if z[1].size() > 3 else "9"): pl.ax.play(act,.8)
 			elif H != "" and not off_ and pl.ax.act != H: pl.ax.play(H,1.0)
-			pl._bear(it,hs,off_); pl.ax.tick(1/30.0,hs)
+			pl._bear(it,hs,off_); pl.ax.tick(1/30.0,hs); pl._slip(1/30.0)
 		await process_frame
 		if OS.has_environment('VID') and t >= 20: RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw; get_root().get_texture().get_image().save_jpg('/tmp/vid/%04d.jpg' % (t-20),.92); RenderingServer.render_loop_enabled = false
 	RenderingServer.render_loop_enabled = true

@@ -1,6 +1,12 @@
 class_name Pack
 # Волки думают стаей: крадутся, окружают, нападают по очереди, отскакивают, бросают погоню, делят добычу
-const W := ["wolf","wolf2","e_wolf"]
+const W := ["wolf","wolf2","wolf_c","wolf_b","e_wolf","e_mother"]
+static func kind(g, t: String, p: Vector3) -> String: # у каждого места свой волк
+	if t != "wolf" and t != "wolf2": return t
+	var b: int = g.world.biome(p.x,p.z); if b == 5: return "wolf2"
+	if t == "wolf2": return t
+	var q: Dictionary = g.world.info.poi.get("bor",{}); if not q.is_empty() and Vector2(p.x-q.x,p.z-q.z).length() < 95: return "wolf_b"
+	return "wolf_c" if b in [0,1] else "wolf"
 static func mates(m: Mob, r := 30.0) -> Array: # стая по старшинству: первым вожак
 	var o := [m]
 	for k in m.game.mobs: var q: Mob = m.game.mobs[k]; if q != m and q.type in W and not q.dead and q.position.distance_to(m.position) < r and not q.has_meta("lone"): o.append(q)

@@ -18,7 +18,7 @@ func _process(d: float) -> void:
 	if acc < 1.0/62: return
 	acc -= 1.0/60
 	if rain > .03: # каждая капля оставляет свой круг
-		for i in int(rain*9.0+randf()): push(Vector3(org.x+randf()*W,0,org.y+randf()*W),.13,-.010-.012*randf())
+		for i in int(rain*1.6+randf()): push(Vector3(org.x+randf()*W,0,org.y+randf()*W),.13,-.007-.010*randf())
 	var tx := W/N; var no := ((Vector2(game.me.position.x,game.me.position.z-2.0)-Vector2(W,W)/2)/tx).round()*tx; var sh := ((no-org)/tx).round(); org = no
 	k = 1-k; var m := mt[k]; m.set_shader_parameter("shift",sh); m.set_shader_parameter("org",org); m.set_shader_parameter("cnt",q.size()); var a := PackedVector4Array(q); a.resize(32); m.set_shader_parameter("sp",a); q.clear()
 	vp[k].render_target_update_mode = SubViewport.UPDATE_ONCE; born += 1

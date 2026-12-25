@@ -70,16 +70,38 @@ func warm_at(p: Vector3, r: float) -> bool:
 	return false
 
 # ---------- туши ----------
-const CORP := ["boar","deer","hare","wolf","wolf2","bear","e_boar","e_bear","e_wolf","e_mother"]
+const CORP := ["boar","deer","hare","wolf","wolf2","wolf_c","wolf_b","bear","e_boar","e_bear","e_wolf","e_mother"]
+func _place(n: Node3D, c: Array, a: float, d: float) -> void:
+	var t := Vector3(c[1],0,c[2]); var q := Vector3(n.position.x,0,n.position.z)
+	if q.distance_to(t) > .004 or n.position.y == 0.0: q = q.lerp(t,minf(1,d*14)); n.quaternion = n.quaternion.slerp(Mob.slope_q(game,q,c[3],DB.M[c[0]].r),minf(1,d*12))
+	n.position = Vector3(q.x,game.gy(q.x,q.z)-.16*clampf((a-.3)/.6,0,1),q.z)
+func _rot(n: Node3D, v: float) -> void:
+	if n.has_meta("pelt"): var p: Pelt = n.get_meta("pelt"); p.all("rot",snappedf(v,.02)); p.upd(game.cam.global_position,0.0)
+	else: n.get_meta("mat").set_shader_parameter("rot",v)
 func corpse_age(c: Array) -> float: return (game.S.t-c[4])/Game.DAY
+var dirt := {}; var dsh := 0.0
+func _shove(d: float) -> void: # тело можно сдвинуть ногами; с крутого склона оно сползает само
+	var C: Dictionary = game.S.get("corpses",{}); dsh -= d
+	for id in C:
+		var c: Array = C[id]; if not DB.M.has(c[0]): continue
+		var r: float = DB.M[c[0]].r*float(DB.M[c[0]].get("scl",1.0)); var w := clampf(.42/maxf(r,.2),.12,.85); var mv := Vector2.ZERO
+		for pid in game.players:
+			var p = game.players[pid]; var o := Vector2(c[1]-p.position.x,c[2]-p.position.z); var R := .42+r*.95; var L := o.length(); if L > R or L < .01 or absf(p.position.y-game.gy(c[1],c[2])) > 1.2: continue
+			var v := Vector2(p.vel.x,p.vel.z); if v.length() < .3 or v.dot(o) <= 0: continue
+			mv += o/L*minf(R-L,v.length()*d)*w; c[3] = float(c[3])+clampf(v.cross(o/L)*.9,-2.0,2.0)*d*w
+		var g := Vector2(game.gy(c[1]-.5,c[2])-game.gy(c[1]+.5,c[2]),game.gy(c[1],c[2]-.5)-game.gy(c[1],c[2]+.5)); if g.length() > .62: mv += g*d*1.4
+		if mv.length() > .0004: c[1] = float(c[1])+mv.x; c[2] = float(c[2])+mv.y; dirt[id] = 1
+	if dsh <= 0 and dirt.size(): dsh = .1; for id in dirt: if C.has(id): Net.all("corpse~",[id,C[id][1],C[id][2],C[id][3]])
+	if dsh >= .1: dirt.clear()
 func _corpses(d: float) -> void:
+	if Net.is_host(): _shove(d)
 	var me: Player = game.me; var C: Dictionary = game.S.get("corpses",{})
 	for id in C.keys():
 		var c: Array = C[id]; var a := corpse_age(c); var st := 0 if a < .3 else (1 if a < .9 else 2); var dist := Vector2(c[1]-me.position.x,c[2]-me.position.z).length()
 		if Net.is_host() and a > 2.1: Net.all("corpse-",[id]); continue
 		var n: Node3D = cnodes.get(id); if n and (dist > 75 or n.get_meta("st") != st): n.queue_free(); cnodes.erase(id); n = null
-		if n == null and dist < 65 and game.S.t-c[4] > 1.15: n = _cnode(c,st,int(c[6]) if c.size() > 6 else int(id)); cnodes[id] = n
-		if n and st < 2 and n.has_meta("mat"): n.get_meta("mat").set_shader_parameter("rot",clampf(a/.9,0,1)); n.position.y = game.gy(c[1],c[2])-.16*clampf((a-.3)/.6,0,1)
+		if n == null and dist < 65 and game.S.t-c[4] > (1.15 if not c[0] in Pack.W else 2.0): n = _cnode(c,st,int(c[6]) if c.size() > 6 else int(id)); cnodes[id] = n
+		if n and st < 2 and n.has_meta("mat"): _rot(n,clampf(a/.9,0,1)); _place(n,c,a,d)
 	for id in cnodes.keys(): if not C.has(id): cnodes[id].queue_free(); cnodes.erase(id)
 func _cnode(c: Array, st: int, cid := 0) -> Node3D:
 	var D: Dictionary = DB.M[c[0]]; var s: float = D.get("scl",1.0); var n: Node3D; var hold := Node3D.new(); add_child(hold)
@@ -89,6 +111,7 @@ func _cnode(c: Array, st: int, cid := 0) -> Node3D:
 		if st == 1:
 			var g := GPUParticles3D.new(); g.amount = 14; g.lifetime = 2.2; var m := ParticleProcessMaterial.new(); m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .5; m.gravity = Vector3.ZERO; m.initial_velocity_min = .4; m.initial_velocity_max = 1.1; m.spread = 180; m.turbulence_enabled = true; m.turbulence_noise_strength = 3.0; m.turbulence_noise_scale = 1.4; m.color = Color(.05,.05,.05); g.process_material = m; var b := BoxMesh.new(); b.size = Vector3(.025,.02,.03); var k := StandardMaterial3D.new(); k.albedo_color = Color(.06,.06,.05); b.material = k; g.draw_pass_1 = b; g.position.y = .6; hold.add_child(g); game._loopsnd(hold,"flies"); hold.get_child(hold.get_child_count()-1).volume_db = -12
 	hold.add_child(n); if n.has_meta("mat"): hold.set_meta("mat",n.get_meta("mat"))
+	if n.has_meta("pelt"): n.get_meta("pelt").set_coat(c[0]); hold.set_meta("pelt",n.get_meta("pelt"))
 	n = hold; n.position = Vector3(c[1],game.gy(c[1],c[2]),c[2]); n.quaternion = Mob.slope_q(game,n.position,c[3],D.r); n.set_meta("st",st); return n
 func corpse_near(p: Vector3, r: float) -> int:
 	var C: Dictionary = game.S.get("corpses",{}); var b := 0; var bd := r
@@ -125,7 +148,7 @@ func _wild(d: float) -> void:
 			if bio == 5: L += ["b_ptar","b_ptar","b_ptar","fox"]
 			if riv != Vector3.INF and not sea and bio in [1,2,3]: L += ["b_duck","b_duck","b_duck","frog"]
 			if sea or bio == 0: L += ["b_gull","b_gull","b_gull"]
-			if (sea or bio == 0) and p.length() > 700: L += ["seal"]
+			if sea and bio == 5: L += ["seal"] # только у холодных берегов
 			if p.y > 9 and bio in [1,2,5] and randf() < .35: L = ["b_eagle"]
 		else: L = {1:["fox"],2:["b_owl","b_owl","fox"],3:["frog","frog"],5:["fox"]}.get(bio,[])
 		L = L.filter(func(t): return not kinds.has(t)); if L.is_empty(): continue
@@ -274,11 +297,11 @@ func _ghosts(d: float) -> void:
 func _hunts(d: float) -> void:
 	if not Net.is_host(): return
 	huntt -= d; if huntt > 0: return
-	huntt = randf_range(150,330); if game.boss or game.hush_on or game.mobs.size() > 34: return
+	huntt = randf_range(520,1100); if game.calm() or game.boss or game.hush_on or game.mobs.size() > 34: return
 	for pid in game.players:
 		var p: Vector3 = game.players[pid].position; var bio: int = game.world.biome(p.x,p.z); if not bio in [1,2,5]: continue
-		var a := randf()*TAU; var o := p+Vector3(cos(a),0,sin(a))*30; if game.gy(o.x,o.z) < .6 or game._bnear(o,20).size() > 2 or game.world.slope(o.x,o.z) > .7: huntt = 12; return
-		var pr = game.spawn("deer",o); var u: Vector3 = (p-o).normalized().rotated(Vector3.UP,.75); pr.panic = 12.0; pr.goal = o+u*60; pr.home = pr.goal; pr.yaw = atan2(u.x,u.z)
+		var a := randf()*TAU; var o := p+Vector3(cos(a),0,sin(a))*44; if Vector2(p.x-2,p.z-806).length() < 90 or game.in_base(p) or game.gy(o.x,o.z) < .6 or game._bnear(o,30).size() > 1 or game.world.slope(o.x,o.z) > .7: huntt = 12; return
+		var pr = game.spawn("deer",o); var u: Vector3 = (p-o).normalized().rotated(Vector3.UP,.85*(1 if randf() < .5 else -1)); pr.panic = 12.0; pr.goal = o+u*60; pr.home = pr.goal; pr.yaw = atan2(u.x,u.z)
 		for i in randi_range(2,3): var w = game.spawn("wolf" if bio != 5 else "wolf2",o-u*(7+i*2.4)+Vector3(u.z,0,-u.x)*(i-1)*2.6); w.prey = pr; w.st = "hunt"; w.stt = 16.0; w.set_meta("hp",1); w.set_meta("hl",randf_range(10,18)); w.home = pr.goal; w.yaw = pr.yaw; if i == 0: Net.all("snd",["howl",w.position.x,w.position.z,-4,80])
 		return
 func _process(d: float) -> void:

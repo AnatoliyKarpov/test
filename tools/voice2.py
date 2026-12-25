@@ -15,7 +15,9 @@ def pitch(x,f):  # тон ниже без растяжения речи — ру
     return y
 def comp(x,th=.25,ra=3.):
     e=np.sqrt(np.maximum(lp(x*x,12),1e-9));e=np.maximum(e,1e-4);g=np.where(e>th,(th+(e-th)/ra)/e,1);return x*g
+ONLY=sys.argv[1:]
 for k,i in M.items():
+    if ONLY and i not in ONLY:continue
     f=S+f'raw/{k}.mp3'
     if not os.path.exists(f):print('нет',i);continue
     x=np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',f,'-ar',str(sr),'-ac','1','-f','f32le','-'],capture_output=True).stdout,np.float32).astype(float)

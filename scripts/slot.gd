@@ -56,5 +56,7 @@ func _draw() -> void:
 				var v := float(DB.dur(s))/m
 				if v < .999: draw_rect(Rect2(6,W-7,W-12,3),Color(0,0,0,.75)); draw_rect(Rect2(6,W-7,(W-12)*v,3),Color("c8463a").lerp(Color("8fbf6a"),clampf(v*1.3,0,1)))
 				if v <= 0: draw_line(Vector2(8,8),Vector2(W-8,W-8),Color(Th.RED,.85),2.5,true); draw_line(Vector2(W-8,8),Vector2(8,W-8),Color(Th.RED,.85),2.5,true)
+		if s and DB.I[id].has("per"): # сколько зарядов осталось: видно прямо на ячейке
+			var pr: int = DB.I[id].per; var ch: int = s.get("ch",0); for i in pr: draw_rect(Rect2(6+i*(W-12)/pr,W-13,(W-12)/pr-1.0,4),Color("6ff0e0") if i < ch else Color(0,0,0,.6))
 		if cd > 0: draw_rect(Rect2(3,3+(W-6)*(1-cd),W-6,(W-6)*cd),Color(0,0,0,.6))
 	if key != "": draw_string_outline(Th.body, Vector2(5,15), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0,0,0,.7)); draw_string(Th.body, Vector2(5,15), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Th.DIM)

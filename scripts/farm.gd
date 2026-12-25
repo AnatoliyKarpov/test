@@ -15,12 +15,23 @@ func host_tick(d: float) -> void: # раз в пару секунд: едят, �
 		var q: Dictionary = K[b.t]; var last: float = b.get("nx",game.S.t); var dt: float = clampf((game.S.t-last)/Game.DAY,0,3.0); b["nx"] = game.S.t
 		var an: float = b.get("an",0.0); if an < .5 or dt <= 0: continue
 		var hay := 1.0; for h in game._bnear(Vector3(b.x,0,b.z),14): if game.S.builds[h].t == "b_haystack": hay = .55
+		if b.get("fd",0.0) < 6.0: _auto(id,b) # корм сам приходит из сундуков лагеря
 		var need := an*.5*dt*hay; var fd: float = b.get("fd",0.0); var eat := minf(fd,need); if eat <= 0: continue
 		var k := eat/need*dt; var a0 := int(an); var p0 := int(b.get("pr",0.0)); var f0 := ceili(fd)
 		b["fd"] = fd-eat; b["pr"] = minf(b.get("pr",0.0)+an*q.rate*k,24.0); if an >= 2: b["an"] = minf(an+an*.16*k,q.cap)
 		if int(b.an) != a0: Net.all("bset",[id,"an",b.an]); Net.all("snd",[{"hare":"cloth","bird":"flutter","boar":"boar"}[q.k],b.x,b.z,-6,30])
 		if int(b.pr) != p0: Net.all("bset",[id,"pr",b.pr])
 		if ceili(b.fd) != f0: Net.all("bset",[id,"fd",b.fd])
+func _auto(id: int, b: Dictionary) -> void:
+	var p := Vector3(b.x,0,b.z); var left := 12; var R := 18.0 if game.camp_lv(p) < 2 else 45.0
+	for k in game._bnear(p,R):
+		var bx = game.S.boxes.get(str(k)); if not bx is Array: continue
+		for f in ["i_fiber","i_herb","i_mushroom","i_berry"]:
+			var have := 0; for s in bx: if s and s.id == f: have += int(s.n)
+			var u := mini(left,have); if u > 0: game.on_host("box_use",[str(k),f,u],1); left -= u
+			if left <= 0: break
+		if left <= 0: break
+	if left < 12: b["fd"] = b.get("fd",0.0)+12-left; Net.all("bset",[id,"fd",b.fd])
 func host_use(from: int, a: Array) -> void: # [постройка, что сделать, вещь]
 	var id := int(a[0]); if not game.S.builds.has(id): return
 	var b: Dictionary = game.S.builds[id]; if not K.has(b.t): return
@@ -46,7 +57,7 @@ func open(id: int) -> void:
 	act.call("Насыпать корм ×5",have >= 5 and fd < 55,_feed.bind(id))
 	act.call("Собрать %s (%d)" % [q.pr[1],pr],pr > 0,func(): Net.ask("farm",[id,"take",0]); me._act("gather",.7); me.xp("gather",2); Snd.play("pickup"))
 	act.call("Забить одного",n > 0,func(): Net.ask("farm",[id,"kill",0]))
-	v.add_child(Th.lab("Корм: ягоды, грибы, травы, волокно. "+{"hare":"Кролики попадаются в силок живыми.","bird":"Птицы попадаются в силок живыми.","boar":"Кабана поймай в капкан и угости: 4 ягоды или гриба."}[q.k],14,Th.DIM))
+	v.add_child(Th.lab("Корм: ягоды, грибы, травы, волокно. Берётся и сам из сундуков рядом. "+{"hare":"Кролики попадаются в силок живыми.","bird":"Птицы попадаются в силок живыми.","boar":"Кабана поймай в капкан и угости: 4 ягоды или гриба."}[q.k],14,Th.DIM))
 func _feed(id: int) -> void:
 	var left := 5
 	for f in FEED:

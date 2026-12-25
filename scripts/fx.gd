@@ -47,6 +47,39 @@ static func puff() -> StandardMaterial3D:
 func num(p: Vector3, t: String, c: Color, s := 1.0) -> void:
 	var l := Label3D.new(); l.text = t; l.modulate = c; l.outline_modulate = Color(0,0,0,.8); l.outline_size = 10; l.font_size = 44; l.pixel_size = .009*s; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.no_depth_test = true; l.position = p+Vector3(randf_range(-.4,.4),.2,0); add_child(l)
 	var tw := create_tween().set_parallel(); tw.tween_property(l, "position:y", l.position.y+1.3, .8).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC); tw.tween_property(l, "modulate:a", 0.0, .35).set_delay(.45); tw.tween_property(l, "outline_modulate:a", 0.0, .35).set_delay(.45); tw.chain().tween_callback(l.queue_free)
+func clods(p: Vector3, v: Vector3, n := 8, c := Color("4e3b2a"), sz := .055) -> void: # комья летят в одну сторону и падают
+	var k := "c%s%.2f%.2f%.2f" % [c.to_html(),snappedf(v.x,.5),snappedf(v.y,.5),snappedf(v.z,.5)]
+	if not mats.has(k):
+		var m := ParticleProcessMaterial.new(); m.direction = v.normalized(); m.spread = 16; m.initial_velocity_min = v.length()*.7; m.initial_velocity_max = v.length()*1.2; m.gravity = Vector3(0,-9.8,0); m.scale_min = .5; m.scale_max = 1.7; m.angular_velocity_min = -200; m.angular_velocity_max = 200; m.color = c; m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE; m.emission_sphere_radius = .10; mats[k] = m
+	var g := GPUParticles3D.new(); g.amount = n; g.one_shot = true; g.explosiveness = .96; g.lifetime = .62; g.process_material = mats[k]; g.draw_pass_1 = _bx(sz,false); g.position = p; add_child(g); g.emitting = true; get_tree().create_timer(.95).timeout.connect(g.queue_free)
+# --- звук из резонатора: дуги из уплотнённого воздуха; клик расходится веером, зажатие сходится в витой луч ---
+static var arcm: ArrayMesh
+static var beamm: ArrayMesh
+static func _arc() -> ArrayMesh: # дуга стенкой: UV.x вдоль, UV.y по высоте
+	if arcm: return arcm
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := 28
+	for i in n: for q in [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]: var u: float = (i+q[0])/float(n); var a := (u-.5)*2.0; st.set_uv(Vector2(u,q[1])); st.set_normal(Vector3(sin(a),0,cos(a))); st.add_vertex(Vector3(a,float(q[1])-.5,0.0))
+	arcm = st.commit(); return arcm
+static func _beam() -> ArrayMesh:
+	if beamm: return beamm
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := 40; var m := 10
+	for i in n: for j in m: for q in [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]: var u: float = (i+q[0])/float(n); var v: float = (j+q[1])/float(m); st.set_uv(Vector2(v,u)); st.set_normal(Vector3(cos(v*TAU),sin(v*TAU),0)); st.add_vertex(Vector3(cos(v*TAU),sin(v*TAU),u))
+	beamm = st.commit(); return beamm
+func _smat(kind: int) -> ShaderMaterial: var s := ShaderMaterial.new(); s.shader = load("res://shaders/sonic.gdshader"); s.set_shader_parameter("kind",kind); return s
+func sonic(pl, wait: float, strong: bool) -> void:
+	await get_tree().create_timer(wait).timeout
+	if not is_instance_valid(pl): return
+	var W: Dictionary = DB.I.w_reson; var f := Vector3(sin(pl.yaw),0,cos(pl.yaw)); var o: Vector3 = pl.position+Vector3(0,1.12,0)+f*.85; var root := Node3D.new(); root.position = o; root.rotation.y = pl.yaw; add_child(root)
+	Snd.play("reson2" if strong else "reson",pl.position,0,.04,60); game.cam_shake(pl.position,.22 if strong else .06)
+	var fl := OmniLight3D.new(); fl.light_color = Color("a8f0e2"); fl.light_energy = 2.2 if strong else .9; fl.omni_range = 7; root.add_child(fl); var tw := create_tween().set_parallel(); tw.tween_property(fl,"light_energy",0.0,.7)
+	var R: float = W.reach*(1.45 if strong else 1.0); var ar: float = deg_to_rad(W.arc*(.42 if strong else 1.0))*.5
+	for i in (5 if not strong else 6): # дуги бегут одна за другой, каждая мягче предыдущей
+		var m := MeshInstance3D.new(); m.mesh = _arc(); var mt := _smat(0); m.material_override = mt; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; m.custom_aabb = AABB(Vector3(-20,-3,-2),Vector3(40,6,40)); mt.set_shader_parameter("ang",ar); mt.set_shader_parameter("amp",.85-i*.12); mt.set_shader_parameter("r",.2); mt.set_shader_parameter("hgt",1.0); root.add_child(m); m.visible = false
+		var dl := i*(.085 if not strong else .07); var T := 1.05 if not strong else .85; tw.tween_callback(m.show).set_delay(dl); tw.tween_method(func(v): mt.set_shader_parameter("r",lerpf(.3,R,v)); mt.set_shader_parameter("p",v),0.0,1.0,T).set_delay(dl).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_SINE)
+	if strong:
+		var b := MeshInstance3D.new(); b.mesh = _beam(); var bm := _smat(1); b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.scale = Vector3(.55,.55,R); root.add_child(b); tw.tween_method(func(v): bm.set_shader_parameter("p",v),0.0,1.0,1.0)
+	tw.chain().tween_callback(root.queue_free)
+	for k in 3: var gp := pl.position+f*(1.6+k*2.2) as Vector3; gp.y = game.gy(gp.x,gp.z); smoke(gp+Vector3(0,.12,0),Color(.72,.70,.62),.22 if not strong else .34,3) # пыль приподнялась
 func ring(p: Vector3, r: float, c: Color, t := .5) -> void:
 	var m := _plane(p, r, 3, c); var mt: ShaderMaterial = m.material_override; var tw := create_tween(); tw.tween_method(func(v): mt.set_shader_parameter("p", v), 0.0, 1.0, t); tw.tween_callback(m.queue_free)
 func _plane(p: Vector3, r: float, shape: int, c: Color, arc := PI, w := 0.0) -> MeshInstance3D:

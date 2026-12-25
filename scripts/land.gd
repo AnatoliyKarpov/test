@@ -79,6 +79,11 @@ func _paint() -> void:
 					if not t in ["tree_dead","tree_burn","tree_burn2"]: var cr: float = {"tree_oak":3.1,"tree_willow":3.2,"tree_pine":2.3,"tree_maple":2.7,"tree_fir":2.6,"tree_aspen":1.4}.get(t,2.1)*s; _disc(x,z,cr*1.15,Color(0,.4,0)); _disc(x,z,cr*.85,Color(0,.6,0))
 				elif pr > 0.0: _disc(x,z,pr*s*1.02+.10,CUT)
 				elif t in ["bones","p_stone"]: _disc(x,z,.22,CUT)
+	for c in game.S.get("mow",{}):
+		var x := int(c)%2048-1023.5; var z := int(c)/2048-1023.5; if x > a.x and x < b.x and z > a.y and z < b.y: _disc(x+_hs(x,z)*.3-.15,z+_hs(z,x)*.3-.15,.80,Color(0,0,1))
+	for o in game.S.get("terr",{}): # вскопано или насыпано: голая рыхлая земля
+		var c := int(o); var x := (c%N+.5)*2.0-1024.0; var z := (c/N+.5)*2.0-1024.0; if x < a.x or x > b.x or z < a.y or z > b.y: continue
+		var t: float = absf(game.S.terr[o]); if t > .05: _disc(x,z,minf(1.55,.75+t*1.6),Color(1,0,1))
 	for i in world.statics.size():
 		var s: Array = world.statics[i]; if s[1] < a.x or s[1] > b.x or s[2] < a.y or s[2] > b.y or game.S.gone.has(i): continue
 		for q in world.COL.get(s[0],[]): var v := Vector2(q[0],q[1]).rotated(-s[3])*float(s[6]); _disc(s[1]+v.x,s[2]+v.y,q[2]*s[6]+.14,CUT)
@@ -96,7 +101,22 @@ func _paint() -> void:
 			_rect(q.x,q.z,c,0,CUT if not Game.B_ROOF.has(q.t) else Color(0,1,0))
 		elif D.snap == "edge": _rect(q.x,q.z,Rect2(-1.1,-.26,2.2,.52),q.r*PI/2,CUT)
 		elif q.t == "b_campfire": _disc(q.x,q.z,1.0,CUT)
-		elif not q.t in ["b_boat","b_snare","b_logtrap","b_trap","b_garden"]: var bb: AABB = Lib.mesh(D.m).get_aabb(); _rect(q.x,q.z,Rect2(bb.position.x,bb.position.z,bb.size.x,bb.size.z).grow(.12),q.r*PI/4,CUT)
+		elif not q.has("on") and not q.t in ["b_boat","b_boat4","b_snare","b_logtrap","b_trap","b_garden"]: var bb: AABB = Lib.mesh(D.m).get_aabb(); _rect(q.x,q.z,Rect2(bb.position.x,bb.position.z,bb.size.x,bb.size.z).grow(.12),q.r*PI/4,CUT)
+static func mown(p: Vector3, yaw: float) -> Array: # клетки по метру под одним махом косы
+	var o := []; var f := Vector2(sin(yaw),cos(yaw))
+	for i in range(floori(p.x)-3,floori(p.x)+4): for j in range(floori(p.z)-3,floori(p.z)+4):
+		var v := Vector2(i+.5-p.x,j+.5-p.z); var l := v.length(); if l < 2.5 and (l < .75 or v.normalized().dot(f) > .34): o.append(i+1024+(j+1024)*2048)
+	return o
+func grassy(c: int) -> bool: # растёт ли в этой клетке трава
+	var x := c%2048-1023.5; var z := c/2048-1023.5; if world.h(x,z) < .1 or world.biome(x,z) in [5,6,7] or cut(x,z) > .5: return false
+	var L0: Color = world.layer(0,x,z); return L0.r+L0.g+L0.b*.8 > .25
+func cut(x: float, z: float) -> float:
+	if img == null or org.x > 1e8: return 0.0
+	var q := (Vector2(x,z)-org)/W*R; return img.get_pixel(clampi(int(q.x),0,R-1),clampi(int(q.y),0,R-1)).r
+func mow(p: Vector3, yaw: float) -> void:
+	if not game.S.has("mow"): game.S["mow"] = {}
+	for c in mown(p,yaw): if grassy(c): game.S.mow[str(c)] = 1
+	dirty = true; age = 1.0
 func _process(d: float) -> void:
 	if hdirty: hdirty = false; htex.update(himg)
 	for c in redo.keys():
@@ -123,12 +143,14 @@ static func _vn(x: float, y: float) -> float:
 	var i := floorf(x); var j := floorf(y); var u := x-i; var v := y-j; u = u*u*(3-2*u); v = v*v*(3-2*v); return lerpf(lerpf(_hs(i,j),_hs(i+1,j),u),lerpf(_hs(i,j+1),_hs(i+1,j+1),u),v)
 func pud(x: float, z: float) -> float: # глубина лужи 0..1, как в шейдере земли
 	var P: float = game.env.pudl; if P < .01 or world.biome(x,z) in [5,6,7]: return 0.0
-	var qx := x+(_vn(x*.47+3.1,z*.47+3.1)-.5)*2.6; var qz := z+(_vn(x*.47+17.7,z*.47+17.7)-.5)*2.6; var ax := qx*.8-qz*.6; var az := qx*.6+qz*.8
-	var n := _vn(ax*.27+7.3,az*.27+7.3)*.60+_vn((ax*.36+az*.93)*.71+2.1,(az*.36-ax*.93)*.71+2.1)*.30+_vn(x*2.3,z*2.3)*.10; var lim := .86-.29*P; var v := smoothstep(lim,lim+.10,n); if v <= 0: return 0.0
-	return v*(1-smoothstep(.10,.26,world.slope(x,z)))*(1-cover(x,z))
+	var qx := x+(_vn(x*.47+3.1,z*.47+3.1)-.5)*3.0+(_vn(x*1.31+5.3,z*1.31+5.3)-.5)*.9; var qz := z+(_vn(x*.47+17.7,z*.47+17.7)-.5)*3.0+(_vn(x*1.31+11.9,z*1.31+11.9)-.5)*.9; var ax := qx*.8-qz*.6; var az := qx*.6+qz*.8
+	var n := _vn(ax*.27+7.3,az*.27+7.3)*.62+_vn((ax*.36+az*.93)*.71+2.1,(az*.36-ax*.93)*.71+2.1)*.32+_vn(x*2.3,z*2.3)*.06; var lim := .90-.33*P; if n < lim: return 0.0
+	var ex := x+(_vn(x*.9+31.0,z*.9+31.0)-.5)*2.4; var ez := z+(_vn(x*.9+57.0,z*.9+57.0)-.5)*2.4; var sl := Vector2(world.h(ex+2,ez)-world.h(ex-2,ez),world.h(ex,ez+2)-world.h(ex,ez-2)).length()*.25
+	return smoothstep(lim,lim+.11,n-smoothstep(.05,.30,sl)*.42-smoothstep(0.0,.8,cover(x,z))*.45)
 func surf(x: float, z: float) -> String: # какой звук у шага именно здесь
 	var c := Vector2i(floori(x/2),floori(z/2))
 	if game.lifts.has(c) or game.ramps.has(c): return "step_wood"
+	if world.on_pier(x,z) > world.h(x,z)+.1: return "step_wood"
 	if game.floors.has(c):
 		for id in game._bnear(Vector3(x,0,z),1.5): if game.S.builds[id].t == "b_floor2": return "step_rock"
 		return "step_wood"

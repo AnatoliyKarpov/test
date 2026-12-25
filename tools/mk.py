@@ -103,8 +103,16 @@ def tube(pts,rs,c='#888',seg=7,**k):
     for i in range(len(pts)-1):
         for j in range(seg):
             a=i*seg+j;b=i*seg+(j+1)%seg; f.append((a,b,b+seg,a+seg))
-    f.append(tuple(range(seg))[::-1]);o=(len(pts)-1)*seg;f.append(tuple(range(o,o+seg)))
-    return Part(v,f,c,**k)
+    f.append(tuple(range(seg))[::-1]);o=(len(pts)-1)*seg;f.append(tuple(range(o,o+seg)));P=Part(v,f,c,**k)
+    if P.m in(1,2):   # волокна коры и досок идут вдоль палки
+        a=abs(pts[-1]-pts[0]);P.m+=(.5,.25,0)[int(np.argmax(a))]
+    return P
+def flames(L):
+    """языки пламени: [(x,y,z,высота)]. Все четыре угла в одной точке, разворачивает шейдер"""
+    v=[];f=[];uv=[];t=[];h=[]
+    for i,(x,y,z,s) in enumerate(L):
+        o=len(v);v+=[(x,y,z)]*4;uv+=[(0,1),(1,1),(1,0),(0,0)];t+=[(i*.618+.137)%1]*4;h+=[s]*4;f.append((o,o+1,o+2,o+3))
+    P=Part(v,f,'#ffffff',n=np.array([[0,0,1.]]*len(v)));P.rp=np.c_[np.array(uv,float),t];P.mv=np.array(h);P.flame=True;P.glow=True;return P
 def cone(r,h,c='#888',seg=7,**k): return lathe([(r,0),(r*.5,h*.55),(.004,h)],seg,c,**k)
 def rock(r,c='#777',sub=2,amp=.25,sq=(1,1,.75),seed=0,moss=None,**k):
     import bmesh
@@ -130,7 +138,7 @@ def leaves(cen,rad,n,size,c1,c2,seed=0,droop=0.):
 def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
     V=np.concatenate([p.v for p in parts]);C=np.concatenate([p.c for p in parts]);F=[];S=[];G=[];o=0;N=[];anyn=any(p.n is not None for p in parts)
     for p in parts:
-        F+=[tuple(i+o for i in f) for f in p.f];S+=[p.smooth]*len(p.f);G+=[1 if p.glow else 2 if hasattr(p,'uvl') else 0]*len(p.f);o+=len(p.v)
+        F+=[tuple(i+o for i in f) for f in p.f];S+=[p.smooth]*len(p.f);G+=[3 if hasattr(p,'flame') else 1 if p.glow else 2 if hasattr(p,'uvl') else 0]*len(p.f);o+=len(p.v)
     me=bpy.data.meshes.new(name);me.from_pydata(V.tolist(),[],F);me.update()
     me.polygons.foreach_set('use_smooth',S);me.polygons.foreach_set('material_index',G)
     if ao:
@@ -154,7 +162,11 @@ def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
     ls=np.zeros(len(me.polygons),int);lt=np.zeros(len(me.polygons),int);me.polygons.foreach_get('loop_start',ls);me.polygons.foreach_get('loop_total',lt)
     fm=np.repeat(np.array([MI[li[a]] for a in ls]),lt)
     # glTF переворачивает V, поэтому заранее 1-v. Оси как в Godot: x, z=-y, y=z
-    u0.data.foreach_set('uv',np.c_[V[li,0],1+V[li,1]].ravel());u1.data.foreach_set('uv',np.c_[V[li,2],1-fm].ravel())
+    RP=V.copy();i_=0
+    for p in parts:   # своя развёртка: u, v и третье число вместо места в покое
+        if hasattr(p,'rp'):RP[i_:i_+len(p.v)]=np.c_[p.rp[:,0],-p.rp[:,1],p.rp[:,2]]
+        i_+=len(p.v)
+    u0.data.foreach_set('uv',np.c_[RP[li,0],1+RP[li,1]].ravel());u1.data.foreach_set('uv',np.c_[RP[li,2],1-fm].ravel())
     if any(hasattr(p,'uvl') for p in parts):   # кожа с настоящей развёрткой
         U_=np.zeros(len(me.loops)*2);u0.data.foreach_get('uv',U_);U_=U_.reshape(-1,2);l0=0
         for p in parts:
@@ -162,7 +174,7 @@ def to_mesh(parts,name='m',ao=True,aorays=20,aodist=1.2):
             if hasattr(p,'uvl'):U_[l0:l0+nl]=p.uvl
             l0+=nl
         u0.data.foreach_set('uv',U_.ravel())
-    for n_,e in(('vc',0),('glow',1))+((('skin',2),) if any(hasattr(p,'uvl') for p in parts) else ()):
+    for n_,e in(('vc',0),('glow',1))+((('skin',2),) if any(hasattr(p,'uvl') or hasattr(p,'flame') for p in parts) else ())+((('flame',3),) if any(hasattr(p,'flame') for p in parts) else ()):
         m=bpy.data.materials.get(n_)
         if not m:
             m=bpy.data.materials.new(n_)
