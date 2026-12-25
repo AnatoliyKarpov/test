@@ -89,7 +89,7 @@ func _play(a: String, sp := 1.0, bl := .15) -> void:
 	if ap.has_animation(a): anim = a; ap.play(a, bl, sp); if def.ai == "bird": Lib.wings(mdl,a in ["fly","glide"])
 func do_anim(a: String, dur: float) -> void:
 	if hum_:
-		var an: String = DB.I[pl.eqv[0]].get("an","swing") if pl.eqv[0] != "" else "swing"; var axe: bool = "axe" in pl.eqv[0] or "mace" in pl.eqv[0] or "club" in pl.eqv[0]; var k: String = {"attack1":{"stab":"ss1" if pl.eqv[1].begins_with("w_shield") else "sp1","heavy":"ga1","great":"gs1","dual":"du1"}.get(an,["ax1","ax2"][randi()%2] if axe else ["sw1","sw2"][randi()%2]),"slam":"ga1" if an in ["heavy","great"] else "ax3","cast":"bow","hurt":"hurt","drink":"drink"}.get(a,"")
+		var an: String = DB.I[pl.eqv[0]].get("an","swing") if pl.eqv[0] != "" else "swing"; var axe: bool = "axe" in pl.eqv[0] or "mace" in pl.eqv[0] or "club" in pl.eqv[0]; var k: String = {"attack1":{"stab":["dg1","dg2"][randi()%2] if "dag" in pl.eqv[0] else "ss1" if pl.eqv[1].begins_with("w_shield") else "sp1","heavy":["ga1","ga2"][randi()%2],"great":["gs1","gs2"][randi()%2],"dual":"du1"}.get(an,["ax1","ax2"][randi()%2] if axe else ["sw1","sw2"][randi()%2]),"slam":("ga3" if an == "heavy" else "gs3") if an in ["heavy","great"] else "ax3","cast":"bow","hurt":"hurt","drink":"drink"}.get(a,"")
 		if a == "death": pl.pstate = 16; pl.ax.stop()
 		elif k != "": pl.ax.play(k,dur,true); if a in ["attack1","slam"]: pl.trail.start(dur*.22,dur*.7,Color(1,.9,.8))
 		anim = a; set_meta("al",dur); return
@@ -188,7 +188,7 @@ func ai(d: float) -> void:
 		return
 	if st == "charge":
 		charge -= d; var np = position+cdir*def.run*1.9*d; if game.world.climb(position,np).distance_to(np) > .02: charge = 0
-		var q: Vector3 = game.push_builds(game.world.push(np, def.r), def.r)
+		var q: Vector3 = game.step(position,game.push_builds(game.world.push(np, def.r), def.r))
 		if charge <= 0 or q.distance_to(np) > .12 or game.gy(q.x,q.z) < -.9: st = "chase"; cd = def.cd; if q.distance_to(np) > .12: game.hit_build(position+cdir*1.2, def.dmg*1.5)
 		position.x = q.x; position.z = q.z; return
 	panic = maxf(0,panic-d); var n := _near(); var t: int = n[0]; var dist: float = n[1]; var P = game.players.get(t); tgt = t
@@ -266,6 +266,12 @@ func _ranged(face: float, dist: float) -> void:
 			var vy := .5*15.0*ty/18.0-.2; Net.all("proj",[[id, position.x+sin(fc)*.6, position.y+1.3, position.z+cos(fc)*.6, fc+randf_range(-.07,.07), 18.0, dm, "ffffff", "", 4.0, "i_arrow_fly", 0, "", vy, "w_arrow_flint", 0, ""]]); Net.all("snd",["bow_shoot",position.x,position.z,-2,40]); return
 		for i in n: a.append([id, position.x+sin(face)*.6, position.y+1.1, position.z+cos(face)*.6, face+(i-(n-1)/2.0)*.24, 10.5, dm, def.col, def.get("st",""), 1.6, "orb", 0, ""])
 		Net.all("proj", a); Net.all("snd", ["cast", position.x, position.z, -8, 30]))
+func lob(at: Vector3) -> void: # навесной выстрел в точку: стрела летит по дуге через стену
+	_wind("cast",1.0); stt = .75
+	get_tree().create_timer(.55).timeout.connect(func():
+		if dead or stun > 0: return
+		var q := at-position; var l := Vector2(q.x,q.z).length(); var fc := atan2(q.x,q.z); var hs := 13.0; var T := l/hs; var vy: float = (game.gy(at.x,at.z)-position.y-1.3)/T+.5*15.0*T
+		Net.all("proj",[[id,position.x+sin(fc)*.6,position.y+1.3,position.z+cos(fc)*.6,fc+randf_range(-.03,.03),hs,def.dmg,"ffffff","",4.0,"i_arrow_fly",0,"",vy,"w_arrow_flint",0,""]]); Net.all("snd",["bow_shoot",position.x,position.z,-2,40]))
 # взгляд и слух
 func _look(P, dist: float, d: float) -> void:
 	if def.has("boss"): aware = 1.0 if dist < def.sense else 0.0; return
@@ -343,7 +349,7 @@ func _move(u: Vector3, sp: float, d: float) -> void:
 		spd = move_toward(minf(spd,Vector2(vel.x,vel.z).length()+3.0),sp*(1.0-get_meta("lame",0.0)),d*(9.0+sp)); sp = spd; yaw = lerp_angle(yaw,atan2(u.x,u.z),minf(1,d*(5.5 if sp > 3 else 7.0))); if sp > 2.4: u = (u*.35+Vector3(sin(yaw),0,cos(yaw))*.65).normalized() if absf(angle_difference(yaw,atan2(u.x,u.z))) < 1.9 else Vector3(sin(yaw),0,cos(yaw))
 	if hum_ and game.world.gy_deep(position+u*1.2): u = u.rotated(Vector3.UP,1.2 if id%2 else -1.2)
 	var np: Vector3 = game.world.climb(position,position+u*sp*d) if not def.has("fly") else position+u*sp*d; if st in ["walk"] and np.distance_to(position) < sp*d*.3: st = "idle"
-	var h0: float = game.gy(position.x,position.z); var q: Vector3 = game.world.push(np, def.r*.8); var b: Vector3 = game.push_builds(q, def.r*.8)
+	var h0: float = game.gy(position.x,position.z); var q: Vector3 = game.world.push(np, def.r*.8); var b: Vector3 = game.step(position,game.push_builds(q, def.r*.8)) if not def.has("fly") else game.push_builds(q, def.r*.8)
 	if b.distance_to(q) > .02 and st == "chase":
 		stuck += d
 		if stuck > .5: stuck = 0; do_anim("attack1", .8); Net.all("manim", [id,"attack1",.8]); game.hit_build(position+u*(def.r+.7), def.dmg*1.2); st = "wind"; stt = .8

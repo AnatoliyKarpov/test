@@ -15,6 +15,7 @@ static func save_cfg() -> void:
 	var c := ConfigFile.new(); c.set_value("p","name",Net.pname); c.set_value("p","col",Net.pcol); c.set_value("p","trait",Net.trait_); c.set_value("p","sex",Net.sex); c.set_value("p","ip",me_.ip if me_ else ""); c.set_value("a","vol",Snd.vol); c.set_value("g","q",gq); c.set_value("g","G",G); c.set_value("g","fs",DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN); c.save("user://cfg.ini")
 var ip := ""
 func _ready() -> void:
+	get_tree().process_frame.connect(_cursor) # каждый кадр, даже когда игра на паузе
 	me_ = self; Lib.textures(); var K := {"up":[KEY_W,KEY_UP],"down":[KEY_S,KEY_DOWN],"left":[KEY_A,KEY_LEFT],"right":[KEY_D,KEY_RIGHT],"run":[KEY_SHIFT],"roll":[KEY_SPACE],"use":[KEY_E],"sneak":[KEY_CTRL,KEY_C]}
 	for a in K: InputMap.add_action(a); for k in K[a]: var e := InputEventKey.new(); e.physical_keycode = k; InputMap.action_add_event(a,e)
 	for q in [["atk",1],["blk",2]]: InputMap.add_action(q[0]); var e := InputEventMouseButton.new(); e.button_index = q[1]; InputMap.action_add_event(q[0],e)
@@ -35,7 +36,7 @@ func _notification(n: int) -> void:
 const PRE := [
 	{"scale":70,"aa":0,"shadow":1,"soft":0,"lights":0,"ao":0,"gi":0,"refl":0,"fog":0,"glow":1,"grass":35,"part":0},
 	{"scale":100,"aa":1,"shadow":2,"soft":0,"lights":1,"ao":1,"gi":0,"refl":0,"fog":0,"glow":1,"grass":70,"part":1},
-	{"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1},
+	{"scale":100,"aa":1,"shadow":2,"soft":1,"lights":2,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1},
 	{"scale":100,"aa":2,"shadow":3,"soft":1,"lights":4,"ao":2,"gi":0,"refl":1,"fog":2,"glow":1,"grass":100,"part":2}]
 static var G := {"scale":100,"aa":2,"shadow":2,"soft":1,"lights":3,"ao":1,"gi":0,"refl":0,"fog":1,"glow":1,"grass":100,"part":1,"vsync":1,"cap":0,"fps":0,"arc":1,"auto":1,"steps":1,"tut":0,"cur":1}
 static func gfx(q: int) -> void:
@@ -46,7 +47,7 @@ static func gset(k: String, v: int) -> void:
 	gfx_apply()
 static func gfx_apply() -> void:
 	var v := me_.get_viewport(); v.msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X][G.aa]; v.scaling_3d_scale = G.scale/100.0; v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if G.scale < 100 else Viewport.SCALING_3D_MODE_BILINEAR; v.positional_shadow_atlas_size = [1024,2048,4096,4096][G.shadow]
-	RenderingServer.directional_soft_shadow_filter_set_quality([0,1,3,3][G.shadow]); RenderingServer.positional_soft_shadow_filter_set_quality([0,1,3,3][G.shadow]); RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096,6144][G.shadow],true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([0,1,2,3][G.shadow]); RenderingServer.positional_soft_shadow_filter_set_quality([0,1,2,3][G.shadow]); RenderingServer.directional_shadow_atlas_set_size([1024,2048,4096,6144][G.shadow],true)
 	RenderingServer.environment_set_ssao_quality([0,2,3][G.ao],true,.5,2,50,300); RenderingServer.environment_set_ssil_quality(1,true,.5,2,50,300); RenderingServer.environment_set_volumetric_fog_volume_size([64,64,96][G.fog],64)
 	if RenderingServer.has_method("environment_set_ssr_half_size"): RenderingServer.call("environment_set_ssr_half_size",G.refl < 2)
 	if DisplayServer.get_name() != "headless": DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if G.vsync else DisplayServer.VSYNC_DISABLED)
@@ -55,6 +56,7 @@ static func gfx_apply() -> void:
 	if me_.game: me_.game.world.grass_q(G.grass/100.0)
 	save_cfg()
 func to_menu(m: String) -> void:
+	for t in TopWin.all.duplicate(): t.shut()
 	msg = m; Engine.time_scale = 1.0; get_tree().paused = false
 	if game: game.queue_free(); game = null
 	Net.close(); Snd.hush_up(); Snd.set_hush(0); Snd.music("menu",2.0)
@@ -97,9 +99,12 @@ static func _arrow() -> ImageTexture:
 		im.set_pixel(x,y,c)
 	im.generate_mipmaps(); return ImageTexture.create_from_image(im)
 func _process(d: float) -> void:
-	_cursor(); _autoq(d)
+	_autoq(d)
 	if is_instance_valid(hv): hv.ax.tick(d,0.0)
 	if stage3: t += d; var c := Vector3(-70+sin(t*.03)*16,0,604+cos(t*.025)*9); c.y = w.h(c.x,c.z); RenderingServer.global_shader_parameter_set("ppos",c+Vector3(0,0,6)); cam.look_at_from_position(c+Vector3(5,15,21),c+Vector3(5,1,0)); w.update_view(c)
+func _unhandled_input(e: InputEvent) -> void: # в главном меню Escape возвращает на шаг назад
+	if game != null or menu == null or not (e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE): return
+	for b in menu.find_children("*","Button",true,false): if b.text == "Назад": b.pressed.emit(); return
 func _clear() -> VBoxContainer:
 	if hst: hst.on(false)
 	if cl: cl.queue_free()

@@ -46,6 +46,20 @@ static func mesh(n: String, k := "*") -> Mesh:
 	for i in me.get_surface_count():
 		me.surface_set_material(i, gmat() if mi.mesh.surface_get_material(i).resource_name == "glow" else furm() if mi.mesh.surface_get_material(i).resource_name == "hair" else pmat(kind(n) if k == "*" else k))
 	sc.free(); _m[key] = me; return me
+static var _bows := {}
+static func bow(n: String) -> Array: # лук без тетивы и точки, к которым она привязана: тетиву в руках рисует герой
+	if _bows.has(n): return _bows[n]
+	var src := mesh(n,"low"); var out := ArrayMesh.new(); var hy := src.get_aabb().size.y; var up := Vector3.ZERO; var dn := Vector3.ZERO; var nu := 0; var nd := 0
+	for i in src.get_surface_count():
+		var a := src.surface_get_arrays(i); var V: PackedVector3Array = a[Mesh.ARRAY_VERTEX]; var I: PackedInt32Array = a[Mesh.ARRAY_INDEX]; var J := PackedInt32Array()
+		for k in range(0,I.size(),3):
+			var y0 := minf(V[I[k]].y,minf(V[I[k+1]].y,V[I[k+2]].y)); var y1 := maxf(V[I[k]].y,maxf(V[I[k+1]].y,V[I[k+2]].y))
+			if y1-y0 < hy*.7: J.append_array([I[k],I[k+1],I[k+2]]); continue
+			for q in 3: var v := V[I[k+q]]; if v.y > 0: up += v; nu += 1
+			for q in 3: var v := V[I[k+q]]; if v.y < 0: dn += v; nd += 1
+		if J.is_empty(): continue
+		a[Mesh.ARRAY_INDEX] = J; out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a); out.surface_set_material(out.get_surface_count()-1,src.surface_get_material(i))
+	_bows[n] = [out if nu > 0 else src,up/maxi(1,nu),dn/maxi(1,nd),nu > 0]; return _bows[n]
 static func inst(n: String, k := "*") -> MeshInstance3D:
 	var m := MeshInstance3D.new(); m.mesh = mesh(n, k)
 	if n == "fx_fire": m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # пламя теней не даёт

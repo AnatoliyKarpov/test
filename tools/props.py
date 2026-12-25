@@ -5,12 +5,16 @@ M={}
 def prop(f):M[f.__name__]=f;return f
 U=lambda a,b:rng.uniform(a,b)
 def trunk(h,r,c,bend=.15,seg=7,top=.35,roots=True,c2=None):
-    pts=[np.array([bend*math.sin(t*2.2)*h*.25,bend*math.cos(t*1.7)*h*.12,h*t]) for t in np.linspace(0,1,6)];rs=[r*(1.35 if i==0 and roots else 1)*(1-(1-top)*i/5) for i in range(6)]
-    o=[tube(pts,rs,c,seg)]
+    """ствол начинается точно в нуле, у земли расширяется; корни выходят из самого ствола и уходят в землю"""
+    b0=bend*h*.12;ax=lambda t:np.array([bend*math.sin(t*2.2)*h*.25,bend*math.cos(t*1.7)*h*.12-b0,h*t]);pts=[ax(t) for t in np.linspace(0,1,6)];rs=[r*(1-(1-top)*i/5) for i in range(6)]
+    T=[-.05/h,.018,.05,.10]+[.2,.4,.6,.8,1.] if roots else list(np.linspace(0,1,6));fl=lambda t:1+.62*max(0,1-max(0,t)/.10)**2 if roots else 1
+    o=[tube([ax(t) for t in T],[r*(1-(1-top)*max(0,t))*fl(t) for t in T],c,max(seg,8) if roots else seg)]
     if c2:o[0].speck(c2,.18)
     if roots:
-        for i in range(5):
-            a=i/5*6.28+U(-.3,.3);d=np.array([math.cos(a),math.sin(a),0]);o.append(tube([d*r*.6+[0,0,r*1.4],d*r*1.7+[0,0,r*.35],d*r*2.6+[0,0,-.08]],[r*.5,r*.36,r*.12],c,5))
+        n=6 if r>.18 else 5
+        for i in range(n):
+            a=i/n*6.283+U(-.28,.28);d=np.array([math.cos(a),math.sin(a),0]);s=np.array([-d[1],d[0],0])*U(-.5,.5)*r;L=U(2.5,3.7)*r
+            o.append(tube([d*r*.55+[0,0,r*2.0],d*r*1.18+[0,0,r*.95],d*r*1.75+s*.3+[0,0,r*.34],d*L*.82+s*.7+[0,0,r*.06],d*L+s+[0,0,-.09]],[r*.42,r*.46,r*.36,r*.22,r*.06],c,6))
     return o,pts
 def birch(h=6.2,s=1,c1='#5d7a2c',c2='#b4c254'):
     o,p=trunk(h,.16,'#d9d5c8',.22,7,.3,True,'#2d2a27')
@@ -61,7 +65,7 @@ def bare(h,r,c,n=9,seed=1,char=None):
     o,p=trunk(h,r,c,.3,7,.3)
     q=np.random.default_rng(seed)
     for i in range(n):
-        z=h*q.uniform(.38,.95);b=p[0]*0+[p[min(5,int(z/h*5))][0],p[min(5,int(z/h*5))][1],z];a=q.uniform(0,6.28);L=q.uniform(.6,1.5)*(1.25-z/h)*1.4;d=np.array([math.cos(a),math.sin(a),q.uniform(.2,.9)])*L;m=b+d*.5+[0,0,-.05];e=b+d
+        z=h*q.uniform(.38,.95);b=np.array([np.interp(z/h,np.linspace(0,1,6),[k[0] for k in p]),np.interp(z/h,np.linspace(0,1,6),[k[1] for k in p]),z]);a=q.uniform(0,6.28);L=q.uniform(.6,1.5)*(1.25-z/h)*1.4;d=np.array([math.cos(a),math.sin(a),q.uniform(.2,.9)])*L;m=b+d*.5+[0,0,-.05];e=b+d
         o.append(tube([b,m,e],[r*.36,r*.24,.01],c,5));o.append(tube([m,m+np.array([d[1],-d[0],d[2]])*.45],[r*.18,.006],c,4))
     if char:
         for x in o:x.grad(char,0,h*.7)

@@ -32,8 +32,13 @@ func _process(d: float) -> void:
 	if hv != t or pop > 0: hv = move_toward(hv,t,d*9); pop = move_toward(pop,0,d*5); queue_redraw()
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and cb.is_valid() and e.button_index in [1,2,3]: cb.call(self, e); accept_event()
-func _get_tooltip(_p) -> String: return "x" if (s or icon_id != "") and tip.is_valid() and not ghost and not busy else ""
-func _make_custom_tooltip(_t) -> Object: return tip.call(s.id if s else icon_id, s)
+const HN := {"ah":"Шлем","ab":"Броня","al":"Штаны и обувь","t":"Оберег","r":"Оружие или инструмент","l":"Щит, факел или фонарь"}
+func _get_tooltip(_p) -> String: # пустая ячейка сумки молчит, пустая ячейка снаряжения называет своё место
+	if busy or ghost: return ""
+	return "x" if (s or icon_id != "") and tip.is_valid() else HN.get(get_meta("sl",""),"") if has_meta("sl") else ""
+func _make_custom_tooltip(t) -> Object:
+	if s or icon_id != "": return tip.call(s.id if s else icon_id, s)
+	return Th.lab(HN.get(get_meta("sl",""),"Пусто") if t == "x" else t,16,Th.DIM)
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO,size); var eq: bool = s and s.get("e",false); var W := size.x
 	draw_style_box(Th.box(Color(.10,.098,.095,.94).lerp(Color(.24,.205,.155,.97),hv), Th.GOLD if (sel or eq) else (Color(.3,.27,.23).lerp(Th.GOLD,hv) if ok == 0 else (Th.GRN if ok > 0 else Th.RED)), 5, 0, 2 if sel or eq or ok != 0 else 1), r)

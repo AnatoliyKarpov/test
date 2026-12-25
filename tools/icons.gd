@@ -23,6 +23,7 @@ func go():
 		var nd: Node3D = L.inst(m,"low"); rt.add_child(nd); var w: bool = m.substr(0,2) in ["w_","u_"] and not m == "w_flask"; var sh: bool = m.begins_with("w_shield"); var dir := Vector3(.5,.72,1) if not w else Vector3(-1,.10,.30); var up := Vector3(0,1,.9).normalized() if w and not sh else Vector3.UP
 		var K := {"w_spear":.46,"u_thorn":.46,"w_jav":.6,"w_rod":.42,"w_gsw":.74,"w_gax":.74,"u_butcher":.8,"w_sword":.8,"w_axe":.84,"w_pick":.84,"w_bow":.8,"u_long":.76,"w_mace":.84,"w_hammer":.9,"w_arrow":.72,"w_torch":.85}
 		for q in K: if m.begins_with(q): nd.scale.y = K[q]
+		if m == "b_gate2": var g2: Node3D = L.inst("b_gate2door","low"); g2.position.x = -.9; nd.add_child(g2)
 		if m == "b_gate": var gd: Node3D = L.inst("b_gatedoor","low"); gd.position.x = -.8; nd.add_child(gd)
 		if sh: dir = Vector3(.28,.2,1)
 		if m == "w_shovel": dir = Vector3(-.5,.10,1); nd.scale.y = .8

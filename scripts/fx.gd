@@ -135,7 +135,7 @@ func _arrow(e: Dictionary, d: float) -> bool: # летит по дуге; true �
 					if e.hit.size() > a[15]: _stick(e,p,m); return true
 					Snd.play("arrow_hit",p)
 		if p.y <= g+.02: _stick(e,Vector3(p.x,g+.03,p.z)); return true
-		if g < -.05 and p.y < .02: ring(Vector3(p.x,.03,p.z),.7,Color(.8,.9,1,.6),.4); Snd.play("splash",p,-14,.2); n.queue_free(); return true
+		if g < -.05 and p.y < .02: game.rip.push(p,.18,-.12); Snd.play("splash",p,-14,.2); n.queue_free(); return true
 		if e.t > .03:
 			for j in game.world.near_props(p,2.7):
 				var t: String = game.world.ptype(j); var pr: Array = DB.P.get(t,[])

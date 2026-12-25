@@ -1,0 +1,2 @@
+global uniform sampler2D rtex:filter_linear,repeat_disable,hint_default_black; global uniform vec4 rorg; // живая рябь вокруг героя
+vec3 ripg(vec2 w){ if(rorg.w<0.5) return vec3(0.0); vec2 u=(w-rorg.xy)/rorg.z; vec2 e=min(u,1.0-u); if(min(e.x,e.y)<0.01) return vec3(0.0); float t=1.0/256.0; float c=textureLod(rtex,u,0.0).r; float a=textureLod(rtex,u+vec2(t,0.0),0.0).r-textureLod(rtex,u-vec2(t,0.0),0.0).r; float b=textureLod(rtex,u+vec2(0.0,t),0.0).r-textureLod(rtex,u-vec2(0.0,t),0.0).r; return vec3(a,b,c); }

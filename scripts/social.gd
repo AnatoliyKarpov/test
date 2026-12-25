@@ -51,14 +51,14 @@ func say(i: int) -> void:
 func on_say(pid: int, i: int) -> void:
 	var p = game.players.get(pid); if p == null: return
 	if SAY[i][0] != "Танец": bubble(p,SAY[i][0],Color("fff2d8"))
-	if SAY[i][1] != "em_dance": Snd.play("v%s_s%d" % [p.info.get("sex","m"),i],p.position,-1,.03,34)
+	if SAY[i][0] != "Танец": ui.chat_line(p.info.name,SAY[i][0])
 	if SAY[i][1] == "em_clap" or SAY[i][1] == "cheer": Snd.play("clap",p.position,-4,.05,30)
 	elif SAY[i][1] == "em_dance": Snd.play("dance",p.position,-4,.02,34)
 	else: Snd.play("cloth",p.position,-10,.12,18)
 func on_mark(pid: int, k: int, x: float, z: float, t: String) -> void:
 	var p = game.players.get(pid); var c := Color(PING[k][2]); var nm: String = p.info.name if p else ""
 	game.pings = game.pings.filter(func(g): return not (g.size() > 6 and g[6] == pid)); game.pings.append([x,z,t if t != "" else PING[k][1],c,14.0 if k != 3 else 22.0,k,pid,nm])
-	Snd.play("ping_"+PING[k][3],null,-9); if p: Snd.play("v%s_p%d" % [p.info.get("sex","m"),k],p.position,1,.03,46)
+	Snd.play("ping_"+PING[k][3],null,-9); ui.chat_mark(nm,String(p.info.col.to_html(false)) if p else "ffffff",PING[k][0].trim_suffix("!").trim_suffix("."),t,PING[k][2])
 	game.fx.ring(Vector3(x,game.gy(x,z)+.05,z),2.2,c,1.1); game.fx.ring(Vector3(x,game.gy(x,z)+.05,z),1.1,c,.7)
 	if p: bubble(p,PING[k][0] if t == "" else "%s %s" % [PING[k][0],t],c.lightened(.35))
 func bubble(p: Node3D, t: String, c: Color) -> void:

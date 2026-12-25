@@ -8,7 +8,7 @@ var want := {"R":0.0,"L":0.0}   # какой вес нужен
 var w := {"R":0.0,"L":0.0}
 var cur := {"R":{},"L":{}}      # сглаженная поза
 var av := {"R":0.0,"L":0.0}
-var B := {}; var sets := {}
+var B := {}; var sets := {}; var inert: Inert
 const TORSO := {"spine":.30,"spine2":.62,"chest":1.0}
 const ARM := ["armS","armU","armL","twist","hand"]
 func bn(s: Skeleton3D, n: String) -> int: var i := s.find_bone(n); return i if i >= 0 else s.find_bone(n.replace(".","_"))
@@ -23,6 +23,10 @@ func build(s: Skeleton3D, a: Animx, nm: String) -> void:
 		for b in q[c][sd]: var v: Array = q[c][sd][b]; o[String(b).get_slice(".",0)] = Quaternion(v[0],v[1],v[2],v[3]).normalized()
 		sets[c+sd] = o
 func hold(sd: String, c: String, k: float) -> void:
+	if not sets.has(c+sd): k = 0.0; c = cls[sd]
+	if absf(k-want[sd]) > .3 or c != cls[sd] and maxf(k,want[sd]) > .02: # новая поза руки начинается сразу, разницу гасит Inert
+		if inert: inert.jolt(.20)
+		w[sd] = k; if sets.has(c+sd): cur[sd] = sets[c+sd].duplicate()
 	if not sets.has(c+sd): want[sd] = 0.0; return
 	if cls[sd] != c: 
 		if w[sd] < .02: cur[sd] = sets[c+sd].duplicate()

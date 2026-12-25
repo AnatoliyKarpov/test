@@ -202,6 +202,23 @@ func run():
 				mx = maxi(mx,al)
 				if t1 > 0 and g.raid.on.is_empty(): break
 			print("набег: пришло ",mx," сломано ",n0-g.S.builds.size()," конец ",int(t)," здоровье ",int(me.hp)); ok(t1 > 0 and arr > 0,"набег не случился"); get_tree().quit()
+		"raid2":   # все планы набега по очереди: сбор, приступ, обход кольев, стрелки, отход, награда
+			Main.G.merge(Main.PRE[0],true); boot("raid2"); g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); g.zones.clear(); var o: Vector3 = me.position; g.S.stage = 9; g.S.t = 1200*6.4; g.S.hush = 1e12; g.S.raid = 1e12; me.set_process(false); var id := 2000
+			for i in 36: var a := i*TAU/36; Net.all("build",[id,{"t":"b_palisade" if i%9 else "b_gate","x":o.x+cos(a)*14,"y":g.gy(o.x+cos(a)*14,o.z+sin(a)*14),"z":o.z+sin(a)*14,"r":0,"hp":DB.B["b_palisade"].hp}]); id += 1
+			for i in 10: var a := i*TAU/10+.2; Net.all("build",[id,{"t":"b_spikes","x":o.x+cos(a)*17,"y":g.gy(o.x+cos(a)*17,o.z+sin(a)*17),"z":o.z+sin(a)*17,"r":0,"hp":200.0}]); id += 1
+			Net.all("build",[id,{"t":"b_chest","x":o.x+7,"y":g.gy(o.x+7,o.z),"z":o.z,"r":0,"hp":400.0}]); var box := id; id += 1
+			ok(g.in_base(o+Vector3(0,0,6)),"середина двора не своя"); ok(not g.in_base(o+Vector3(60,0,0)),"далеко, а считается двором")
+			for pl in (["siege"] if "one" in args else ["front","pincer","siege","decoy"]):
+				if not g.S.builds.has(box): Net.all("build",[box,{"t":"b_chest","x":o.x+7,"y":g.gy(o.x+7,o.z),"z":o.z,"r":0,"hp":400.0}])
+				g.S.boxes[str(box)] = [{"id":"i_wood","n":90,"q":1},{"id":"i_iron","n":40,"q":1}]; var n0: int = g.S.builds.size(); g.raid.start(g.raid.bases()[0],2.0); if g.raid.on.is_empty(): ok(false,"набег не начался "+pl); continue
+				g.raid.on.plan = pl; g.raid.on.n = 8; var t := 0.0; var go_ := -1.0; var arr := -1.0; var hits := 0; var last := {}; var vol := 0; var dirs := {}; Engine.time_scale = 3.0; var sum := ""; var dead0 := 0
+				while t < 330 and g.raid.on.size():
+					await get_tree().process_frame; t += get_process_delta_time()
+					if g.raid.on.get("go",false) and go_ < 0: go_ = t; sum = str(g.raid.on.grp.map(func(q): return q.ids.size()))
+					for k in g.mobs: if g.mobs[k].has_meta("raid"): var m = g.mobs[k]; dirs[roundi(atan2(m.position.z-o.z,m.position.x-o.x)/.8)] = 1; if arr < 0 and m.position.distance_to(o) < 13: arr = t
+					for k in g.mobs: if g.mobs[k].has_meta("raid") and g.mobs[k].type == "bandit_b": var m = g.mobs[k]; vol += int(m.st == "wind" and last.get(k,"") != "wind"); last[k] = m.st
+				print(pl,": группы ",sum," приступ на ",int(go_)," с, внутри на ",int(arr)," с, выстрелов ",vol,", сломано ",n0-g.S.builds.size(),", взяли ",90+40-g.S.boxes.get(str(box),[]).reduce(func(a,b): return a+(b.n if b else 0),0),", сторон ",dirs.size(),", конец ",int(t)); ok(go_ > 0 and t < 329,"застряли: "+pl); await w(1.0)
+			var got := {}; for k in g.drops: got[g.drops[k].id] = got.get(g.drops[k].id,0)+int(g.drops[k].n); print("обоз: ",got); print("ИТОГ набеги ",errs); get_tree().quit()
 		"house":   # дом на склоне: земля и трава не лезут внутрь; перенос, поворот, камера
 			Main.G.merge(Main.PRE[1],true); boot("house"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe(); var o: Vector3 = me.position; var bs := 0.0
 			for i in 900: var c := o+Vector3(cos(i*.7),0,sin(i*.7))*(4+i*.12); var sl: float = g.world.slope(c.x,c.z); if g.world.biome(c.x,c.z) == 1 and g.world.near_props(c,7).size() < 4 and sl > bs and sl < .42 and g.world.grass_at(c.x,c.z) > .3: bs = sl; o = c
@@ -213,7 +230,7 @@ func run():
 			Net.all("build",[id,{"t":"b_workbench","x":bx*2+1.0,"y":g.gy(bx*2+1.0,bz*2+6.5),"z":bz*2+6.5,"r":1.33,"hp":100.0}]); id += 1
 			var bad := 0; for a in 32: for b in 24: var x := (bx-1)*2+a*.25; var z := (bz-1)*2+b*.25; if g.world.h(x,z) > g.gy(x,z)-.001: bad += 1
 			ok(bad == 0,"земля выше пола: %d" % bad); me.position = Vector3(bx*2+3,0,bz*2+9); g.env.tick(0,true); await fr(9); g.cam_snap(); await fr(2); await shot("house1")
-			g.building = true; g.cyaw = 1.1; g.cpit = -.2; g.cam_snap(); await fr(6); g.cam_snap(); await fr(2); await shot("house2"); g.building = false; g.cyaw = 0; g.cpit = 0
+			g.building = true; g.cyaw = 1.1; g.tyaw = g.cyaw; g.cpit = -.2; g.tpit = g.cpit; g.cam_snap(); await fr(6); g.cam_snap(); await fr(2); await shot("house2"); g.building = false; g.cyaw = 0; g.tyaw = g.cyaw; g.cpit = 0
 			Net.ask("move",[id-1,bx*2+9.0,g.gy(bx*2+9.0,bz*2+6.5),bz*2+6.5,2.7]); await fr(3); ok(absf(g.S.builds[id-1].x-bx*2-9) < .01 and absf(g.bnodes[id-1].position.x-bx*2-9) < .01,"перенос")
 			var h0: float = g.world.h(bx*2+14.0,bz*2+10.0); for i in 5: Net.ask("dig",[bx*2+14.0,bz*2+10.0,-.3,9999.0]); Net.ask("dig",[bx*2+9.0,bz*2+13.0,.3,9999.0])
 			await fr(4); ok(g.world.h(bx*2+14.0,bz*2+10.0) < h0-.7,"яма %.2f" % (g.world.h(bx*2+14.0,bz*2+10.0)-h0)); me.position = Vector3(bx*2+10,0,bz*2+9); await fr(9); g.cam_snap(); await fr(2); await shot("house3")
@@ -231,7 +248,95 @@ func run():
 			var bn := 0; for i in g.S.builds: if g.S.builds[i].t == "b_bench": bn = i
 			await fr(2); me.position = Vector3(bx*2+4,0,bz*2+9.5); g.zoom = 14; g.env.tick(0,true); RenderingServer.render_loop_enabled = false; for i in 30: await get_tree().process_frame
 			me.seat_in(bn,false); for i in 20: await get_tree().process_frame
-			RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(4); await shot("yard1"); g.S.t = 1200*.93; g.env.tick(0,true); g.building = true; g.cyaw = -.8; g.cpit = -.18; g.zoom = 11; g.cam_snap(); await fr(6); g.cam_snap(); await fr(2); await shot("yard2"); get_tree().quit()
+			RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(4); await shot("yard1"); g.S.t = 1200*.93; g.env.tick(0,true); g.building = true; g.cyaw = -.8; g.tyaw = g.cyaw; g.cpit = -.18; g.tpit = g.cpit; g.zoom = 11; g.cam_snap(); await fr(6); g.cam_snap(); await fr(2); await shot("yard2"); get_tree().quit()
+		"home2":   # помост, лестница, интерьер, скот, руна
+			Main.G.merge(Main.PRE[2],true); boot("home2"); g.S.t = 1200*.40; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe()
+			var o: Vector3 = me.position; for i in 900: var c := o+Vector3(cos(i*.7),0,sin(i*.7))*(4+i*.12); if g.world.biome(c.x,c.z) == 1 and g.world.near_props(c,9).size() < 3 and g.world.slope(c.x,c.z) < .10: o = c; break
+			go(o.x,o.z); for k in g.world.near_props(me.position,16): g.S.dead[k] = 1e9; 
+			for ck in g.world.chunks.keys(): g.land.redo[ck] = 1
+			for i in 12: await get_tree().process_frame
+			var bx := floori(o.x/2); var bz := floori(o.z/2)-2; g.S.flags["bench"] = 1; for k in DB.B: g.S.kb[k] = 1
+			g.ui.dev.free = true; g.me.info.trait = ""; var n0: int = g.S.builds.size(); var bad := []
+			var put := func(t: String, x: float, z: float, r := 0.0): # ставит так же, как игрок: по прицелу
+				g.building = true; g.btype = t; g.brot = r; g.aim = Vector3(x,0,z); me.position = Vector3(x+2.4,g.gy(x+2.4,z+2.4),z+2.4) if not DB.B[t].has("wall") else Vector3(bx*2+4,0,bz*2+3); g._place_calc(); if not g.bok.get("ok",false): bad.append([t,x,z])
+				var n1: int = g.S.builds.size(); Net.ask("place",[t,g.bok.x,g.bok.y,g.bok.z,g.bok.r,false]); ok(g.S.builds.size() == n1+1,"не встало "+t)
+			for a in 4: for b in 2: put.call("b_deck",(bx+a)*2+1,(bz+b)*2+1)
+			for a in 4: put.call(["b_whitewall","b_window2","b_wattle","b_whitewall"][a],(bx+a)*2+1,bz*2+.05)
+			for b in 2: put.call(["b_stonewin","b_wattle"][b],bx*2+.05,(bz+b)*2+1); put.call(["b_whitewall","b_window2"][b],bx*2+7.95,(bz+b)*2+1)
+			put.call("b_rail",bx*2+1,bz*2+3.95); put.call("b_rail",bx*2+7,bz*2+3.95); put.call("b_rail",bx*2+5,bz*2+3.95)
+			put.call("b_stairs",bx*2+3,bz*2+5,2.0); put.call("b_path",bx*2+3,bz*2+7.3); put.call("b_path",bx*2+3.2,bz*2+9.2,1.0)
+			var T: float = g.lifts[Vector2i(bx,bz)]; print("помост ",T," земля ",g.world.h(bx*2+1,bz*2+1)); ok(g.ramps.has(Vector2i(bx+1,bz+2)) and absf(g.ramps[Vector2i(bx+1,bz+2)][0]+1.2-T) < .01,"лестница ведёт на помост")
+			for q in [["b_fireplace",bx*2+4.0,bz*2+.75,0],["b_bed2",bx*2+7.0,bz*2+1.3,0],["b_rug3",bx*2+4,bz*2+2.4,0],["b_longtable",bx*2+1.0,bz*2+2.6,2],["b_stool",bx*2+1.9,bz*2+2.2,0],["b_stool",bx*2+1.9,bz*2+3.0,0],["b_bookcase",bx*2+1.0,bz*2+.35,0],["b_candles",bx*2+5.5,bz*2+.5,0],["b_vase",bx*2+7.6,bz*2+3.6,0],["b_basket",bx*2+2.3,bz*2+.5,0],["b_tapestry",bx*2+.3,bz*2+2.9,0],["b_trophy",bx*2+2.7,bz*2+.3,0],["b_armchair",bx*2+4.9,bz*2+2.6,5],["b_wardrobe",bx*2+5.9,bz*2+3.5,4]]: put.call(q[0],q[1],q[2],float(q[3]))
+			for a in 6: put.call("b_fence",(bx-1+a)*2+1,bz*2+16.05) if a != 2 else put.call("b_gate2",(bx-1+a)*2+1,bz*2+16.05)
+			for a in 3: put.call("b_hedge",bx*2-1.95,(bz+5+a)*2+1)
+			put.call("b_arbor",bx*2+3,bz*2+12.05)
+			for q in [["b_coop",bx*2+12.0,bz*2+3.5,0],["b_sty",bx*2+12.2,bz*2+8.0,0],["b_hutch",bx*2+11.8,bz*2+12.2,0],["b_haystack",bx*2+9.2,bz*2+6.4,0],["b_flowerbed",bx*2+.8,bz*2+8.6,0],["b_flowerbed",bx*2+5.6,bz*2+8.6,0],["b_lampost",bx*2+1.3,bz*2+6.6,0],["b_statue",bx*2+5.2,bz*2+6.4,0],["b_beehive",bx*2-.6,bz*2+7.2,0],["b_swing",bx*2+7.4,bz*2+10.6,0],["b_fountain",bx*2-.2,bz*2+12.6,0],["b_sign",bx*2+5.4,bz*2+13.4,0],["b_scarecrow",bx*2+8.0,bz*2+14.0,0],["b_garden",bx*2+8.9,bz*2+12.6,0]]: put.call(q[0],q[1],q[2],float(q[3]))
+			g.building = false; if bad.size(): print("НЕЛЬЗЯ ",bad); 
+			# ходьба: по лестнице можно, с земли на помост нельзя, сквозь перила нельзя
+			var walk := func(p: Vector3, d: Vector3, n: int) -> Vector3:
+				var c := p; for i in n: var q: Vector3 = g.step(c,g.push_builds(c+d,.34)); c = q
+				return c
+			var e: Vector3 = walk.call(Vector3(bx*2+3,0,bz*2+7),Vector3(0,0,-.1),32); print("по лестнице ",g.gy(e.x,e.z)-T," z ",e.z-bz*2); ok(absf(g.gy(e.x,e.z)-T) < .01,"поднялся")
+			e = walk.call(Vector3(bx*2+9.5,0,bz*2+2.9),Vector3(-.1,0,0),40); ok(g.gy(e.x,e.z) < T-.5,"на помост без лестницы"); e = walk.call(Vector3(bx*2+3,0,bz*2+4.6),Vector3(.1,0,0),30); ok(e.x < bx*2+4,"сквозь перила %.2f" % (e.x-bx*2)); e = walk.call(Vector3(bx*2+3,0,bz*2+3),Vector3(0,0,.1),45); ok(g.gy(e.x,e.z) < T-.8,"спустился")
+			var C := {}; for i in g.S.builds: C[g.S.builds[i].t] = i
+			ok(g.S.builds[C["b_bookcase"]].y >= T-.01,"мебель на помосте"); ok(absf(g.S.builds[C["b_tapestry"]].x-bx*2) < .4,"гобелен на стене")
+			for q in ["b_wardrobe","b_basket","b_bookcase"]: ok(g.S.boxes.has(str(C[q])),"ячейки "+q)
+			# скот
+			for q in [["b_coop","i_live_bird",3],["b_sty","i_live_boar",2],["b_hutch","i_live_hare",3]]:
+				for i in q[2]: Net.ask("farm",[C[q[0]],"put",0])
+				Net.ask("farm",[C[q[0]],"feed",20]); ok(int(g.S.builds[C[q[0]]].an) == q[2],"посадили "+q[0]); g.S.builds[C[q[0]]]["nx"] = g.S.t-Game.DAY
+			g.farm.host_tick(3.0); for q in ["b_coop","b_sty","b_hutch"]: var z: Dictionary = g.S.builds[C[q]]; print(g.farm.label(z)," корм ",z.fd," голов ",z.an); ok(z.pr > 0 and z.fd < 20,"дают "+q)
+			var c0: int = me.count("i_egg"); Net.ask("farm",[C["b_coop"],"take",0]); await fr(2); ok(me.count("i_egg") > c0,"яйца в сумке")
+			var kill = g.spawn("boar",Vector3(bx*2+4,0,bz*2+19)); kill.held_t = 50; Net.ask("tame",[kill.id]); await fr(2); ok(me.count("i_live_boar") == 1,"кабан пойман")
+			g.farm.open(C["b_coop"]); g.ui.hud.visible = true; await fr(4); await shot("h2_pen"); g.ui.close(); g.ui.hud.visible = false
+			me.position = Vector3(bx*2+4.5,0,bz*2+10.5); g.me.yaw = PI; g.zoom = 17; g.env.tick(0,true); RenderingServer.render_loop_enabled = false; for i in 60: await get_tree().process_frame
+			RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(5); await shot("h2_out"); me.position = Vector3(bx*2+12,0,bz*2+15.5); g.zoom = 11; g.cam_snap(); await fr(6); await shot("h2_farm")
+			me.position = Vector3(bx*2+3.4,T,bz*2+2.9); g.zoom = 9; g.cam_snap(); await fr(6); await shot("h2_in")
+			# руна
+			me.add("i_rune",1); for i in 36: if me.inv[i] and me.inv[i].id == "i_rune": me.wear(i); break
+			ok(not me.eq("rn").is_empty(),"руна в ячейке"); me.spawn = Vector3(bx*2+4.0,0,bz*2+10.0); me.position = Vector3(bx*2+60,0,bz*2+40); me.position.y = g.gy(me.position.x,me.position.z); g.cam_snap(); g.zoom = 8; g.ui.hud.visible = true; await fr(3); g.home.use(); ok(g.home.ch >= 0,"руна читается")
+			for q in [["r1",1.6],["r2",3.4]]: 
+				while g.home.ch >= 0 and g.home.ch < q[1]: await get_tree().process_frame
+				await shot("h2_"+q[0])
+			while g.home.ch >= 0: await get_tree().process_frame
+			await fr(1); await shot("h2_r3"); ok(Vector2(me.position.x-bx*2-4,me.position.z-bz*2-5).length() < 9,"дома"); ok(g.home.left() > 590,"остывает"); g.home.use(); ok(g.home.ch < 0,"второй раз нельзя")
+			print("ИТОГ дом2 ошибок ",errs); get_tree().quit()
+		"sky":   # свет и цвет: поля цветов, время суток, отражения. PL=x,z  TOD=.5  WEA=clear
+			Main.G.merge(Main.PRE[2],true); boot("sky"); g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(2); wipe(); var sh := OS.get_environment("PL").split(";"); var n := 0
+			for q in sh: # поле:N  или  x,z  ; время ; погода ; вид
+				var a := q.split("|"); var x := 0.0; var z := 0.0
+				if a[0] == "sea": # берег, где вода дальше от камеры
+					for i in 60000:
+						var cx := randf_range(-800,800); var cz := randf_range(-300,820); var hh: float = g.world.h(cx,cz)
+						if hh > .25 and hh < 1.2 and g.world.biome(cx,cz) in [1,2] and g.world.h(cx,cz-4) < -.5 and g.world.h(cx,cz-9) < -1.2 and g.world.h(cx-6,cz-8) < -1 and g.world.h(cx+6,cz-8) < -1: x = cx; z = cz; break
+					print("берег ",x," ",z)
+				elif a[0].begins_with("f"):
+					var f := float(a[0].substr(1)); var bb := -9.0
+					for i in 40000:
+						var cx := randf_range(-700,700); var cz := randf_range(-700,760)
+						if not g.world.biome(cx,cz) in [1,2] or g.world.h(cx,cz) < 1: continue
+						if g.world.grass_at(cx,cz) < .6 or g.world.slope(cx,cz) > .25: continue
+						var v: float = g.world.field_at(f,cx,cz)+g.world.field_at(f,cx+6,cz)+g.world.field_at(f,cx,cz+6); if v > bb: bb = v; x = cx; z = cz
+					print("поле ",f," ",x," ",z," ",bb)
+				else: x = float(a[0].split(",")[0]); z = float(a[0].split(",")[1])
+				g.S.t = 1200*(float(a[4]) if a.size() > 4 else 0.0)+1200*float(a[1]); g.weather = a[2]; g.S.weather = a[2]; me.position = Vector3(x,0,z); me.position.y = g.gy(x,z); g.zoom = 14; g.tpit = float(a[3]) if a.size() > 3 else 0.0; g.cpit = g.tpit; g.building = true; g.cam_snap(); for i in 30: g.world.update_view(me.position)
+				g.env.mood = 0; g.env.tick(0,true); g.env.tick(0,true); print(q," настроение ",g.env.mood," небо ",g.env.cloud); RenderingServer.render_loop_enabled = false; for i in 40: await get_tree().process_frame
+				RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(4); await shot("sky%d" % n); n += 1
+			get_tree().quit()
+		"runev":   # ролик: возврат в лагерь
+			Main.G.merge(Main.PRE[1],true); boot("runev"); g.S.t = 1200*.86; g.S.wt = 1e9; g.S.plan = []; go(-234,465); var me = g.me; await fr(2); wipe(); me.add("i_rune",1); for i in 36: if me.inv[i] and me.inv[i].id == "i_rune": me.wear(i); break
+			me.add("w_sword_iron",1); for i in 32: if me.inv[i] and me.inv[i].id == "w_sword_iron": me.use_slot(i)
+			var hx := -140.0; var hz := 430.0; me.spawn = Vector3(hx,0,hz); Net.all("build",[9001,{"t":"b_bed","x":hx-2.0,"y":g.gy(hx-2.0,hz-1.5),"z":hz-1.5,"r":0,"hp":100.0}]); Net.all("build",[9002,{"t":"b_campfire","x":hx+2.0,"y":g.gy(hx+2.0,hz-1.0),"z":hz-1.0,"r":0,"hp":100.0}]); Net.all("build",[9003,{"t":"b_torch","x":hx-3.4,"y":g.gy(hx-3.4,hz+.6),"z":hz+.6,"r":0,"hp":100.0}])
+			g.zoom = 7.5; me.yaw = .5; g.cam_snap(); await w(1.0); DirAccess.make_dir_recursive_absolute("/tmp/rv"); g.home.use()
+			for i in 84: await fr(1); await RenderingServer.frame_post_draw; get_viewport().get_texture().get_image().save_jpg("/tmp/rv/%03d.jpg" % i,.92)
+			ok(me.position.distance_to(Vector3(hx,me.position.y,hz)) < 6,"дома"); print("ИТОГ руна ",errs); get_tree().quit()
+		"beds":   # сон и сиденья: кровать, балдахин, табурет, качели, кресло
+			Main.G.merge(Main.PRE[1],true); boot("beds"); g.S.t = 1200*.45; g.S.wt = 1e9; g.S.plan = []; go(-20,700); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe(); var o: Vector3 = me.position; var id := 7000; g.zoom = 5.5; var n := 0
+			for q in ["b_bed","b_bed2","b_stool","b_swing","b_armchair"]:
+				var x := o.x+n*5.0; Net.all("build",[id,{"t":q,"x":x,"y":g.gy(x,o.z),"z":o.z,"r":0 if n > 0 else 1,"hp":100.0}]); me.position = Vector3(x,g.gy(x,o.z),o.z+1.5); me.seat = 0; me.seat_in(id,q.begins_with("b_bed")); RenderingServer.render_loop_enabled = false
+				for i in 30: await get_tree().process_frame
+				RenderingServer.render_loop_enabled = true; g.cam_snap(); await fr(3); await shot("bed%d" % n); me.sleeping = false; me._unseat(); id += 1; n += 1
+			get_tree().quit()
 		"rainy":   # ливень и после него: лужи, сухо под кроной, звук шага по месту
 			Main.G.merge(Main.PRE[2],true); boot("rainy"); g.S.t = 1200*.45; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; g.ui.hud.visible = false; await fr(3); wipe(); var o: Vector3 = me.position; var best := 0
 			for i in 400:
@@ -245,6 +350,67 @@ func run():
 			Main.G.merge(Main.PRE[0],true); boot("panel"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); g.ui.over.color.a = 0; await fr(4)
 			await k_(KEY_G,.05); await fr(8); ok(g.ui.soc.on,"открылась"); await ms_(Vector2(560,700)); await fr(6); await shot("panel"); await k_(KEY_2,.05); await fr(3); ok(not g.ui.soc.on and g.pings.size() > 0 and g.pings[-1][5] == 1,"метка цифрой 2 %s" % [g.pings]); await w(1.0)
 			await k_(KEY_G,.05); await fr(8); var R: Rect2 = g.ui.soc.RC[8][0]; await ms_(R.get_center(),1); await fr(4); ok(not g.ui.soc.on and me.ax.act == "em_nod","жест мышью %s" % me.ax.act); ok(me.lock <= .3,"не ударил"); print("ИТОГ панель ",errs); get_tree().quit()
+		"perf":   # из чего складывается кадр: место x z время погода
+			Main.G.merge(Main.PRE[int(args[7]) if args.size() > 7 else 2],true); Main.gfx_apply(); boot("perf"); g.S.t = 1200*float(args[4]); g.S.wt = 1e9; g.S.plan = []; go(float(args[2]),float(args[3])); g.weather = args[5]; g.S.weather = args[5]; g.zoom = float(args[6]) if args.size() > 6 else g.zoom; await fr(3); wipe(); g.ui.over.color.a = 0; g.ui.visible = false; g.env.tick(0.0,true); g.env.tick(3.0,true); await fr(4)
+			var ri = func(v): return RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(),0,v)
+			var ri2 = func(v): return RenderingServer.viewport_get_render_info(get_viewport().get_viewport_rid(),1,v)
+			var meas = func(nm):
+				await fr(2); var t0 = Time.get_ticks_usec(); await fr(4); var ms = (Time.get_ticks_usec()-t0)/4000.0
+				print("%-26s %7.0f мс | видимое: вызовов %d, трис %d | тени: вызовов %d, трис %d" % [nm,ms,ri.call(2),ri.call(1),ri2.call(2),ri2.call(1)]); return ms
+			if "fast" in args:
+				await meas.call("прогрев"); await meas.call("всё"); var su = g.env.sun; var RS = RenderingServer
+				for q in 4: RS.directional_soft_shadow_filter_set_quality(q); await meas.call("тени: качество %d" % q)
+				RS.directional_soft_shadow_filter_set_quality(2); su.light_angular_distance = 0.0; await meas.call("кач. 2, края не размыты"); su.light_angular_distance = .55; su.directional_shadow_blend_splits = false; await meas.call("кач. 2, без смешения")
+				su.directional_shadow_mode = 0; await meas.call("кач. 2, одна карта"); g.world.tsh.visible = false; await meas.call("земля не бросает"); su.shadow_enabled = false; await meas.call("без теней"); g.world.turf.visible = false; await meas.call("и без травы"); g.world.terr.visible = false; await meas.call("и без земли"); get_tree().quit(); return
+			if "rn" in args:
+				await meas.call("прогрев"); await meas.call("всё"); var e_ = g.env
+				for q in ["rain","rain2","rain3","mist"]: e_.P[q].visible = false; await meas.call("без "+q)
+				for q in e_.P: e_.P[q].visible = false
+				await meas.call("без частиц"); e_.pudl = 0.0; await meas.call("без луж"); e_.rain = 0.0; await meas.call("без капель на земле"); e_.wet = 0.0; await meas.call("сухо"); get_tree().quit(); return
+			if "q" in args: await meas.call("прогрев"); await meas.call("всё"); await meas.call("всё"); get_tree().quit(); return
+			await meas.call("прогрев"); var b0 = await meas.call("всё"); pass
+			var off = func(nm,L_): var was = []; for n_ in L_: was.append(n_.visible); n_.visible = false
+			var W_ = g.world; var gr = W_.get_children().filter(func(c): return c is MultiMeshInstance3D and c.custom_aabb.size.x > 3000)
+			var pr = W_.get_children().filter(func(c): return not c in gr and c != W_.terr and c != W_.water)
+			for q in [["без травы и мелочи",gr],["без предметов",pr],["без земли",[W_.terr]],["без воды",[W_.water]],["без героя",[g.me]]]:
+				var was = q[1].map(func(n_): return n_.visible if "visible" in n_ else null); for n_ in q[1]: if "visible" in n_: n_.visible = false
+				await meas.call(q[0]); for i in q[1].size(): if "visible" in q[1][i]: q[1][i].visible = was[i]
+			for q in [["без тумана","volumetric_fog_enabled"],["без AO","ssao_enabled"],["без свечения","glow_enabled"]]: var o = g.env.E.get(q[1]); g.env.E.set(q[1],false); await meas.call(q[0]); g.env.E.set(q[1],o)
+			var sh = g.env.sun.shadow_enabled; g.env.sun.shadow_enabled = false; g.env.moon.shadow_enabled = false; await meas.call("без теней"); g.env.sun.shadow_enabled = sh
+			var ms_a = get_viewport().msaa_3d; get_viewport().msaa_3d = 0; await meas.call("без MSAA"); get_viewport().msaa_3d = ms_a
+			await shot("perf_"+args[5]); get_tree().quit()
+		"pud":   # живая вода: лужа и мелководье, шаги и дождь
+			Main.G.merge(Main.PRE[1],true); Main.G["tut"] = 99; boot("pud"); g.S.t = 1200*.45; g.S.wt = 1e9; g.S.plan = []; g.weather = "rain"; g.S.weather = "rain"; g.S["wi"] = .35; g.S["pud"] = .9; await fr(2); wipe(); g.zones.clear(); g.ui.visible = false; var me = g.me; go(2,700); g.env.tick(0.0,true); g.env.pudl = .9; await fr(3)
+			var bp := Vector3.ZERO; var bs := 0.0
+			for i in 9000: var x := randf_range(-300,300); var z := randf_range(300,780); var v: float = g.land.pud(x,z); if v > .9 and g.world.h(x,z) > .6: var su := 0.0; for a in 8: su += g.land.pud(x+cos(a*.785)*1.8,z+sin(a*.785)*1.8); if su > bs: bs = su; bp = Vector3(x,0,z)
+			print("лужа ",bp," ",bs); var L := [[bp.x,bp.z,.0],[bp.x,bp.z,1.0]]
+			for w_ in 4000: var x := randf_range(-60,60); var z := randf_range(780,860); if absf(g.world.h(x,z)+.25) < .05: L.append([x,z,1.0]); break
+			var k := 0
+			for q in L:
+				go(q[0]-1.0,q[1]); g.zoom = 8.0; g.cam_snap(); RenderingServer.render_loop_enabled = false; await fr(4); RenderingServer.render_loop_enabled = true
+				if q[2] == 0.0: g.env.rain = 0.0; g.weather = "cloud"
+				else: g.weather = "rain"; g.env.rain = .4
+				for i in 34:
+					g.env.pudl = .9; if i%9 == 2: g.rip.push(Vector3(q[0]-1.0+i*.05,0,q[1]+.3*(1 if i%18 == 2 else -1)),.16,-.07)
+					await fr(1)
+				var im: Image = g.rip.vp[g.rip.k].get_texture().get_image(); var lo := 9.0; var hi := -9.0; var ms := 0.0; for yy in 256: for xx in 256: var cc := im.get_pixel(xx,yy); lo = minf(lo,cc.r); hi = maxf(hi,cc.r); ms += cc.b
+				print("рябь ",im.get_format()," ",lo," ",hi," вода ",ms/65536," org ",g.rip.org," born ",g.rip.born," me ",me.position); await shot("pud%d" % k); k += 1
+			get_tree().quit()
+		"esc":   # пауза мышью и порядок закрытия окон
+			Main.G.merge(Main.PRE[0],true); boot("esc"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; go(20,690); await fr(3); wipe(); g.ui.over.color.a = 0; g.ui.tut.stop(); await fr(4); var U = g.ui
+			var bt = func(t): for b in main.find_children("*","Button",true,false): if b.is_visible_in_tree() and t in b.text: return b
+			await k_(KEY_ESCAPE,.05); await fr(3); ok(U.wkind == "pause" and get_tree().paused,"Escape открыл паузу")
+			for q in 5: var p := Vector2(200+q*90,150+q*60); await ms_(p); await fr(3); ok(main.cur.position.distance_to(get_viewport().get_mouse_position()) < 3 and (q == 0 or main.cur.position.x > 200),"курсор едет на паузе %s мышь %s" % [main.cur.position,get_viewport().get_mouse_position()])
+			var gb = bt.call("Графика подробно"); await ms_(ctr(gb),1); await fr(3); ok(TopWin.all.size() == 1,"графика открылась мышью"); await shot("esc1")
+			await k_(KEY_TAB,.05); await fr(2); ok(TopWin.open() and U.wkind == "pause","Tab не пролезает под окно")
+			await k_(KEY_ESCAPE,.05); await fr(3); ok(not TopWin.open() and U.wkind == "pause" and get_tree().paused,"первый Escape: закрылась графика, меню осталось"); await k_(KEY_ESCAPE,.05); await fr(3); ok(U.win == null and not get_tree().paused,"второй Escape: закрылось меню")
+			await k_(KEY_ESCAPE,.05); await fr(3); gb = bt.call("Графика подробно"); await ms_(ctr(gb),1); await fr(3); gb = bt.call("×"); var xs = main.find_children("*","Button",true,false).filter(func(b): return "×" in b.text and TopWin.all[0].is_ancestor_of(b)); await ms_(ctr(xs[0]),1); await fr(3); ok(not TopWin.open() and U.wkind == "pause","крестик закрыл графику")
+			await ms_(ctr(bt.call("Продолжить")),1); await fr(3); ok(U.win == null and not get_tree().paused,"кнопка «Продолжить» мышью"); ok(g.me.act.is_empty(),"клик не ударил %s" % g.me.act)
+			for wn in ["inv","map","jour"]: await k_({"inv":KEY_TAB,"map":KEY_M,"jour":KEY_J}[wn],.05); await fr(4); ok(U.wkind == wn,"открыл "+wn); await k_(KEY_ESCAPE,.05); await fr(3); ok(U.win == null and not get_tree().paused,"Escape закрыл "+wn)
+			await k_(KEY_G,.05); await fr(4); await k_(KEY_ESCAPE,.05); await fr(3); ok(not U.soc.on and U.win == null,"Escape закрыл колесо фраз, меню не выскочило")
+			await k_(KEY_T,.05); await fr(4); await k_(KEY_ESCAPE,.05); await fr(3); ok(not U.chate.visible and U.win == null,"Escape закрыл чат, меню не выскочило %s %s" % [U.chate.visible,U.wkind])
+			main.to_menu(""); await fr(5); await ms_(ctr(bt.call("Настройки")),1); await fr(3); await ms_(ctr(bt.call("Графика подробно")),1); await fr(3); ok(TopWin.open(),"графика из главного меню"); await k_(KEY_ESCAPE,.05); await fr(3); ok(not TopWin.open() and bt.call("Назад") != null,"Escape закрыл графику, настройки остались"); await k_(KEY_ESCAPE,.05); await fr(3); ok(bt.call("Новый мир") != null,"второй Escape вернул в главное меню")
+			print("ИТОГ esc ",errs); get_tree().quit()
 		"tut":   # обучение проходится само по шагам
 			Main.G.merge(Main.PRE[0],true); Main.G["tut"] = 0; boot("tut"); g.S.t = 1200*.36; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); g.ui.over.color.a = 0; g.ui.tut.i = 0; await w(1.2); await shot("tut1"); var T_ = g.ui.tut
 			for k in ["move","roll","orbit"]: T_.seen[k] = 1
@@ -270,10 +436,12 @@ func run():
 		"altarw": # окно алтаря и журнал
 			Main.G.merge(Main.PRE[0],true); boot("altarw"); g.S.t = 1200*.36; g.S.wt = 1e9; g.S.plan = []; go(20,690); var me = g.me; await fr(3); wipe(); get_viewport().disable_3d = true; me.add("i_resin",7); me.add("i_mushroom_blue",1); g.ui.altar("circle2"); await fr(6); await shot("altar"); g.ui.close(); g.ui.jalt = "circle2"; g.ui.journal(); await fr(6); await shot("jour"); g.ui.close(); g.build_mode(true); g.ui.open_build(); await fr(8); await shot("bmenu"); get_tree().quit()
 		"ruins": # руины, рощи, поля, ущелье
-			Main.G.merge(Main.PRE[0],true); Main.G["tut"] = 99; boot("ruins"); g.S.t = 1200*.42; g.S.wt = 1e9; g.S.plan = []; g.S.pud = 0.0; var me = g.me; await fr(2); wipe(); g.zones.clear(); g.ui.over.color.a = 0
+			Main.G.merge(Main.PRE[int(OS.get_environment("PRE")) if OS.has_environment("PRE") else 0],true); Main.G["tut"] = 99; boot("ruins"); g.S.t = 1200*(float(OS.get_environment("TOD")) if OS.has_environment("TOD") else .42); if OS.has_environment("WEA"): g.weather = OS.get_environment("WEA"); g.S.weather = g.weather
+			g.S.wt = 1e9; g.S.plan = []; g.S.pud = 0.0; var me = g.me; await fr(2); wipe(); g.zones.clear(); g.ui.over.color.a = 0
+			g.env.tick(0.0,true); g.env.tick(3.0,true); g.ui.visible = not OS.has_environment("NOUI")
 			var L: Array = JSON.parse_string(OS.get_environment("SPOTS")); var k := 0
 			for q in L:
-				go(q[0],q[1]); g.zoom = q[2]; g.cyaw = 0; g.cam_snap(); RenderingServer.render_loop_enabled = false; await fr(int(q[3]) if q.size() > 3 else 14); RenderingServer.render_loop_enabled = true; await fr(4); await shot("q%d" % k); k += 1; print(k," ",me.position," крыша:",g.under_roof(me.position)," шаг:",g.land.surf(me.position.x,me.position.z)," occ:",g.occ)
+				go(q[0],q[1]); g.zoom = q[2]; g.cyaw = 0; g.tyaw = g.cyaw; g.cam_snap(); RenderingServer.render_loop_enabled = false; await fr(int(q[3]) if q.size() > 3 else 14); RenderingServer.render_loop_enabled = true; await fr(int(OS.get_environment("LIVE")) if OS.has_environment("LIVE") else 4); await shot((OS.get_environment("NM") if OS.has_environment("NM") else "q")+str(k)); k += 1; print("летает: ",g.env.P.keys().filter(func(z): return g.env.P[z].emitting)," ночь ",g.night()," ",g.env.P["fly"].global_position); print(k," ",me.position," крыша:",g.under_roof(me.position)," шаг:",g.land.surf(me.position.x,me.position.z)," occ:",g.occ)
 			get_tree().quit()
 		"pick_": # выбор героя: ни один кадр не должен мигнуть, края гладкие
 			main.to_menu(""); await fr(6); await shot("mz"); var mn := []; var V: Rect2i
@@ -389,7 +557,7 @@ func play():
 	for t in DB.M: for e in DB.M[t].drop: src[e[0]] = 1
 	for t in DB.LOOT: for e in DB.LOOT[t]: src[e[0]] = 1
 	for t in DB.R: src[t] = 1
-	for t in ["i_fish","i_fish_red","i_fish_glow","i_kelp","i_pearl"]: src[t] = 1
+	for t in ["i_egg","i_honey","i_live_boar","i_fish","i_fish_red","i_fish_glow","i_kelp","i_pearl"]: src[t] = 1
 	for T in [DB.R,DB.B]: for id in T: for k in T[id].in: ok(src.has(k),"негде взять %s для %s" % [k,id])
 	# экипировка и оружие
 	clear()
@@ -398,7 +566,7 @@ func play():
 			me.add(id,1,1,true); var i = 0; while me.inv[i] == null: i += 1
 			me.use_slot(i); await fr(1); ok(me.eq(DB.I[id].slot) and me.eq(DB.I[id].slot).id == id,"equip "+id)
 			if DB.I[id].t == "weapon": give({"i_battery":2}); var m = g.spawn("bear",me.position+Vector3(0,0,1.8)); m.stun = 50; m.hp = 9999; me.yaw = 0; g.bot = true; g.aim = me.position+Vector3(0,0,3); me.sta = 99; me.lock = 0; me.attack(); await w(.9); ok(m.hp < 9999,"удар "+id); m.hp = 0; g.on_host("mhit",[m.id,1,0,0,false],1); await fr(2)
-			if DB.I[id].t == "bow": give({"w_arrow_flint":5}); var m = g.spawn("bear",me.position+Vector3(0,0,6)); m.stun = 50; m.hp = 9999; me.yaw = 0; g.bot = true; g.tgt3 = null; g.aim = m.position; me.draw = .8; me.sta = 99; me.shoot(); await w(1.); ok(m.hp < 9999,"выстрел "+id); m.hp = 0; g.on_host("mhit",[m.id,1,0,0,false],1); await fr(2)
+			if DB.I[id].t == "bow": give({"w_arrow_flint":5}); var m = g.spawn("bear",me.position+Vector3(0,0,6)); m.stun = 50; go(-20,700); m.position = me.position+Vector3(0,0,6); m.hp = 9999; me.yaw = 0; g.bot = true; g.tgt3 = null; g.aim = m.position; me.draw = .8; me.sta = 99; me.shoot(); await w(1.); ok(m.hp < 9999,"выстрел %s стрел %d медведь %s я %s вещь %s" % [id,me.count("w_arrow_flint"),m.position,me.position,me.eq("r")]); m.hp = 0; g.on_host("mhit",[m.id,1,0,0,false],1); await fr(2)
 			clear(); me.upd_eq(); g.build_mode(false)
 	# мобы: дают ли урон
 	go(-20,700); g.god = false
@@ -458,7 +626,8 @@ func nethost():
 	g.env.rain = 0; g.env.wet = 0; g.fire.ignite(gp,5); Net.ask("place",["b_gate",6.0,g.gy(6,712),712.0,0.0,false]); Net.ask("place",["b_trap",9.0,g.gy(9,712),712.0,0.0,false]); await w(.5); var gi = 0; var ti = 0; for id in g.S.builds: gi = id if g.S.builds[id].t == "b_gate" else gi; ti = id if g.S.builds[id].t == "b_trap" else ti
 	Net.ask("door",[gi]); Net.all("bset",[ti,"sp",true]); for tp in ["bandit","bandit_b","bandit_l","b_part","b_eagle","fox","seal","frog"]: g.spawn(tp,Vector3(randf_range(-6,6),0,694))
 	await w(5); print("HOST огонь ",g.fire.cells.size()+g.S.burnt.size()," разобрано ",g.S.gone.size()); ok(g.S.gone.size() >= 1,"разбор от клиента"); var inb = 0; for bk in g.S.boxes: for bs in g.S.boxes[bk]: if bs and bs.id == "i_pearl": inb += int(bs.n)
-	ok(g.me.count("i_pearl")+inb == 3,"вещь из рук в руки: %d, в мешке %d" % [g.me.count("i_pearl"),inb]); print("HOST жемчуг ",g.me.count("i_pearl"))
+	ok(g.me.count("i_pearl")+inb == 3,"вещь из рук в руки: %d, в мешке %d" % [g.me.count("i_pearl"),inb]); print("HOST жемчуг ",g.me.count("i_pearl")); ok(g.lifts.size() == 1 and g.ramps.size() == 1,"помост и лестница от клиента"); var hen := 0.0; for id in g.S.builds: if g.S.builds[id].t == "b_coop": hen = g.S.builds[id].get("an",0.0)
+	ok(hen == 1.0,"птичник у хоста %.1f" % hen)
 	g.on_host("altar",["circle1"],1); g.me.position = Vector3(240,0,526); await w(20); var p = []; for k in g.players: p.append(g.players[k].position.round())
 	print("HOST boss ",g.boss != null," pos ",p); await w(3); print("ИТОГ host ",errs); get_tree().quit()
 func netcli(i):
@@ -468,6 +637,9 @@ func netcli(i):
 	g.god = true; g.ui.over.color.a = 0; await w(1.5); g.me.position = Vector3(i*1.5,0,703); ok(g.players.size() >= 2,"видит других"); await w(1.5)
 	if i == 1: Net.ask("mark",[1,3.0,706.0,"Медведь"]); Net.ask("phr",[0]); Net.ask("hand",[1,"i_pearl",3,1])
 	if i == 2: Net.ask("chat",["проверка"]); g.me.emote("em_dance",2.0)
+	if i == 1: # скот, помост и руна от клиента
+		Net.ask("place",["b_coop",14.0,g.gy(14,700),700.0,0.0,false]); Net.ask("place",["b_deck",19.0,g.gy(19,707),707.0,0.0,false]); Net.ask("place",["b_stairs",19.0,g.gy(19,709),709.0,2.0,false]); await w(.6); var cp := 0; for id in g.S.builds: if g.S.builds[id].t == "b_coop": cp = id
+		Net.ask("farm",[cp,"put",0]); Net.ask("farm",[cp,"put",0]); Net.ask("farm",[cp,"feed",10]); await w(.6); ok(cp > 0 and g.S.builds[cp].get("an",0.0) == 2.0 and g.farm.tw.get(cp,[]).size() == 2,"скот виден клиенту"); Net.ask("farm",[cp,"kill",0]); await w(.5); await w(1.0); ok(g.me.count("i_fowl") >= 1,"птица в сумке %d" % g.me.count("i_fowl")); Net.ask("port",[0,1.5,1.0,703.0,0,0,0])
 	if i == 1: Net.ask("ev",["radio",""]); g.me.add("i_wood",3); g.me.add("i_stone",2); g.craft("w_axe_stone")
 	Net.ask("place",["b_campfire",i*4,g.gy(i*4,695),695,0,false]); var pr = g.world.near_props(g.me.position,14); if pr.size() > i: for q in pr: if DB.TAKE.has(g.world.ptype(q)) and not g.S.dead.has(q): Net.ask("take",[q]); break
 	await w(1.5); var bear = null
@@ -478,7 +650,7 @@ func netcli(i):
 	if i == 2: for fi in g.world.statics.size(): if g.world.statics[fi][0] == "s_fence": Net.ask("dism",[fi,false]); break
 	if i == 1: Net.ask("place",["b_boat",-104.0,0.0,890.0,0.0,false]); await w(.6); for id in g.S.builds: if g.S.builds[id].t == "b_boat": g.me.position = Vector3(-104,0,890); g.me.enter_boat(id); g.bot = true; g.bot_mv = Vector3(-1,0,.3)
 	var bb := 0
-	if i == 2: await w(2.2); g.me.position = Vector3(-108,0,892); await w(.2); for id in g.S.builds: if g.S.builds[id].t == "b_boat": bb = id
+	if i == 2: await w(3.4); g.me.position = Vector3(-108,0,892); await w(.2); for id in g.S.builds: if g.S.builds[id].t == "b_boat": bb = id
 	if i == 2: g.me.enter_boat(bb); await w(2.5); var bq = g.S.builds[bb]; ok(g.me.pas,"пассажир"); ok(g.me.position.distance_to(Vector3(bq.x,.4,bq.z)) < 2.5,"едет вместе"); ok(bq.x < -112,"лодка плывёт у всех %.1f" % bq.x)
 	else: await w(4.9)
 	g.bot = false; g.me.boat = 0; g.me.pas = false; g.me.position = Vector3(240+i,0,530); await w(14); ok(g.S.gone.size() >= 1,'разбор виден'); ok(g.S.burnt.size()+g.fire.cells.size() >= 3,'гарь видна'); ok(g.S.builds.values().any(func(b): return b.t == 'b_gate' and b.get('open',false)),'ворота открыты'); ok(g.S.builds.values().any(func(b): return b.t == 'b_trap' and b.get('sp',false)),'капкан захлопнут'); ok(g.boss != null,"босс у клиента"); ok(g.S.builds.size() >= 3,"постройки %d" % g.S.builds.size()); ok(g.S.stage >= 2,"стадия"); print("ИТОГ cli%d " % i,errs," моб ",g.mobs.size()," вещи ",g.me.inv.filter(func(x): return x != null).size(), " fps ",Engine.get_frames_per_second()); g.save_char(); get_tree().quit()

@@ -15,8 +15,8 @@ var full := false
 var nat := {}
 signal foot(right: bool)
 const BASE := ["idle","idle2","idle3","idle_c","walk","jog","run","sprint","walk_b","walk_l","walk_r","sneak","sit","sitc","sleep","stun","death","death2","death3"]
-const ACT := ["sw1","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","ss1","ss2","ss3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s"]
-const WHOLE := ["roll","gather","cheer","em_bow","em_dance","em_laugh"]
+const ACT := ["sw1","gs4","ga3","dg1","dg2","dg3","dg4","sw2","sw3","ax1","ax2","ax3","mine","sp1","sp2","sp3","ss1","ss2","ss3","pu1","pu2","block","block_hit","parry","bow","bow_hold","bow_rel","cast","throw","roll","gather","build","eat","drink","hurt","cheer","gs1","gs2","gs3","ga1","ga2","du1","du2","du3","chg","xb_hold","xb_rel","xb_load","em_wave","em_point","em_bow","em_nod","em_no","em_laugh","em_call","em_dance","em_clap","block_w","block_w_hit","block_2h","hurt2","fish","fish_cast","car_g","car_s","car_x","grd_s","port"]
+const WHOLE := ["roll","gather","cheer","em_bow","em_dance","em_laugh","port"]
 const HOLD := ["block","bow_hold","chg","xb_hold","block_w","block_2h","fish","car_g","car_s","car_x","grd_s"]
 const LOW := ["hips","legU.L","legU.R","legL.L","legL.R","foot.L","foot.R","toe.L","toe.R","root"]
 static var _nat := {}
@@ -83,11 +83,13 @@ func play(n: String, dur: float, whole := false) -> void:
 	if not ap.has_animation(n): return
 	act = n; act_len = dur; act_t = dur; hold = n in HOLD; full = whole
 	ak = 1-ak; tree["parameters/A%d/transition_request" % ak] = n; tree["parameters/SA%d/scale" % ak] = len_of(n)/dur if not hold else 1.0
-	if amt <= .02: axb = float(ak)
+	axb = float(ak); amt = 1.0; if whole: leg = 0.0
+	if inert: inert.jolt(clampf(dur*.26,.10,.17) if not hold else .20)
+var inert: Inert
 func stop() -> void: act_t = 0; hold = false; act = ""
 func tick(d: float, speed: float) -> void:
 	if not hold: act_t = maxf(0, act_t-d)
-	axb = move_toward(axb,float(ak),d*10.0); tree["parameters/AX/blend_amount"] = smoothstep(0,1,axb); since += d; pos = lerpf(pos,speed,minf(1,d*9)); var fr := 1.0
+	tree["parameters/AX/blend_amount"] = smoothstep(0,1,axb); since += d; pos = lerpf(pos,speed,minf(1,d*9)); var fr := 1.0
 	if base in LOCO: # длина цикла в метрах между соседними походками
 		var i := 0; while i < 2 and pos > nat[LOCO[i+1]]: i += 1
 		var u := clampf((pos-nat[LOCO[i]])/(nat[LOCO[i+1]]-nat[LOCO[i]]),0,1); var st := lerpf(nat[LOCO[i]]*len_of(LOCO[i]),nat[LOCO[i+1]]*len_of(LOCO[i+1]),u); fr = clampf(speed/st,.45,2.4)
@@ -95,7 +97,8 @@ func tick(d: float, speed: float) -> void:
 	elif base in SIDE: fr = clampf(speed/maxf(.1,nat.get(base,1.0)*len_of(base)),.0,2.6); if base == "sneak" and speed < .3: fr = 0.0
 	if base in SIDE: for q in SIDE: tree["parameters/B0_%s/scale" % q] = fr; tree["parameters/B1_%s/scale" % q] = fr
 	var on := (hold or act_t > .10) and act != ""
-	amt = move_toward(amt, 1.0 if on else 0.0, d*(16.0 if on else 6.5)); leg = move_toward(leg, 1.0 if speed > .9 and not full else 0.0, d*7)
+	if not on and amt > 0: amt = 0.0; if inert: inert.jolt(.26)
+	leg = move_toward(leg, 1.0 if speed > .9 and not full else 0.0, d*7)
 	if act_t <= 0 and not hold and amt <= 0: act = ""
 	tree["parameters/MX/blend_amount"] = smoothstep(0,1,amt); tree["parameters/LG/blend_amount"] = leg
 	if base in LOCO or base in SIDE:

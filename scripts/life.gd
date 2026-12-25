@@ -23,7 +23,9 @@ var huntt := 70.0
 
 func setup(g) -> void:
 	game = g
-	for i in 9: var b := Lib.inst("butterfly","low"); b.visible = false; b.scale = Vector3.ONE*1.5; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b); flies.append({"n":b,"c":Vector3(9999,0,0),"a":randf()*9})
+	var qm := QuadMesh.new(); qm.size = Vector2.ONE
+	for i in 11:
+		var b := MeshInstance3D.new(); b.mesh = qm; var k := ShaderMaterial.new(); k.shader = load("res://shaders/mote.gdshader"); k.set_shader_parameter("kind",3); k.set_shader_parameter("sz",Vector2(.24,.21)*randf_range(.8,1.15)); k.set_shader_parameter("ph0",i*1.7); k.set_shader_parameter("tint",[Color(.95,.50,.14),Color(.96,.90,.62),Color(.42,.62,.95),Color(.93,.93,.90),Color(.86,.32,.20)][i%5]); b.material_override = k; b.custom_aabb = AABB(Vector3(-.3,-.3,-.3),Vector3(.6,.6,.6)); b.visible = false; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b); flies.append({"n":b,"c":Vector3(9999,0,0),"a":randf()*9})
 	for i in 7: var f := Lib.inst("fish","low"); f.visible = false; f.scale = Vector3.ONE*randf_range(.8,1.5); f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(f); fish.append({"n":f,"p":Vector3(9999,0,0),"y":randf()*TAU,"t":0.0,"j":randf_range(6,30)})
 	var W: Array = game.world.info.get("walk",[]); wlen = [0.0]
 	for i in range(1,W.size()): wtot += Vector2(W[i][0]-W[i-1][0],W[i][1]-W[i-1][1]).length(); wlen.append(wtot)
@@ -138,7 +140,7 @@ func _flock_at(t: String, c: Vector3, r: float) -> void:
 	if t == "seal": n = randi_range(2,4)
 	for i in n:
 		var q := c+Vector3(randf_range(-r,r),0,randf_range(-r,r)); if t == "b_duck" and game.world.h(q.x,q.z) > -.15: q = c
-		if t != "b_duck" and game.gy(q.x,q.z) < .1: continue
+		if t != "b_duck" and game.gy(q.x,q.z) < .1 or game.in_base(q): continue
 		var m = game.spawn(t,game.world.push(q,.3)); m.set_meta("amb",1); m.home = m.position; m.stt = randf()*3
 		if D.has("soar"): m.st = "fly"; m.alt = D.alt_h; m.fly = D.alt_h; m.circ = c; m.flyt = randf_range(45,90); Net.all("snd",["raven",c.x,c.z,-8,60])
 
@@ -149,8 +151,7 @@ func _small(d: float) -> void:
 		if not day: continue
 		if q.c.distance_to(me.position) > 18: q.c = me.position+Vector3(randf_range(-12,12),0,randf_range(-10,10)); q.c.y = game.gy(q.c.x,q.c.z); q.a = randf()*9
 		var p: Vector3 = q.c+Vector3(sin(t*.7+q.a)*1.3+sin(t*2.1+q.a*2)*.4,.7+.35*sin(t*1.7+q.a),cos(t*.6+q.a*1.3)*1.3); if me.position.distance_to(p) < 1.6: q.c += (p-me.position).normalized()*d*4
-		var v: Vector3 = p-q.n.position; q.n.position = p; if v.length() > .001: q.n.rotation.y = lerp_angle(q.n.rotation.y,atan2(-v.x,-v.z),.2)
-		q.n.scale.x = 1.5*(.2+.8*absf(sin(t*13+q.a*5)))
+		q.n.position = p
 	for q in fish:
 		if q.p.distance_to(me.position) > 22:
 			q.n.visible = false; q.t -= d
@@ -163,7 +164,7 @@ func _small(d: float) -> void:
 		else: q.y += sin(t*.5+q.j)*d*.9
 		if fst == 1 and fpos.distance_to(q.p) < 7 and sc > 2: q.y = lerp_angle(q.y,atan2(fpos.x-q.p.x,fpos.z-q.p.z),d*1.5)
 		q.p += Vector3(sin(q.y),0,cos(q.y))*sp*d; q.p.y = -.32; q.n.position = q.p; q.n.rotation = Vector3(0,q.y+PI+sin(t*(7+sp*3)+q.j)*.18,0); q.j -= d
-		if q.j < 0: q.j = randf_range(14,50); game.fx.ring(Vector3(q.p.x,.02,q.p.z),1.3,Color(.7,.85,.95,.6),.7); game.fx.burst(Vector3(q.p.x,.1,q.p.z),Color(.7,.85,.92),7,.05,2.6,.5,9); Snd.play("splash",q.p,-9,.2,26); var n: Node3D = q.n; var tw := create_tween(); tw.tween_method(func(k: float): if is_instance_valid(n): n.position.y = -.2+sin(k*PI)*.75; n.rotation.x = cos(k*PI)*1.1,0.0,1.0,.5)
+		if q.j < 0: q.j = randf_range(14,50); game.rip.push(q.p,.30,-.12); game.fx.burst(Vector3(q.p.x,.1,q.p.z),Color(.7,.85,.92),7,.05,2.6,.5,9); Snd.play("splash",q.p,-9,.2,26); var n: Node3D = q.n; var tw := create_tween(); tw.tween_method(func(k: float): if is_instance_valid(n): n.position.y = -.2+sin(k*PI)*.75; n.rotation.x = cos(k*PI)*1.1,0.0,1.0,.5)
 # ---------- одиночные голоса округи ----------
 var ot := 6.0
 func _voices(d: float) -> void:
@@ -208,7 +209,7 @@ func cast_rod() -> void:
 	if fst > 0: reel(false); return
 	var v: Vector3 = game.aim-me.position; v.y = 0; v = v.limit_length(9.5); fpos = me.position+v; me.yaw = atan2(v.x,v.z)
 	if game.world.h(fpos.x,fpos.z) > -.45: game.ui.toast("Нужна вода поглубже."); return
-	fpos.y = 0; fst = 1; ftm = randf_range(3.5,11)*(.7 if game.env.rain > .1 or game.weather == "fog" else 1.0)*(1-.01*me.skill("gather")); me._act("fish_cast",.9); Snd.play("swing",me.position,-6); get_tree().create_timer(.45).timeout.connect(func(): if fst == 1: Snd.play("splash",fpos,-10,.2); game.fx.ring(fpos,.9,Color(.8,.9,1,.6),.5))
+	fpos.y = 0; fst = 1; ftm = randf_range(3.5,11)*(.7 if game.env.rain > .1 or game.weather == "fog" else 1.0)*(1-.01*me.skill("gather")); me._act("fish_cast",.9); Snd.play("swing",me.position,-6); get_tree().create_timer(.45).timeout.connect(func(): if fst == 1: Snd.play("splash",fpos,-10,.2); game.rip.push(fpos,.16,-.10))
 	if bob == null: bob = MeshInstance3D.new(); var s := SphereMesh.new(); s.radius = .07; s.height = .16; bob.mesh = s; var k := StandardMaterial3D.new(); k.albedo_color = Color("d8493a"); bob.material_override = k; add_child(bob); line = MeshInstance3D.new(); var im := ImmediateMesh.new(); line.mesh = im; var lm := StandardMaterial3D.new(); lm.shading_mode = 0; lm.albedo_color = Color(.92,.9,.82,.8); lm.transparency = 1; line.material_override = lm; add_child(line)
 func reel(ok: bool) -> void:
 	fst = 0; if bob: bob.visible = false; line.visible = false
@@ -224,7 +225,7 @@ func _rod(d: float) -> void:
 	var me: Player = game.me; var t := Time.get_ticks_msec()*.001
 	if me.eqv[0] != "w_rod" or me.vel.length() > .8 and me.boat == 0 or me.dead_t > 0 or me.position.distance_to(fpos) > 17: reel(false); return
 	ftm -= d; bob.visible = true; line.visible = true; bob.position = fpos+Vector3(0,.03+sin(t*2)*.02,0)
-	if fst == 1 and ftm < 0: fst = 2; ftm = 1.15; Snd.play("splash",fpos,-2,.1); Snd.play("think",null,-6); game.fx.ring(fpos,1.2,Color("ffe2a0"),.4); game.fx.num(fpos+Vector3(0,.6,0),"!",Color("ffe2a0"),1.3)
+	if fst == 1 and ftm < 0: fst = 2; ftm = 1.15; Snd.play("splash",fpos,-2,.1); Snd.play("think",null,-6); game.rip.push(fpos,.22,-.14); game.fx.num(fpos+Vector3(0,.6,0),"!",Color("ffe2a0"),1.3)
 	elif fst == 1 and ftm < 1.4 and fmod(ftm,.5) < d: game.fx.ring(fpos,.5,Color(.8,.9,1,.5),.35)
 	elif fst == 2:
 		bob.position.y = -.12+sin(t*30)*.05

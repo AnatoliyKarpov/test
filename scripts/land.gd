@@ -123,10 +123,12 @@ static func _vn(x: float, y: float) -> float:
 	var i := floorf(x); var j := floorf(y); var u := x-i; var v := y-j; u = u*u*(3-2*u); v = v*v*(3-2*v); return lerpf(lerpf(_hs(i,j),_hs(i+1,j),u),lerpf(_hs(i,j+1),_hs(i+1,j+1),u),v)
 func pud(x: float, z: float) -> float: # глубина лужи 0..1, как в шейдере земли
 	var P: float = game.env.pudl; if P < .01 or world.biome(x,z) in [5,6,7]: return 0.0
-	var n := _vn(x*.31+7.3,z*.31+7.3)*.62+_vn(x*.83+2.1,z*.83+2.1)*.38; var lim := .90-.29*P; var v := smoothstep(lim,lim+.10,n); if v <= 0: return 0.0
+	var qx := x+(_vn(x*.47+3.1,z*.47+3.1)-.5)*2.6; var qz := z+(_vn(x*.47+17.7,z*.47+17.7)-.5)*2.6; var ax := qx*.8-qz*.6; var az := qx*.6+qz*.8
+	var n := _vn(ax*.27+7.3,az*.27+7.3)*.60+_vn((ax*.36+az*.93)*.71+2.1,(az*.36-ax*.93)*.71+2.1)*.30+_vn(x*2.3,z*2.3)*.10; var lim := .86-.29*P; var v := smoothstep(lim,lim+.10,n); if v <= 0: return 0.0
 	return v*(1-smoothstep(.10,.26,world.slope(x,z)))*(1-cover(x,z))
 func surf(x: float, z: float) -> String: # какой звук у шага именно здесь
 	var c := Vector2i(floori(x/2),floori(z/2))
+	if game.lifts.has(c) or game.ramps.has(c): return "step_wood"
 	if game.floors.has(c):
 		for id in game._bnear(Vector3(x,0,z),1.5): if game.S.builds[id].t == "b_floor2": return "step_rock"
 		return "step_wood"

@@ -2,7 +2,7 @@ class_name World extends Node3D
 # Остров: высоты, биомы, ресурсы, места, коллизии. Рисуется чанками вокруг камеры.
 const N := 1024
 const HALF := 1024.0
-const CH := 64.0
+const CH := 32.0
 var H: PackedFloat32Array
 var Bm: PackedByteArray
 var info := {}
@@ -65,7 +65,7 @@ func grass_at(x: float, z: float) -> float:
 const STEEP := 1.22
 # Подъём: на отвес не забраться, вдоль стены скользим, вниз можно всегда
 func climb(o: Vector3, n: Vector3) -> Vector3:
-	if game and (game.floors.has(Vector2i(floori(n.x/2),floori(n.z/2))) or game.floors.has(Vector2i(floori(o.x/2),floori(o.z/2)))): return n
+	if game and (game.lifts.size()+game.ramps.size() > 0 and (game.lifts.has(Vector2i(floori(n.x/2),floori(n.z/2))) or game.ramps.has(Vector2i(floori(n.x/2),floori(n.z/2))) or game.lifts.has(Vector2i(floori(o.x/2),floori(o.z/2))) or game.ramps.has(Vector2i(floori(o.x/2),floori(o.z/2)))) or game.floors.has(Vector2i(floori(n.x/2),floori(n.z/2))) or game.floors.has(Vector2i(floori(o.x/2),floori(o.z/2)))): return n
 	var v := Vector2(n.x-o.x,n.z-o.z); var l := v.length(); if l < .0001: return n
 	for k in 2:
 		var u := v/l; var px_ := o.x+u.x*(l+.35); var pz := o.z+u.y*(l+.35); var up := (h(px_,pz)-h(o.x,o.z))/(l+.35)
@@ -90,31 +90,36 @@ func setup_visual() -> void:
 	RenderingServer.global_shader_parameter_set("gmap", load("res://data/ground.png"))
 	for i in 3: var sm_ := Image.new(); sm_.load_png_from_buffer(FileAccess.get_file_as_bytes("res://tex/splat%d.dat" % i)); RenderingServer.global_shader_parameter_set("spl%d" % i, ImageTexture.create_from_image(sm_)); spi.append(sm_)
 	terr = MeshInstance3D.new(); var pm := PlaneMesh.new(); pm.size = Vector2(192,192); pm.subdivide_width = 95; pm.subdivide_depth = 95; terr.mesh = pm; terr.custom_aabb = AABB(Vector3(-96,-10,-96), Vector3(192,60,192))
-	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); terr.material_override = tm; add_child(terr)
+	var tm := ShaderMaterial.new(); tm.shader = load("res://shaders/terrain.gdshader"); terr.material_override = tm; terr.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(terr)
+	tsh = MeshInstance3D.new(); tsh.mesh = pm; tsh.custom_aabb = terr.custom_aabb; var ts := ShaderMaterial.new(); ts.shader = load("res://shaders/terrshadow.gdshader"); tsh.material_override = ts; tsh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY; terr.add_child(tsh) # тень земли считает дешёвая копия
 	water = MeshInstance3D.new(); var wm := PlaneMesh.new(); wm.size = Vector2(240,240); water.mesh = wm; var wt := ShaderMaterial.new(); wt.shader = load("res://shaders/water.gdshader"); water.material_override = wt; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(water)
+	RenderingServer.global_shader_parameter_set("slmap", load("res://data/slope.png")); RenderingServer.global_shader_parameter_set("ntex", load("res://data/noise.png")); turf = Turf.new(self); add_child(turf)
 	_grass("g_meadow", 30000, 0.0, false, Color.WHITE); _grass("g_moss", 12000, .02, false, Color.WHITE); _grass("fern", 200, .25, false, Color.WHITE)
 	_grass("flower1", 320, .5, true, Color(.1,.2,.3)); _grass("flower2", 320, .5, true, Color(.7,.5,.1)); _grass("flower3", 240, .5, true, Color(.4,.9,.2))
+	for q in [["fl_poppy",2.1,1.0],["fl_lupin",12.7,1.05],["fl_corn",23.9,1.0],["fl_daisy",37.3,1.0],["fl_butter",49.1,1.0]]: _field(q[0],q[1],q[2])
 	# [модель, сколько, порог, слои трава/мох/хвоя/тропа, песок/скала/снег/зола, грязь/лёд, размер пятна, качание, мин, макс]
-	for q in [["sc_leaf",900,.25,[.1,.5,1,.15],[0,0,0,0],[.3,0],.13,0,.8,1.4],["sc_twig",520,.3,[0,.5,1,.2],[0,.2,0,.5],[.5,0],.1,0,.7,1.3],["sc_peb",900,.25,[0,.1,.2,1],[.55,.9,.1,.5],[.2,.2],.17,0,.6,1.5],["sc_dry",620,.38,[.9,.1,0,.25],[.4,0,0,0],[.2,0],.07,.9,.7,1.15],["sc_broad",460,.4,[.7,.8,.2,0],[0,0,0,0],[.3,0],.12,.5,.7,1.3],["sc_clover",620,.42,[1,.5,0,0],[0,0,0,0],[0,0],.1,.3,.8,1.3],["sc_hum",420,.35,[0,.9,.6,0],[0,.3,0,0],[.7,0],.11,0,.8,1.6],["sc_heath",360,.4,[.35,.5,.4,0],[0,.12,0,0],[0,0],.06,.4,.8,1.5],["sc_ash",900,.3,[0,0,0,.3],[0,0,0,1],[0,0],.12,0,.7,1.7],["sc_frost",620,.5,[0,0,0,0],[0,0,1,0],[0,0],.1,.7,.7,1.3],["sc_ice",420,.4,[0,0,0,0],[0,0,.15,0],[0,1],.12,0,.7,1.7],["sc_lily",260,.2,[0,0,0,0],[0,0,0,0],[1,0],.13,0,.8,1.3]]: _scatter(q)
+	for q in [["sc_leaf",900,.25,[.1,.5,1,.15],[0,0,0,0],[.3,0],.13,0,.8,1.4],["sc_twig",520,.3,[0,.5,1,.2],[0,.2,0,.5],[.5,0],.1,0,.7,1.3],["sc_peb",900,.25,[0,.1,.2,1],[.55,.9,.1,.5],[.2,.2],.17,0,.6,1.5],["sc_dry",620,.38,[.9,.1,0,.25],[.4,0,0,0],[.2,0],.07,.9,.7,1.15],["sc_broad",460,.4,[.7,.8,.2,0],[0,0,0,0],[.3,0],.12,.5,.7,1.3],["sc_clover",620,.42,[1,.5,0,0],[0,0,0,0],[0,0],.1,.3,.8,1.3],["sc_heath",360,.4,[.35,.5,.4,0],[0,.12,0,0],[0,0],.06,.4,.8,1.5],["sc_ash",900,.3,[0,0,0,.3],[0,0,0,1],[0,0],.12,0,.7,1.7],["sc_frost",620,.5,[0,0,0,0],[0,0,1,0],[0,0],.1,.7,.7,1.3],["sc_ice",420,.4,[0,0,0,0],[0,0,.15,0],[0,1],.12,0,.7,1.7],["sc_lily",260,.2,[0,0,0,0],[0,0,0,0],[1,0],.13,0,.8,1.3]]: _scatter(q)
 func _scatter(q: Array) -> void:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Lib.mesh(q[0]).duplicate(); mm.instance_count = q[1]; var rn := RandomNumberGenerator.new(); rn.seed = hash(q[0])
-	for i in q[1]: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(rn.randf()*GL, 0, rn.randf()*GL)))
-	var g := MultiMeshInstance3D.new(); g.multimesh = mm; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/scatter.gdshader"); g.material_override = sm; var v := {"L":GL,"thr":q[2],"m0":Vector4(q[3][0],q[3][1],q[3][2],q[3][3]),"m1":Vector4(q[4][0],q[4][1],q[4][2],q[4][3]),"m2":Vector4(q[5][0],q[5][1],0,0),"patch_":q[6],"sway":q[7],"szr":Vector2(q[8],q[9]),"sd":float(hash(q[0])%97),"onwater":1.0 if q[0] == "sc_lily" else 0.0}
+	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/scatter.gdshader"); var v := {"thr":q[2],"m0":Vector4(q[3][0],q[3][1],q[3][2],q[3][3]),"m1":Vector4(q[4][0],q[4][1],q[4][2],q[4][3]),"m2":Vector4(q[5][0],q[5][1],0,0),"patch_":q[6],"sway":q[7],"szr":Vector2(q[8],q[9]),"sd":float(hash(q[0])%97),"onwater":1.0 if q[0] == "sc_lily" else 0.0}
 	for k in v: sm.set_shader_parameter(k,v[k])
-	g.custom_aabb = AABB(Vector3(-2000,-50,-2000), Vector3(4000,200,4000)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g); grass.append(mm); scat.append([g,{"sc_ash":[4],"sc_frost":[5,6],"sc_ice":[5,6,7],"sc_lily":[3],"sc_peb":[0,1,2,3,4,5,6,7],"sc_dry":[0,1,2,3],"sc_twig":[1,2,3,4]}.get(q[0],[1,2,3])])
-var scat := []
+	turf.layer(q[0],q[1],sm,[q[3],q[4],q[5]],q[2])
+var turf: Turf
+var tsh: MeshInstance3D
 var spi: Array[Image] = [] # слои земли: трава, мох, хвоя, тропа / песок, скала, снег, зола / грязь, лёд
 func layer(k: int, x: float, z: float) -> Color:
 	if spi.size() <= k: return Color(1,0,0,0)
 	var im := spi[k]; var w := im.get_width(); return im.get_pixel(clampi(int((x+HALF)/2048.0*w),0,w-1),clampi(int((z+HALF)/2048.0*w),0,w-1))
-const GL := 56.0
 func _grass(m: String, n: int, thr: float, fl: bool, fc: Color) -> void:
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Lib.mesh(m).duplicate(); mm.instance_count = n
-	var q := RandomNumberGenerator.new(); q.seed = hash(m)
-	for i in n: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(q.randf()*GL, 0, q.randf()*GL)))
-	var g := MultiMeshInstance3D.new(); g.multimesh = mm; var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/grass.gdshader"); sm.set_shader_parameter("thr", thr); sm.set_shader_parameter("L", GL); sm.set_shader_parameter("tall", 1.25 if m == "g_meadow" else 1.0); sm.set_shader_parameter("flower", fl or m == "fern"); sm.set_shader_parameter("fc", Vector3(fc.r,fc.g,fc.b)); g.material_override = sm
-	g.custom_aabb = AABB(Vector3(-2000,-50,-2000), Vector3(4000,200,4000)); g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(g); grass.append(mm)
+	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/grass.gdshader"); sm.set_shader_parameter("thr", thr); sm.set_shader_parameter("tall", 1.25 if m == "g_meadow" else 1.0); sm.set_shader_parameter("flower", fl or m == "fern"); sm.set_shader_parameter("fc", Vector3(fc.r,fc.g,fc.b)); turf.layer(m,n,sm)
 var grass := []
+var nimg: Image
+func nt(x: float, z: float) -> float: # тот же шум, что в шейдере травы
+	if nimg == null: nimg = (load("res://data/noise.png") as Texture2D).get_image(); if nimg.is_compressed(): nimg.decompress()
+	var u := fposmod(x/64.0,1.0)*nimg.get_width()-.5; var v := fposmod(z/64.0,1.0)*nimg.get_height()-.5; var i := floori(u); var j := floori(v); var W := nimg.get_width(); var H_ := nimg.get_height(); u -= i; v -= j
+	return lerpf(lerpf(nimg.get_pixel(posmod(i,W),posmod(j,H_)).r,nimg.get_pixel(posmod(i+1,W),posmod(j,H_)).r,u),lerpf(nimg.get_pixel(posmod(i,W),posmod(j+1,H_)).r,nimg.get_pixel(posmod(i+1,W),posmod(j+1,H_)).r,u),v)
+func field_at(f: float, x: float, z: float) -> float: return nt(x*.030+f,z*.030+f*1.7)-.85 # больше нуля: здесь поле этого сорта
+func _field(m: String, f: float, t: float) -> void: # поле цветов
+	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/grass.gdshader"); sm.set_shader_parameter("thr",.10); sm.set_shader_parameter("tall",t); sm.set_shader_parameter("flower",true); sm.set_shader_parameter("field",f); turf.layer(m,11000,sm,[],.10)["fld"] = f
 func grass_q(k: float) -> void: for m in grass: m.visible_instance_count = int(m.instance_count*k)
 
 func update_view(p: Vector3) -> void:
@@ -123,16 +128,14 @@ func update_view(p: Vector3) -> void:
 	# вершины сетки попадают точно в центры ячеек карты высот
 	terr.position = Vector3(roundf(p.x/2)*2+1, 0, roundf((p.z-10)/2)*2+1); water.position = Vector3(p.x, 0, p.z-10)
 	var bio := biome(p.x, p.z); var mt: ShaderMaterial = water.material_override; var mk := lerpf(mt.get_shader_parameter("murk") if mt.get_shader_parameter("murk") != null else 0.0, 1.0 if bio == 3 else 0.0, .02); mt.set_shader_parameter("murk", mk)
-	var bs := {}
-	for ax in [-26,0,26]: for az in [-26,0,26]: bs[biome(p.x+ax,p.z+az)] = 1
-	for q in scat: q[0].visible = q[1].any(func(b): return bs.has(b))
+	turf.tick(p)
 	var made := 0
 	for cx in range(floori((p.x-66)/CH), floori((p.x+66)/CH)+1):
 		for cz in range(floori((p.z-78)/CH), floori((p.z+(52 if game == null or game.cyaw == 0.0 else 78))/CH)+1):
 			var c := Vector2i(cx, cz)
-			if not chunks.has(c) and (made == 0 or p.distance_to(Vector3(cx*CH+32, p.y, cz*CH+32)) < 60): _build_chunk(c); made += 1
+			if not chunks.has(c) and (made < 2 or p.distance_to(Vector3(cx*CH+CH/2, p.y, cz*CH+CH/2)) < 45): _build_chunk(c); made += 1
 	for c in chunks.keys():
-		if absf(c.x*CH+32-p.x) > 125 or absf(c.y*CH+32-p.z) > 130: _drop_chunk(c)
+		if absf(c.x*CH+CH/2-p.x) > 90 or absf(c.y*CH+CH/2-p.z) > 100: _drop_chunk(c)
 
 func _drop_chunk(c: Vector2i) -> void:
 	chunks[c].queue_free(); chunks.erase(c)
@@ -142,8 +145,18 @@ func _drop_chunk(c: Vector2i) -> void:
 		for i in chunk_stat[c]: hide_st.erase(i)
 
 func xf(i: int) -> Transform3D:
-	var p := ppos(i); var s := pscale(i); var t := ptype(i); p.y -= .04
+	var p := ppos(i); var s := pscale(i); var t := ptype(i); p.y -= .04; var a := fposmod(sin(i*45.164)*43758.5,1.0)-.5; var b := fposmod(sin(i*94.673)*43758.5,1.0)-.5
+	if t.begins_with("ore_"): return Transform3D(Basis(Vector3.UP,prot(i)).scaled(Vector3(s*(1+a*.22),s*(1+b*.34),s*(1-a*.22))),p) # жилы: пониже, повыше, пошире
+	if t.begins_with("tree"): return Transform3D(Basis(Vector3(a,0,b).normalized(),absf(a)*.075)*Basis(Vector3.UP,prot(i)).scaled(Vector3(s,s*(1+b*.22),s)),p) # чуть наклонены, разной стройности
+	if t.begins_with("rock") or t.begins_with("bush") or t.begins_with("mush"): return Transform3D(Basis(Vector3.UP,prot(i)).scaled(Vector3(s*(1+a*.24),s*(1+b*.26),s*(1-a*.24))),p)
 	return Transform3D(Basis(Vector3.UP, prot(i)).scaled(Vector3(s,s,s)), p)
+func kindv(t: String, i: int) -> String: # у каждого предмета несколько обликов: какой, решает его номер, поэтому у всех игроков одинаково
+	var n: int = VARS.get(t,1)
+	if n < 2: return t
+	var k := int(fposmod(sin(i*37.719)*43758.5,1.0)*n)+1; return t if k == 1 else "%s_v%d" % [t,k]
+func tint(i: int) -> Color: # и свой оттенок
+	var a := fposmod(sin(i*63.117)*43758.5,1.0); var b := fposmod(sin(i*17.531)*43758.5,1.0); var l := .86+.26*a; return Color(l*(1+.10*(b-.5)),l,l*(1-.10*(b-.5)))
+const VARS := {"ore_star":4,"ore_tin":4,"tree_fir":2,"ore_iron":4,"stump":3,"ore_crystal":4,"log_fallen":5,"ore_copper":4,"tree_birch":2,"rock1":3,"tree_dead":2,"tree_spruce":2,"mushroom_blue":2,"tree_snow":2,"tree_oak":2,"rock2":2,"tree_pine":2,"mushroom":2}
 
 func _build_chunk(c: Vector2i) -> void:
 	var n := Node3D.new(); add_child(n); chunks[c] = n; var by := {}
@@ -151,16 +164,20 @@ func _build_chunk(c: Vector2i) -> void:
 		for i in chunk_props[c]:
 			if not by.has(pt[i]): by[pt[i]] = PackedInt32Array()
 			by[pt[i]].append(i)
+	var by2 := {}
 	for t in by:
 		if types[t] == "none": continue
-		var nm: String = types[t]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = Lib.mesh(nm); mm.instance_count = by[t].size(); var k := 0
-		for i in by[t]:
-			var x := xf(i); mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ZERO), x.origin) if dead(i) else x); inst_of[i] = [mm, k, x]; k += 1
+		for i in by[t]: var kn := kindv(types[t],i); if not by2.has(kn): by2[kn] = [types[t],PackedInt32Array()]
+		for i in by[t]: by2[kindv(types[t],i)][1].append(i)
+	for nk in by2:
+		var nm: String = by2[nk][0]; var ids: PackedInt32Array = by2[nk][1]; var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true; mm.mesh = Lib.mesh(nk); mm.instance_count = ids.size(); var k := 0
+		for i in ids:
+			var x := xf(i); mm.set_instance_transform(k, Transform3D(Basis().scaled(Vector3.ZERO), x.origin) if dead(i) else x); mm.set_instance_color(k,tint(i)); inst_of[i] = [mm, k, x]; k += 1
 		var g := MultiMeshInstance3D.new(); g.multimesh = mm
 		if nm.begins_with("p_") or nm in ["mushroom","herb","kelp"]: g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(g)
-		if nm in ["glowshroom","crystal_big"] and absf(c.x*CH+32) > 760 and absf(c.y*CH+32) > 760:
-			for i in by[t]: var l := OmniLight3D.new(); l.light_color = Color("5fe8c8") if nm == "glowshroom" else Color("6ff0e0"); l.light_energy = 1.1; l.omni_range = 4.6; l.position = ppos(i)+Vector3(0,.8,0); l.distance_fade_enabled = true; l.distance_fade_begin = 26; n.add_child(l)
+		if nm in ["glowshroom","crystal_big"] and absf(c.x*CH+CH/2) > 760 and absf(c.y*CH+CH/2) > 760:
+			for i in ids: var l := OmniLight3D.new(); l.light_color = Color("5fe8c8") if nm == "glowshroom" else Color("6ff0e0"); l.light_energy = 1.1; l.omni_range = 4.6; l.position = ppos(i)+Vector3(0,.8,0); l.distance_fade_enabled = true; l.distance_fade_begin = 26; n.add_child(l)
 	if chunk_stat.has(c):
 		for i in chunk_stat[c]: _make_static(i, n)
 
@@ -183,7 +200,7 @@ func _make_static(i: int, n: Node3D) -> void:
 	var s: Array = statics[i]
 	if s[0] in ["altar","npc"] or game and game.S.gone.has(i): return
 	if game and _st_hidden(i): return
-	var m := Lib.inst(s[0], "low" if s[0].begins_with("i_") else "*"); m.position = Vector3(s[1], h(s[1],s[2])+s[7], s[2]); m.rotation.y = s[3]; m.scale = Vector3.ONE*s[6]; n.add_child(m); hide_st[i] = m
+	var m := Lib.inst(kindv(s[0],i), "low" if s[0].begins_with("i_") else "*"); m.position = Vector3(s[1], h(s[1],s[2])+s[7], s[2]); m.rotation.y = s[3]; m.scale = Vector3.ONE*s[6]; n.add_child(m); hide_st[i] = m
 	if s[0] in ["q_house","q_lab"]: var ro := Lib.inst(s[0]+"_roof"); m.add_child(ro); rf[i] = ro
 	if s[0] in ["q_house","q_lab","q_dome","q_mill"]: var ql := OmniLight3D.new(); ql.light_color = Color("ff9a52") if s[0] == "q_house" else Color("ffd9a0") if s[0] == "q_mill" else Color("7ff0dc"); ql.light_energy = 1.7; ql.omni_range = 7.0; ql.position = {"q_house":Vector3(-2.0,1.5,-.2),"q_lab":Vector3(1.6,1.7,-1.2),"q_dome":Vector3(0,2.0,-1.0),"q_mill":Vector3(0,1.8,0)}[s[0]]; ql.light_volumetric_fog_energy = .6; ql.distance_fade_enabled = true; ql.distance_fade_begin = 40; m.add_child(ql)
 	var L = {"r_rune":["ffb45a",2.2,4.0,1.4],"b_waystone":["7fd8ff",2.0,5.0,1.6],"s_lamp":["ffdca0",3.0,9.0,3.9],"s_term":["7ff5b0",1.2,3.5,1.3],"s_reactor":["5ff0dd",5.0,14.0,3.0],"crystal_big":["5ff0dd",2.4,8.0,1.6],"r_circle":["ffb45a",1.6,5.0,1.0],"b_campfire":["ff9a4a",2.0,8.0,.8],"b_torch":["ffa04a",1.8,7.0,1.9],"s_tank":["6ff0e0",1.6,5.0,1.5],"glowshroom":["6ff0d0",1.0,4.0,.5],"i_radio":["ff7a4a",1.0,3.0,.5]}.get(s[0], [])
